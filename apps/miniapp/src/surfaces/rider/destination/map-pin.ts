@@ -18,8 +18,21 @@ export const MAP_MIN_ZOOM = 11;
 export const MAP_MAX_ZOOM = 19;
 export const MAP_DEFAULT_ZOOM = 16;
 
-/** قالبُ البلاطِ — OpenStreetMap العامُّ معَ نسبةِ الحقوقِ المرسومةِ على الخريطةِ. */
-export const OSM_TILE_TEMPLATE = "https://tile.openstreetmap.org/{z}/{x}/{y}.png";
+/**
+ * قالبُ البلاطِ — **من أصلِنا نفسِه** لا من OpenStreetMap مباشرةً: البوّابةُ تجلبُ البلاطةَ
+ * وتُخزِّنُها (`apps/gateway/src/routes/map-tiles.ts`)، فتبقى سياسةُ المحتوى `img-src 'self'`
+ * بلا أصلٍ خارجيٍّ (`TG-005`)، ولا يرى مزوّدُ البلاطِ عنوانَ الراكبِ. ونسبةُ حقوقِ
+ * OpenStreetMap مرسومةٌ على الخريطةِ نفسِها.
+ */
+export const TILE_PATH_TEMPLATE = "/v1/map/tiles/{z}/{x}/{y}.png";
+
+/** القالبُ بأصلِ الواجهةِ البرمجيّةِ إن ضُبِطَ، وإلّا مسارٌ نسبيٌّ إلى الأصلِ نفسِه. */
+export function tileTemplate(
+  apiBase: string | undefined = import.meta.env.VITE_WASLAH_API_BASE,
+): string {
+  const base = typeof apiBase === "string" ? apiBase.replace(/\/$/, "") : "";
+  return `${base}${TILE_PATH_TEMPLATE}`;
+}
 
 export interface LatLng {
   readonly lat: number;
@@ -92,7 +105,7 @@ export function tilesFor(
   zoom: number,
   width: number,
   height: number,
-  template: string = OSM_TILE_TEMPLATE,
+  template: string = tileTemplate(),
 ): readonly TilePlacement[] {
   const pixel = project(center, zoom);
   const left = pixel.x - width / 2;

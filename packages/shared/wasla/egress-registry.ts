@@ -288,6 +288,17 @@ export const WASLA_EGRESS_REGISTRY: readonly EgressPeer[] = [
     removed: false,
   },
   {
+    id: "osm-map-tiles",
+    purpose:
+      "`WR-44` — بلاطُ خريطةِ OpenStreetMap تجلبُه البوّابةُ وتُخزِّنُه ليحدِّدَ الراكبُ مكانَه بالإصبعِ (`MapPinPicker`) — يُطلَبُ برقمِ البلاطةِ وحدَه، بلا عنوانِ الراكبِ ولا نصِّ بحثٍ",
+    peerClass: "INFRASTRUCTURE",
+    system: "NONE",
+    source: { kind: "literal", hosts: ["tile.openstreetmap.org"] },
+    callSite: "apps/gateway/src/routes/map-tiles.ts",
+    runtimeGate: { kind: "gated" },
+    removed: false,
+  },
+  {
     id: "metrics-collector",
     purpose: "تصديرُ القياسِ إلى مُجمِّعٍ خارجيٍّ — مُعطَّلٌ بلا نهايةٍ مضبوطةٍ",
     peerClass: "INFRASTRUCTURE",
@@ -368,21 +379,6 @@ export const WASLA_EGRESS_REGISTRY: readonly EgressPeer[] = [
     runtimeGate: {
       kind: "not-applicable",
       reason: "أصلٌ يُحمِّلُه المتصفّحُ ببصمةِ سلامةٍ، ولا نداءَ من الخادمِ ألبتّةَ.",
-    },
-    removed: false,
-  },
-  {
-    id: "osm-map-tiles",
-    purpose:
-      "`WR-44` — صورُ بلاطِ خريطةِ OpenStreetMap تُحمَّلُ في متصفّحِ الراكبِ ليحدِّدَ مكانَه بالإصبعِ (`MapPinPicker`) — صورٌ لا بياناتُ مستخدمٍ",
-    peerClass: "BROWSER_ASSET",
-    system: "NONE",
-    source: { kind: "literal", hosts: ["tile.openstreetmap.org"] },
-    callSite: "apps/miniapp/src/surfaces/rider/destination/map-pin.ts",
-    runtimeGate: {
-      kind: "not-applicable",
-      reason:
-        "وسمُ `<img>` يُحمِّلُه متصفّحُ الراكبِ حينَ يفتحُ الخريطةَ بنفسِه، ولا نداءَ من الخادمِ ألبتّةَ؛ ولا يُرسَلُ نصُّ بحثٍ ولا هويّةٌ — رقمُ البلاطةِ وحدَه.",
     },
     removed: false,
   },

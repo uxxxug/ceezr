@@ -1780,6 +1780,10 @@ const app = createServer({
     perAddress: limiterFor("GET", "/v1/policy", "عنوانُ العميلِ"),
     log,
   },
+  mapTiles: {
+    perAddress: limiterFor("GET", "/v1/map/tiles/*", "عنوانُ العميلِ"),
+    log,
+  },
 });
 
 /**

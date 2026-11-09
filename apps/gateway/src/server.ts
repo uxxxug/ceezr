@@ -57,6 +57,7 @@ import {
   type DriverVehicleRouteDependencies,
 } from "./routes/driver-vehicle.ts";
 import { createHealthRoutes, type HealthDependencies } from "./routes/health.ts";
+import { createMapTileRoutes, type MapTileRouteDependencies } from "./routes/map-tiles.ts";
 import { createMeRoutes, type MeDependencies } from "./routes/me.ts";
 import {
   createDataRightsRoutes,
@@ -151,6 +152,8 @@ export interface ServerDependencies {
    * وحضورُه بلا تبعياتٍ = تعطيلٌ معلَنٌ (`503`).
    */
   readonly policy?: PolicyRouteDependencies;
+  /** بلاطُ الخريطةِ من أصلِنا (`WR-44`) — غيابُه = لا مسارَ (`404`). */
+  readonly mapTiles?: MapTileRouteDependencies;
   /**
    * مساراتُ اختيارِ الوجهةِ (`F2-03` / `SR-03`) — كأخواتِها: غيابُ الحقلِ = لا
    * مسارَ (`404`)، وحضورُه بلا تبعياتٍ = تعطيلٌ معلَنٌ (`503`). وهيَ **مفصولةٌ**
@@ -351,6 +354,9 @@ export function createServer(deps: ServerDependencies): Hono {
   }
   if (deps.policy !== undefined) {
     app.route("/", createPolicyRoutes(deps.policy));
+  }
+  if (deps.mapTiles !== undefined) {
+    app.route("/", createMapTileRoutes(deps.mapTiles));
   }
   if (deps.quote !== undefined) {
     app.route("/", createQuoteRoutes(deps.quote));

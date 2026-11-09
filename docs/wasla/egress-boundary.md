@@ -43,6 +43,7 @@
 | `gateway-internal-peer-signal` | تعدُّدُ نسخِ البوّابة — إشارةُ «جديدٌ» في المحادثةِ وحدثُ رحلةِ الراكبِ إلى النسخِ الأخرى بمعرّفِ مصدرٍ — بابُ خدمةٍ لخدمةٍ بسرٍّ مشتركٍ | بيئةٌ: `GATEWAY_INTERNAL_URL` · `INTERNAL_SIGNAL_SECRET` | `apps/gateway/src/realtime/peer-signal.ts` | نعم — `createGuardedFetch` | لا |
 | `upstash-redis-rest` | مخزنُ الجلساتِ ومنعُ التكرارِ عبرَ المثيلاتِ | بيئةٌ: `UPSTASH_REDIS_REST_URL` · `UPSTASH_REDIS_REST_TOKEN` | `packages/infrastructure/redis/upstash.ts` | نعم — `createGuardedFetch` | لا |
 | `google-drive-backup` | رفعُ النسخِ الاحتياطيّةِ وسحبُها — تحقُّقُ الاستعادةِ | حرفاً: `www.googleapis.com` · `oauth2.googleapis.com` | `packages/infrastructure/backup/google-drive-adapter.ts` | نعم — `createGuardedFetch` | لا |
+| `osm-map-tiles` | `WR-44` — بلاطُ خريطةِ OpenStreetMap تجلبُه البوّابةُ وتُخزِّنُه ليحدِّدَ الراكبُ مكانَه بالإصبعِ (`MapPinPicker`) — يُطلَبُ برقمِ البلاطةِ وحدَه، بلا عنوانِ الراكبِ ولا نصِّ بحثٍ | حرفاً: `tile.openstreetmap.org` | `apps/gateway/src/routes/map-tiles.ts` | نعم — `createGuardedFetch` | لا |
 | `metrics-collector` | تصديرُ القياسِ إلى مُجمِّعٍ خارجيٍّ — مُعطَّلٌ بلا نهايةٍ مضبوطةٍ | بيئةٌ: `METRICS_EXPORT_ENDPOINT` | `packages/infrastructure/observability/metrics-exporter.ts` | نعم — `createGuardedFetch` | لا |
 
 ### خدمةٌ اختياريّةٌ مُعطَّلةٌ افتراضيّاً
@@ -60,7 +61,6 @@
 | المقصدُ | الغرضُ | المصدرُ | موضعُ النداءِ | بوّابةُ التشغيلِ | أُزيلَ؟ |
 |---|---|---|---|---|---|
 | `unpkg-maplibre` | مكتبةُ MapLibre تُحمَّلُ في متصفّحِ المُشرِفِ من شبكةِ توصيلٍ، ببصمةِ سلامةٍ | حرفاً: `unpkg.com` | `packages/maps/providers/maplibre/maplibre-style.ts` | لا تنطبقُ: أصلٌ يُحمِّلُه المتصفّحُ ببصمةِ سلامةٍ، ولا نداءَ من الخادمِ ألبتّةَ. | لا |
-| `osm-map-tiles` | `WR-44` — صورُ بلاطِ خريطةِ OpenStreetMap تُحمَّلُ في متصفّحِ الراكبِ ليحدِّدَ مكانَه بالإصبعِ (`MapPinPicker`) — صورٌ لا بياناتُ مستخدمٍ | حرفاً: `tile.openstreetmap.org` | `apps/miniapp/src/surfaces/rider/destination/map-pin.ts` | لا تنطبقُ: وسمُ `<img>` يُحمِّلُه متصفّحُ الراكبِ حينَ يفتحُ الخريطةَ بنفسِه، ولا نداءَ من الخادمِ ألبتّةَ؛ ولا يُرسَلُ نصُّ بحثٍ ولا هويّةٌ — رقمُ البلاطةِ وحدَه. | لا |
 
 ### رابطُ مستخدمٍ — لا نداءَ شبكةٍ
 
