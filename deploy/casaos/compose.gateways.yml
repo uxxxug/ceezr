@@ -54,6 +54,7 @@
     volumes:
       - "/opt/wasla/miniapp/current:/usr/share/nginx/html:ro"
       - "/opt/wasla/miniapp-nginx.conf:/etc/nginx/conf.d/default.conf:ro"
+      - "/opt/wasla/start-media:/usr/share/nginx/start-media:ro"
     networks: [internal]
     mem_limit: 64m
     cpus: 0.25
