@@ -73,3 +73,7 @@ alter table destination_landmarks
   add column if not exists loose_key text generated always as (
     loose_search_text(name_ar || ' ' || name_en || ' ' || alt_names)
   ) stored;
+
+-- دالّةُ تطبيعٍ داخليّةٌ يحسبُ بها العمودُ المولَّدُ ويقرؤها `search_destinations` بصلاحيّةِ
+-- مالكِه — فلا تُنادى من `anon` ولا `authenticated` (سطحُ صلاحيّاتِ القاعدةِ، الطبقة ٢).
+revoke all on function loose_search_text(text) from public, anon, authenticated;

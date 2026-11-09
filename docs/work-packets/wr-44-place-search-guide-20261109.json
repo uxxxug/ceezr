@@ -69,7 +69,8 @@
     "حواجزُ: destination-contract · migration-safety · migrations · migration-dry-run · egress-boundary · telegram-message-budget — خضراء، وlint وtypecheck نظيفان",
     "قياسٌ محلّيٌّ لـsearch_destinations في الرياض (23011 معلماً): 4–25 مِلّي للأسئلةِ العاديّةِ و3–29 للقصيرةِ (كانَ 130–360)",
     "tests/unit/wr-44-map-tiles-route.test.ts: 9/9 — بلاطُ الخريطةِ من أصلِنا: مخزنٌ ونداءٌ صادرٌ واحدٌ، 404 خارجَ المدنِ بلا نداءٍ، 502 صريحٌ لا يُخزَّنُ، ولا تمرُّ ترويسةُ الراكبِ",
-    "حواجزُ إضافيّةٌ خضراء: single-origin-assets (TG-005) · object-authorization · structured-logging · rate-limit-coverage · ui-surface-inventory"
+    "حواجزُ إضافيّةٌ خضراء: single-origin-assets (TG-005) · object-authorization · structured-logging · rate-limit-coverage · ui-surface-inventory",
+    "bun test tests/integration كاملاً على PostgreSQL 18 محلّيٍّ: 1776 نجاحاً و0 إخفاقٍ — ومنها سطحُ صلاحيّاتِ القاعدةِ: `loose_search_text` مسحوبةٌ من anon وauthenticated"
   ],
   "not_done": [
     "لم يُختبَر على هاتفٍ حقيقيٍّ في تيليجرام بعد (البحثُ والأسهمُ والخريطةُ ومؤشّرُ /start)",
