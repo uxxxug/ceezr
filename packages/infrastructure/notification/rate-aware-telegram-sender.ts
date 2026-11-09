@@ -26,7 +26,12 @@ import {
 /** عمليّاتُ الصادرِ — تُسجَّلُ في طابورِ الموتى كي يُعرَفَ ما ضاعَ. `editMessageText`
  *   نداءٌ صادرٌ يحتسبُهُ تيليجرامُ على نافذةِ البوتِ (`SOAK-02` §5.3: المحاكي
  *   رفضَ 4,311 نداءَ تعديلٍ بـ429 وبوتُ السائقِ بلغَ 30/ث) فيجبُ أن يمرَّ بالدلوِ. */
-export type OutboundOperation = "sendMessage" | "sendPhoto" | "sendLocation" | "editMessageText";
+export type OutboundOperation =
+  | "sendMessage"
+  | "sendPhoto"
+  | "sendVideo"
+  | "sendLocation"
+  | "editMessageText";
 
 /**
  * تصنيفُ الفشلِ. **الفارقُ بينَ الثلاثةِ قرارٌ لا وصفٌ**: العابرُ يُعادُ بتراجعٍ،
@@ -609,6 +614,32 @@ export function withOutboundResilience(
     // المحاكي): يمرُّ كما هو. أما `editMessageText` فقد صارَ فوقَه الدلوُ — يُستبدَلُ
     // بعدَ التفريقِ لا قَبلَهُ كي لا يمرَّ المسارُ القديمُ بلا قيدٍ.
     ...interactiveOf(inner),
+    // بعدَ `interactiveOf` عمداً: نسختُه تمرِّرُ الفيديو بلا حصّةٍ، وهذه تُخضِعُه للمعدَّل.
+    ...(inner.sendVideo === undefined
+      ? {}
+      : {
+          sendVideo: (
+            chatId: string,
+            url: string,
+            caption: string,
+            markup: unknown,
+            sendOptions?: SendOptions,
+          ) =>
+            run(
+              "sendVideo",
+              chatId,
+              sendOptions?.priority ?? "informational",
+              () =>
+                (inner.sendVideo as NonNullable<TelegramSender["sendVideo"]>)(
+                  chatId,
+                  url,
+                  caption,
+                  markup,
+                  sendOptions,
+                ),
+              sendOptions,
+            ),
+        }),
     ...(editMessageText === undefined ? {} : { editMessageText }),
   };
 }

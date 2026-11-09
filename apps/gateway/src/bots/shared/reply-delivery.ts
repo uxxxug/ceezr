@@ -31,6 +31,30 @@ function retryAfterOf(error: unknown): number | null {
   return typeof value === "number" && Number.isFinite(value) && value > 0 ? Math.ceil(value) : null;
 }
 
+/**
+ * الفيديو التعليميُّ إضافةٌ لا شرطٌ: إن رفضَه تيليجرامُ (رابطٌ لا يُجلَب، حجمٌ فوقَ الحدِّ)
+ * أو لم يدعمْه الناقلُ، يُرسَلُ النصُّ ورابطُ الفيديو رسالةً عاديّةً — فلا يُعادُ التحديثُ
+ * كلُّه بسببِ فيديو، ولا يصلُ المستخدمَ ترحيبٌ ناقص.
+ */
+async function sendVideoOrText(
+  sender: TelegramSender,
+  reply: BotReply,
+  markup: unknown,
+  log: (message: string, meta: Record<string, unknown>) => void,
+): Promise<void> {
+  const url = reply.videoUrl as string;
+  if (sender.sendVideo !== undefined) {
+    try {
+      await sender.sendVideo(reply.chatId, url, reply.text, markup);
+      return;
+    } catch (error) {
+      if (error instanceof OutboundCongestionError) throw error;
+      log("bot.telegram_video_failed", { detail: String(error).slice(0, 300) });
+    }
+  }
+  await sender.sendMessage(reply.chatId, `${reply.text}\n${url}`, markup);
+}
+
 export async function deliverReplies(
   sender: TelegramSender,
   replies: readonly BotReply[],
@@ -46,6 +70,7 @@ export async function deliverReplies(
       const edited =
         reply.editMessageId !== undefined &&
         reply.photoFileId === undefined &&
+        reply.videoUrl === undefined &&
         sender.editMessageText !== undefined &&
         (await sender
           .editMessageText(reply.chatId, reply.editMessageId, reply.text, markup)
@@ -56,7 +81,9 @@ export async function deliverReplies(
             return false;
           }));
       if (!edited) {
-        if (reply.photoFileId === undefined) {
+        if (reply.videoUrl !== undefined) {
+          await sendVideoOrText(sender, reply, markup, log);
+        } else if (reply.photoFileId === undefined) {
           await sender.sendMessage(reply.chatId, reply.text, markup);
         } else {
           await sender.sendPhoto(reply.chatId, reply.photoFileId, reply.text, markup);

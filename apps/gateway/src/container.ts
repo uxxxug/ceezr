@@ -1369,7 +1369,15 @@ export function buildContainer(config: AppConfig, overrides: ContainerOverrides 
       },
       log,
       ...(config.botSurfaceMode === "miniapp"
-        ? { surface: { mode: config.botSurfaceMode, miniAppUrl: config.miniAppUrl } }
+        ? {
+            surface: {
+              mode: config.botSurfaceMode,
+              miniAppUrl: config.miniAppUrl,
+              ...(config.tutorialVideos === undefined
+                ? {}
+                : { tutorialVideos: config.tutorialVideos }),
+            },
+          }
         : {}),
     }),
     sql,

@@ -79,6 +79,17 @@ export interface TelegramSender {
     options?: SendOptions,
   ): Promise<string | null>;
   /**
+   * فيديو برابطٍ عامٍّ (`https`) يجلبُه تيليجرامُ بنفسِه — لا رفعَ من الخادمِ. اختياريٌّ:
+   * من لا يدعمُه يُرسَلُ النصُّ بدلَه (`deliverReplies`).
+   */
+  sendVideo?(
+    chatId: string,
+    url: string,
+    caption: string,
+    markup: unknown,
+    options?: SendOptions,
+  ): Promise<string | null>;
+  /**
    * `BOT-GRP-01` — يُنهي مؤشّرَ التحميلِ على زرٍّ ضُغِطَ. بلا هذا يبقى الزرُّ «يُحمِّلُ»
    * فيضغطُه المستخدمُ مرّةً بعدَ مرّةٍ (رُئِيَ ثلاثَ ضغطاتٍ على «استلام» الاستغاثةِ).
    * اختياريٌّ: المُرسِلاتُ المزيّفةُ في الاختباراتِ لا تحتاجُه.
@@ -101,8 +112,26 @@ export interface TelegramSender {
 export function interactiveOf(
   inner: TelegramSender,
   wrapMarkup: (chatId: string, markup: unknown) => unknown = (_chatId, markup) => markup,
-): Pick<TelegramSender, "answerCallbackQuery" | "editMessageText"> {
+): Pick<TelegramSender, "answerCallbackQuery" | "editMessageText" | "sendVideo"> {
   return {
+    ...(inner.sendVideo === undefined
+      ? {}
+      : {
+          sendVideo: (
+            chatId: string,
+            url: string,
+            caption: string,
+            markup: unknown,
+            options?: SendOptions,
+          ) =>
+            (inner.sendVideo as NonNullable<TelegramSender["sendVideo"]>)(
+              chatId,
+              url,
+              caption,
+              wrapMarkup(chatId, markup),
+              options,
+            ),
+        }),
     ...(inner.answerCallbackQuery === undefined
       ? {}
       : {
@@ -145,6 +174,14 @@ export function grammyTelegramSender(token: string): TelegramSender {
     },
     sendLocation: async (chatId, latitude, longitude) => {
       const sent = await api.sendLocation(chatId, latitude, longitude);
+      return String(sent.message_id);
+    },
+    sendVideo: async (chatId, url, caption, markup) => {
+      const sent = await api.sendVideo(chatId, url, {
+        caption,
+        supports_streaming: true,
+        ...(markup === undefined || markup === null ? {} : { reply_markup: markup as never }),
+      });
       return String(sent.message_id);
     },
     answerCallbackQuery: async (callbackQueryId) => {

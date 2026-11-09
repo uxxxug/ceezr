@@ -134,6 +134,11 @@ export interface AppConfig {
   /** أصلُ التطبيقِ المصغَّرِ (`MINIAPP_URL`) — `https` حتماً؛ لازمٌ حين `botSurfaceMode = miniapp`. */
   readonly miniAppUrl: string | null;
   /**
+   * روابطُ فيديو «كيف تبدأ» مع ترحيبِ `/start` (`TUTORIAL_VIDEO_RIDER_URL` ·
+   * `TUTORIAL_VIDEO_DRIVER_URL`) — `https` عامٌّ يجلبُه تيليجرامُ؛ غيابُه = لا فيديو.
+   */
+  readonly tutorialVideos?: { readonly rider?: string; readonly driver?: string };
+  /**
    * هل تُشغَّل المهامّ الدورية داخل عملية البوابة نفسها.
    *
    * الأصل أن العامل خدمةٌ مستقلّة (`render.yaml` قسم `waslah-worker`)، وهو الأنظف:
@@ -888,6 +893,24 @@ export function tryLoadConfig(
     }
     miniAppUrl = parsedMiniAppUrl.toString();
   }
+  const tutorialVideos: { rider?: string; driver?: string } = {};
+  for (const [key, audience] of [
+    ["TUTORIAL_VIDEO_RIDER_URL", "rider"],
+    ["TUTORIAL_VIDEO_DRIVER_URL", "driver"],
+  ] as const) {
+    if (isBlank(source[key])) continue;
+    let parsed: URL | null = null;
+    try {
+      parsed = new URL((source[key] as string).trim());
+    } catch {
+      parsed = null;
+    }
+    // تيليجرامُ يجلبُ الفيديو بنفسِه من رابطٍ عامٍّ؛ وغيرُ `https` لا يُقبَلُ هنا.
+    if (parsed === null || parsed.protocol !== "https:") {
+      return err(new InvalidEnvVarError(key, "يجب أن يكون رابط https صالحاً"));
+    }
+    tutorialVideos[audience] = parsed.toString();
+  }
   if (rawBotSurfaceMode === "miniapp" && miniAppUrl === null) {
     return err(
       new InvalidEnvVarError(
@@ -1206,6 +1229,7 @@ export function tryLoadConfig(
     telegramTransport: rawTelegramTransport as TelegramTransportName,
     botSurfaceMode: rawBotSurfaceMode as BotSurfaceModeName,
     miniAppUrl,
+    tutorialVideos,
     // الافتراض `true` لا `false`، وهذا قلبٌ متعمّد للافتراض القديم. وجها الخطأ ليسا
     // متكافئين: خطأ `true` مع وجود خدمة `waslah-worker` يعني أن القفل الموزّع يجعل
     // إحداهما تتخطّى بحالة `skipped_locked_elsewhere` — أي لا أذى؛ وخطأ `false` بلا تلك

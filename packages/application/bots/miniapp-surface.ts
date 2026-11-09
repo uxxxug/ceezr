@@ -66,6 +66,11 @@ export interface MiniAppSurfaceConfig {
   readonly mode: BotSurfaceMode;
   /** أصلُ التطبيقِ المصغَّرِ (`MINIAPP_URL`) — لازمٌ في وضعِ `miniapp`، والضبطُ يرفضُ غيابَه. */
   readonly miniAppUrl: string | null;
+  /**
+   * فيديو «كيف تبدأ» لكلِّ جمهورٍ (`TUTORIAL_VIDEO_RIDER_URL` · `TUTORIAL_VIDEO_DRIVER_URL`).
+   * يُرسَلُ مع ترحيبِ `/start` وحدَه. غيابُه = لا فيديو، والردُّ كما كان.
+   */
+  readonly tutorialVideos?: { readonly rider?: string; readonly driver?: string };
 }
 
 /** موطنُ أمرٍ: شاشةٌ في التطبيقِ، أو البوتُ بسببٍ مكتوبٍ، أو ردُّ الدخولِ نفسُه. */
@@ -373,10 +378,26 @@ export function entryReplies(
             },
           ]
         : [];
+    // فيديو «كيف تبدأ» يحلُّ محلَّ رسالةِ زرِّ الفتحِ لا يُضافُ إليها: التعليقُ شرحُه ثمَّ
+    // دعوةُ الفتحِ، والزرُّ تحتَه — فتبقى دفقةُ الردِّ ≤ ٣ رسائلَ (ECO-003) كما كانت.
+    const videoUrl = command === "/start" ? config.tutorialVideos?.[context.audience] : undefined;
+    const openReply: BotReply =
+      videoUrl === undefined
+        ? { chatId: context.chatId, text: tr("miniapp.entry.open_prompt"), keyboard: open }
+        : {
+            chatId: context.chatId,
+            text: `${tr(
+              context.audience === "driver"
+                ? "miniapp.entry.tutorial_driver"
+                : "miniapp.entry.tutorial_rider",
+            )}\n\n${tr("miniapp.entry.open_prompt")}`,
+            keyboard: open,
+            videoUrl,
+          };
     return [
       { chatId: context.chatId, text: intro, keyboard: basicMenuKeyboard(context.language) },
       ...notice,
-      { chatId: context.chatId, text: tr("miniapp.entry.open_prompt"), keyboard: open },
+      openReply,
     ];
   }
   return [{ chatId: context.chatId, text: tr("miniapp.entry.open_prompt"), keyboard: open }];

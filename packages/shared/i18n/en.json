@@ -490,6 +490,8 @@
   "miniapp.entry.help_rider": "Everything happens in the WASLA app: request and follow rides, review your history and tickets there. In this chat: /sos for emergencies, /language for language, /delivery for a delivery request and /city to change city.",
   "miniapp.entry.help_driver": "Everything happens in the WASLA app: offers, your current trip, subscription, documents and support. In this chat: /sos for emergencies, /language for language, /area for your preferred area and /city to change city.",
   "miniapp.entry.open_prompt": "Tap the button to open the WASLA app.",
+  "miniapp.entry.tutorial_rider": "Quick video guide: how to sign up and request a ride or a delivery in WASLA.",
+  "miniapp.entry.tutorial_driver": "Quick video guide: how to register as a WASLA driver and receive and complete requests.",
   "miniapp.entry.moved": "This is now in the WASLA app. Tap the button to open it directly.",
   "miniapp.command.app.description": "Open the WASLA app",
   "menu.driver.rating": "My ratings",
