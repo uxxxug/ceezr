@@ -394,8 +394,13 @@ export function entryReplies(
             keyboard: open,
             videoUrl,
           };
+    // `WR-44`: الترحيبُ يصلُ في لحظةٍ والفيديو بعدَه بثوانٍ (أطولَ على اتّصالٍ ضعيف) — فيُقالُ
+    // في الترحيبِ نفسِه إنَّ الفيديو يُجهَّزُ، لئلّا يظنَّ المنتظرُ أنَّ شيئاً لا يعملُ (ولا رسالةَ
+    // رابعةَ: الدفقةُ ≤ ٣ كما هي).
+    const introText =
+      videoUrl === undefined ? intro : `${intro}\n\n${tr("miniapp.entry.tutorial_preparing")}`;
     return [
-      { chatId: context.chatId, text: intro, keyboard: basicMenuKeyboard(context.language) },
+      { chatId: context.chatId, text: introText, keyboard: basicMenuKeyboard(context.language) },
       ...notice,
       openReply,
     ];

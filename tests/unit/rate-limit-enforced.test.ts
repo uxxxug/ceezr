@@ -37,6 +37,7 @@ import {
 import { ROUTE_POLICIES } from "../../apps/gateway/src/rate-limit/policy.ts";
 import { createAdminUiRoutes } from "../../apps/gateway/src/routes/admin-ui.ts";
 import { createCoreEventIntakeRoutes } from "../../apps/gateway/src/routes/core-event-intake.ts";
+import { createMapTileRoutes } from "../../apps/gateway/src/routes/map-tiles.ts";
 import { createPaymentWebhookRoutes } from "../../apps/gateway/src/routes/payment-webhook.ts";
 import { createPolicyRoutes } from "../../apps/gateway/src/routes/policy.ts";
 import { createPublicTrackingRoutes } from "../../apps/gateway/src/routes/public-tracking.ts";
@@ -107,6 +108,12 @@ const PROBES: readonly Probe[] = [
     name: "GET /v1/policy",
     app: createPolicyRoutes({ perAddress: createMemoryRateLimiter(LIMIT) }),
     request: () => get("/v1/policy?city_id=00000000-0000-0000-0000-000000000000"),
+  },
+  {
+    // `WR-44`: بلاطةٌ خارجَ المدنِ تُرَدُّ 404 بلا نداءٍ صادرٍ — فالحدُّ يُقاسُ بلا شبكةٍ.
+    name: "GET /v1/map/tile",
+    app: createMapTileRoutes({ perAddress: createMemoryRateLimiter(LIMIT) }),
+    request: () => get("/v1/map/tile?z=12&x=0&y=0"),
   },
   {
     // `SEC-21` · ADR 0176: البابُ الموازيُّ يُطرَقُ بلا جلسةٍ — والاسمُ المجهولُ
@@ -224,6 +231,8 @@ function unlimitedFor(
       return createCoreEventIntakeRoutes({ lifecycle: {} as never });
     case "GET /v1/policy":
       return createPolicyRoutes({});
+    case "GET /v1/map/tile":
+      return createMapTileRoutes({});
     case "POST /admin/login/break-glass":
       return adminGate({});
     default:

@@ -101,7 +101,15 @@ export interface TelegramSender {
    * كأخيه: من لا يُعدِّلُ يُرسِلُ رسالةً جديدةً بدلَه (المحوِّلُ يتكفّلُ بذلك).
    */
   editMessageText?(chatId: string, messageId: string, text: string, markup: unknown): Promise<void>;
+  /**
+   * `WR-44` — مؤشّرُ «يكتبُ…» / «يُرسِلُ فيديو…» في رأسِ المحادثةِ: يرى من ضغطَ `/start`
+   * على اتّصالٍ ضعيفٍ أنَّ شيئاً يحدثُ فلا يظنُّ البوتَ معطّلاً. يدومُ ≈٥ ثوانٍ عندَ تيليجرام،
+   * وإخفاقُه لا يمسُّ الردَّ. اختياريٌّ: المزدوجاتُ في الاختباراتِ لا تحتاجُه.
+   */
+  sendChatAction?(chatId: string, action: ChatAction): Promise<void>;
 }
+
+export type ChatAction = "typing" | "upload_video";
 
 /**
  * `NEG-SELECT-01` — الأغلفةُ (القياسُ، الصمودُ، زرُّ التطبيقِ، الأولويّةُ) كانت تُعيدُ
@@ -112,8 +120,17 @@ export interface TelegramSender {
 export function interactiveOf(
   inner: TelegramSender,
   wrapMarkup: (chatId: string, markup: unknown) => unknown = (_chatId, markup) => markup,
-): Pick<TelegramSender, "answerCallbackQuery" | "editMessageText" | "sendVideo"> {
+): Pick<
+  TelegramSender,
+  "answerCallbackQuery" | "editMessageText" | "sendVideo" | "sendChatAction"
+> {
   return {
+    ...(inner.sendChatAction === undefined
+      ? {}
+      : {
+          sendChatAction: (chatId: string, action: ChatAction) =>
+            (inner.sendChatAction as NonNullable<TelegramSender["sendChatAction"]>)(chatId, action),
+        }),
     ...(inner.sendVideo === undefined
       ? {}
       : {
@@ -156,6 +173,7 @@ export function interactiveOf(
 
 export function grammyTelegramSender(token: string): TelegramSender {
   const api = createTelegramApi(token);
+  const videoFileIds = new Map<string, string>();
   return {
     sendMessage: async (chatId, text, markup) => {
       const sent = await api.sendMessage(
@@ -177,12 +195,29 @@ export function grammyTelegramSender(token: string): TelegramSender {
       return String(sent.message_id);
     },
     sendVideo: async (chatId, url, caption, markup) => {
-      const sent = await api.sendVideo(chatId, url, {
+      // `WR-44`: أوّلُ إرسالٍ يجلبُ تيليجرامُ فيه الفيديو من الرابطِ (ثوانٍ)؛ وما بعدَه
+      // بمعرّفِ ملفِّه المحفوظِ عندَه — فوريٌّ. وإن رُفِضَ المعرّفُ عادَ إلى الرابطِ.
+      const options = {
         caption,
         supports_streaming: true,
         ...(markup === undefined || markup === null ? {} : { reply_markup: markup as never }),
-      });
+      };
+      const cached = videoFileIds.get(url);
+      if (cached !== undefined) {
+        try {
+          const sent = await api.sendVideo(chatId, cached, options);
+          return String(sent.message_id);
+        } catch {
+          videoFileIds.delete(url);
+        }
+      }
+      const sent = await api.sendVideo(chatId, url, options);
+      const fileId = (sent as { video?: { file_id?: unknown } }).video?.file_id;
+      if (typeof fileId === "string" && fileId.length > 0) videoFileIds.set(url, fileId);
       return String(sent.message_id);
+    },
+    sendChatAction: async (chatId, action) => {
+      await api.sendChatAction(chatId, action);
     },
     answerCallbackQuery: async (callbackQueryId) => {
       await api.answerCallbackQuery(callbackQueryId);

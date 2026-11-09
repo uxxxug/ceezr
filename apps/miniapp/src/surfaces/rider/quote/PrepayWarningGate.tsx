@@ -26,6 +26,7 @@ import {
   type MiniAppLanguage,
   miniAppTranslator,
 } from "../../../../../../packages/shared/i18n/miniapp/core.ts";
+import { GuideArrow } from "../../../system/ui/GuideArrow.tsx";
 
 /** مفاتيحُ النقاطِ بترتيبِ القراءة — صريحةٌ كي يراها حارسُ تغطيةِ المفاتيح. */
 export const PREPAY_WARNING_LINE_KEYS = [
@@ -73,9 +74,11 @@ export function PrepayWarningGate({ language, onConfirm, onCancel }: PrepayWarni
         ))}
       </ul>
       <div className="qt__prepay-actions">
-        <button type="button" className="qt__prepay-confirm" onClick={onConfirm}>
-          {t("rider.quote.prepay.confirm")}
-        </button>
+        <GuideArrow active label={t("rider.quote.guide.prepay")} scrollOnShow={false}>
+          <button type="button" className="qt__prepay-confirm" onClick={onConfirm}>
+            {t("rider.quote.prepay.confirm")}
+          </button>
+        </GuideArrow>
         <button type="button" className="qt__prepay-cancel" onClick={onCancel}>
           {t("rider.quote.prepay.back")}
         </button>

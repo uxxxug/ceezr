@@ -288,6 +288,17 @@ export const WASLA_EGRESS_REGISTRY: readonly EgressPeer[] = [
     removed: false,
   },
   {
+    id: "osm-map-tiles",
+    purpose:
+      "`WR-44` — بلاطُ خريطةِ OpenStreetMap تجلبُه البوّابةُ وتُخزِّنُه ليحدِّدَ الراكبُ مكانَه بالإصبعِ (`MapPinPicker`) — يُطلَبُ برقمِ البلاطةِ وحدَه، بلا عنوانِ الراكبِ ولا نصِّ بحثٍ",
+    peerClass: "INFRASTRUCTURE",
+    system: "NONE",
+    source: { kind: "literal", hosts: ["tile.openstreetmap.org"] },
+    callSite: "apps/gateway/src/routes/map-tiles.ts",
+    runtimeGate: { kind: "gated" },
+    removed: false,
+  },
+  {
     id: "metrics-collector",
     purpose: "تصديرُ القياسِ إلى مُجمِّعٍ خارجيٍّ — مُعطَّلٌ بلا نهايةٍ مضبوطةٍ",
     peerClass: "INFRASTRUCTURE",

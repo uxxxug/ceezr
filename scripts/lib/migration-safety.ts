@@ -77,6 +77,15 @@ export type SafetyCode =
 export function splitStatements(sql: string): { text: string; line: number }[] {
   const statements: { text: string; line: number }[] = [];
   let buffer = "";
+  /**
+   * `blank`: هل المخزنُ فراغٌ أبيضُ فقط؟ يُحفَظُ علَماً لا يُحسَبُ بـ`trim()` عندَ كلِّ حرفٍ —
+   * ذلك تربيعيٌّ ويُعلِّقُ الفحصَ على ملفِّ بذرٍ بحجمِ ميغابايتات (WR-44).
+   */
+  let blank = true;
+  const add = (piece: string): void => {
+    buffer += piece;
+    if (blank && piece.trim().length > 0) blank = false;
+  };
   let line = 1;
   let startLine = 1;
   let index = 0;
@@ -86,8 +95,9 @@ export function splitStatements(sql: string): { text: string; line: number }[] {
   let dollarTag: string | null = null;
 
   const flush = (): void => {
-    if (buffer.trim().length > 0) statements.push({ text: buffer.trim(), line: startLine });
+    if (!blank) statements.push({ text: buffer.trim(), line: startLine });
     buffer = "";
+    blank = true;
     startLine = line;
   };
   /**
@@ -95,7 +105,7 @@ export function splitStatements(sql: string): { text: string; line: number }[] {
    * فالحكمُ يُقرأُ في السطرِ الذي يراهُ المراجعُ.
    */
   const noteStart = (char: string): void => {
-    if (buffer.trim().length === 0 && char.trim().length > 0) startLine = line;
+    if (blank && char.trim().length > 0) startLine = line;
   };
 
   while (index < sql.length) {
@@ -103,7 +113,7 @@ export function splitStatements(sql: string): { text: string; line: number }[] {
     const next = sql[index + 1] ?? "";
 
     if (inLineComment) {
-      buffer += char;
+      add(char);
       if (char === "\n") {
         inLineComment = false;
         line += 1;
@@ -112,10 +122,10 @@ export function splitStatements(sql: string): { text: string; line: number }[] {
       continue;
     }
     if (inBlockComment) {
-      buffer += char;
+      add(char);
       if (char === "\n") line += 1;
       if (char === "*" && next === "/") {
-        buffer += next;
+        add(next);
         inBlockComment = false;
         index += 2;
         continue;
@@ -125,23 +135,23 @@ export function splitStatements(sql: string): { text: string; line: number }[] {
     }
     if (dollarTag !== null) {
       if (sql.startsWith(dollarTag, index)) {
-        buffer += dollarTag;
+        add(dollarTag);
         index += dollarTag.length;
         dollarTag = null;
         continue;
       }
-      buffer += char;
+      add(char);
       if (char === "\n") line += 1;
       index += 1;
       continue;
     }
     if (inSingleQuote) {
-      buffer += char;
+      add(char);
       if (char === "\n") line += 1;
       if (char === "'") {
         // `''` هَربٌ داخلَ النصِّ لا نهايةٌ له.
         if (next === "'") {
-          buffer += next;
+          add(next);
           index += 2;
           continue;
         }
@@ -154,21 +164,21 @@ export function splitStatements(sql: string): { text: string; line: number }[] {
     if (char === "-" && next === "-") {
       noteStart(char);
       inLineComment = true;
-      buffer += char;
+      add(char);
       index += 1;
       continue;
     }
     if (char === "/" && next === "*") {
       noteStart(char);
       inBlockComment = true;
-      buffer += char;
+      add(char);
       index += 1;
       continue;
     }
     if (char === "'") {
       noteStart(char);
       inSingleQuote = true;
-      buffer += char;
+      add(char);
       index += 1;
       continue;
     }
@@ -177,20 +187,20 @@ export function splitStatements(sql: string): { text: string; line: number }[] {
       if (tag !== null) {
         noteStart(char);
         dollarTag = tag[0];
-        buffer += dollarTag;
+        add(dollarTag);
         index += dollarTag.length;
         continue;
       }
     }
     if (char === ";") {
-      buffer += char;
+      add(char);
       flush();
       index += 1;
       continue;
     }
     noteStart(char);
     if (char === "\n") line += 1;
-    buffer += char;
+    add(char);
     index += 1;
   }
   flush();

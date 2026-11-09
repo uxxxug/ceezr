@@ -33,6 +33,7 @@ export const SURFACE_INVENTORY: readonly SurfaceGroup[] = [
       "active/NegotiationPanel.tsx",
       "active/RideJourney.tsx",
       "destination/DestinationScreen.tsx",
+      "destination/MapPinPicker.tsx",
       "faq/FaqScreen.tsx",
       "history/RideDetailScreen.tsx",
       "history/RideHistoryScreen.tsx",
