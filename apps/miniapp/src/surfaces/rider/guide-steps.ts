@@ -19,18 +19,19 @@ export interface DestinationGuideInput {
   readonly searchKind: "idle" | "searching" | "ready" | "rejected";
   readonly resultCount: number;
   readonly pickKind: "none" | "resolving" | "accepted" | "refused" | "location_refused";
-  /** مانعُ التأكيدِ كما يحكمُ به `confirmBlocker` — `null` إذا كانَ الزرُّ مُتاحاً. */
-  readonly blocker: string | null;
+  /**
+   * مانعُ التأكيدِ مُصنَّفاً: `none` الزرُّ مُتاح، `ack` ينتظرُ إقرارَ الراكبِ بقراءةٍ خشنة، و`other`
+   * مانعٌ آخرُ يُشرَحُ نصّاً. (تصنيفٌ لا مفتاحُ ترجمةٍ: هذا الملفُّ يُحزَمُ مع الرئيسيّةِ أيضاً،
+   * ومفاتيحُ جزءِ الوجهةِ لا تُذكَرُ خارجَه — F1-09 · D-33.)
+   */
+  readonly blocker: "none" | "ack" | "other";
 }
-
-/** مفتاحُ المانعِ الذي يرفعُه إقرارُ الراكبِ بقراءةٍ خشنة. */
-const ACK_BLOCKER = "rider.place.fix.ackRequired";
 
 export function destinationGuideStep(input: DestinationGuideInput): DestinationGuideTarget | null {
   if (input.mapOpen) return null;
   if (input.pickKind === "accepted") {
-    if (input.blocker === null) return "confirm";
-    return input.blocker === ACK_BLOCKER ? "ack" : null;
+    if (input.blocker === "none") return "confirm";
+    return input.blocker === "ack" ? "ack" : null;
   }
   if (input.pickKind === "resolving" || input.pickKind === "refused") return null;
   if (input.searchKind === "ready") return input.resultCount > 0 ? "pickResult" : "useMap";

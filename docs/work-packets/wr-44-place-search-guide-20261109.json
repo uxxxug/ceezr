@@ -50,16 +50,9 @@
     "tests/unit/check-destination-contract.test.ts",
     "tests/unit/start-tutorial-video.test.ts"
   ],
-  "state": [
-    "docs/SYSTEM_STATE.md"
-  ],
-  "roadmap": [
-    "ROADMAP.md"
-  ],
-  "affected_docs": [
-    "docs/roadmap/execution/STATUS.md",
-    "docs/wasla/egress-boundary.md"
-  ],
+  "state": ["docs/SYSTEM_STATE.md"],
+  "roadmap": ["ROADMAP.md"],
+  "affected_docs": ["docs/roadmap/execution/STATUS.md", "docs/wasla/egress-boundary.md"],
   "decision": "البحثُ في قاعدةِ البياناتِ لا في الواجهةِ: مفتاحٌ متسامحٌ مُولَّدٌ (`loose_search_text`: يطوي الهمزاتِ والتاءَ والياءَ ويُسقِطُ «ال» أوّلَ الكلمةِ) وثلاثةُ فهارسِ ثلاثيّاتٍ (`pg_trgm`) على المُطبَّعِ والمتسامحِ والمضغوطِ بلا فراغاتٍ، و`search_destinations` بنفسِ التوقيعِ وأربعِ رتبٍ (بدايةُ كلمةٍ · احتواءٌ · كلُّ الكلماتِ بأيِّ ترتيبٍ · تشابهٌ ≥0.45 لأربعةِ محارفَ فأكثر)، والسؤالُ دونَ ثلاثةِ محارفَ ببدايةِ الكلمةِ وحدَها. والدليلُ وُسِّعَ من OpenStreetMap (ODbL، المرجعُ في `source`) إلى 33152 معلماً في المدنِ الخمسِ بـ22 صنفاً، بلا تكرارٍ للاسمِ المُطبَّعِ نفسِه. وما لا يوجدُ يُحدَّدُ بدبّوسٍ على خريطةٍ (بلاطاتُ OSM، مقصدٌ معلنٌ في سجلِّ الصادر). والأسهمُ تُشتَقُّ من حالةِ الشاشةِ (`guide-steps.ts`) فلا تظهرُ إلا بعدَ إتمامِ الخطوةِ السابقة. ومؤشّرُ /start: `sendChatAction` «يكتب…» فورَ الاستلامِ و«يرسل فيديو…» مُجدَّداً طوالَ الجلبِ، وسطرُ «جارٍ تجهيزُ الفيديو» في الترحيبِ (الدفقةُ ≤3 كما هي)، ومعرّفُ ملفِّ الفيديو يُحفَظُ بعدَ أوّلِ إرسالٍ فيصيرُ ما بعدَه فوريّاً.",
   "tests": [
     "bun test كاملاً: 8440 نجاحاً و0 إخفاقٍ (2114 تخطٍّ لاختباراتِ القاعدةِ بلا TEST_DATABASE_URL)",

@@ -79,7 +79,7 @@ describe("WR-44 — حكمُ الخطوةِ التالية", () => {
     searchKind: "idle" as const,
     resultCount: 0,
     pickKind: "none" as const,
-    blocker: null,
+    blocker: "none" as const,
   };
 
   it("الشاشةُ الفارغةُ تشيرُ إلى حقلِ البحث", () => {
@@ -102,12 +102,10 @@ describe("WR-44 — حكمُ الخطوةِ التالية", () => {
       destinationGuideStep({
         ...base,
         pickKind: "accepted",
-        blocker: "rider.place.fix.ackRequired",
+        blocker: "ack",
       }),
     ).toBe("ack");
-    expect(
-      destinationGuideStep({ ...base, pickKind: "accepted", blocker: "rider.place.notes.tooLong" }),
-    ).toBeNull();
+    expect(destinationGuideStep({ ...base, pickKind: "accepted", blocker: "other" })).toBeNull();
     expect(destinationGuideStep({ ...base, pickKind: "resolving" })).toBeNull();
     expect(destinationGuideStep({ ...base, mapOpen: true })).toBeNull();
   });

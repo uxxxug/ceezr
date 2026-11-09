@@ -513,13 +513,15 @@ export function DestinationScreen({
       linkConflict: link !== null && linkConflictsWithPoint(link.point, accepted.summary),
       notesTooLong: notesText.trim().length > PLACE_NOTES_MAX_LENGTH,
     });
+  const guideBlocker = (key: string | null): "none" | "ack" | "other" =>
+    key === null ? "none" : key === "rider.place.fix.ackRequired" ? "ack" : "other";
   const step = destinationGuideStep({
     mapOpen,
     searchable: isSearchable(typed),
     searchKind: searchState.kind,
     resultCount: searchState.kind === "ready" ? searchState.rows.length : 0,
     pickKind: pick.kind,
-    blocker: pick.kind === "accepted" ? blockerOf(pick) : null,
+    blocker: guideBlocker(pick.kind === "accepted" ? blockerOf(pick) : null),
   });
   const jump = t("rider.guide.next");
 
