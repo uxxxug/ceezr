@@ -1632,6 +1632,17 @@ export const ROLLBACK_DECLARATIONS: readonly RollbackDeclaration[] = [
     criticalPath: "دورةُ الرحلةِ والإسناد",
     documentedIn: null,
   },
+  {
+    migration: "20261109040500_wr_44_fuzzy_search_destinations.sql",
+    change: "revoke_function:search_destinations(3)",
+    why: "WR-44 — الهجرةُ تُعيدُ تعريفَ `search_destinations(bigint, text, integer)` بـ`create or replace` **بالتوقيعِ والأعمدةِ نفسِها** (`source, ref_id, label_ar, label_en, kind, lat, lng, match_rank`) لتُضيفَ مطابقةً متسامحةً (`loose_key` بلا «ال» ولا همزةٍ، والمضغوطَ بلا مسافاتٍ، وتشابهَ الكلماتِ `pg_trgm` للأخطاءِ الإملائيّةِ) ورتبتَينِ أعلى من ٢. والسحبُ بعدَه نسخٌ حرفيٌّ لسحبِ `20260913170000` نفسِه، لا تضييقٌ: `create or replace` لا تُسقِطُ منحاً قائماً (منحُ دورِ التطبيقِ في الإنتاجِ باقٍ)، و`public/anon/authenticated` كانت مسحوبةً قبلَه. والعودةُ بالقاعدةِ وحدَها: إعادةُ نصِّ الدالّةِ من `20261003000400` تُعيدُ مطابقةَ الجزءِ الحرفيّةَ؛ والشيفرةُ لا تقرأُ إلّا `match_rank` رقماً وأيُّ رتبةٍ فوقَ ٠ عندَها «غيرُ قويّةٍ»، فالنسختانِ من الشيفرةِ تقرأانِ المردَّ نفسَه. والأعمدةُ والفهارسُ الجديدةُ إضافيّةٌ تبقى بلا ضررٍ.",
+    breaksPreviousRelease: false,
+    rollbackPath: "code-only",
+    coupledDeploy: false,
+    owner: "منفّذ المستودع",
+    criticalPath: "دورةُ الرحلةِ والإسناد",
+    documentedIn: null,
+  },
 ];
 
 /**

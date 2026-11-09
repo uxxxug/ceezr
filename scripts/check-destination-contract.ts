@@ -54,6 +54,11 @@ import {
 
 const MIGRATIONS_DIR = "supabase/migrations";
 const GAZETTEER_SUFFIX = "_f2_03_destination_gazetteer.sql";
+/**
+ * `WR-44`: قيدُ الأصنافِ وُسِّعَ في هجرةٍ لاحقةٍ بالاسمِ نفسِه، فيُقرأُ من **أحدثِ** ملفٍّ
+ * بهذه اللاحقةِ إن وُجِدَ، وإلّا من هجرةِ الدليلِ الأولى. والمطابقةُ مجموعةً بمجموعةٍ باقيةٌ.
+ */
+const KINDS_SUFFIX = "_destination_landmark_kinds.sql";
 const MINIAPP_I18N_DIR = "packages/shared/i18n/miniapp";
 const LANGUAGES = ["ar", "en", "ur"] as const;
 
@@ -96,10 +101,17 @@ const REQUIRED_INDEXES: readonly { readonly suffix: string; readonly name: strin
   { suffix: "_f2_03_service_area_city_index.sql", name: "city_service_areas_active_city_idx" },
   { suffix: "_f2_03_landmarks_search_index.sql", name: "destination_landmarks_search_idx" },
   { suffix: "_f2_03_landmarks_point_index.sql", name: "destination_landmarks_point_idx" },
+  // `WR-44`: ثلاثيّاتُ المفتاحِ المتسامحِ — بلاها يصيرُ البحثُ التقريبيُّ مسحاً كاملاً.
+  { suffix: "_wr_44_landmarks_loose_index.sql", name: "destination_landmarks_loose_trgm_idx" },
+  { suffix: "_wr_44_landmarks_compact_index.sql", name: "destination_landmarks_compact_trgm_idx" },
+  // وثلاثيّاتُ المفتاحِ المُطبَّعِ — بلاها يمسحُ الاحتواءُ المدينةَ كلَّها.
+  { suffix: "_wr_44_landmarks_key_index.sql", name: "destination_landmarks_key_trgm_idx" },
 ];
 
 export interface RepositoryInput {
   readonly gazetteerSql: string | null;
+  /** أحدثُ هجرةٍ تُعيدُ تعريفَ قيدِ الأصنافِ (`WR-44`)، أو `null` فيُقرأُ من هجرةِ الدليلِ. */
+  readonly kindsSql?: string | null;
   readonly indexSql: Readonly<Record<string, string | null>>;
   readonly miniappDictionaries: Readonly<Record<string, Record<string, string>>>;
 }
@@ -125,6 +137,7 @@ export function readRepository(): RepositoryInput {
   }
   return {
     gazetteerSql: latestMigration(GAZETTEER_SUFFIX),
+    kindsSql: latestMigration(KINDS_SUFFIX),
     indexSql,
     miniappDictionaries,
   };
@@ -228,7 +241,7 @@ export function findViolations(input: RepositoryInput): readonly string[] {
     );
   }
 
-  const constrained = kindsFromConstraint(sql);
+  const constrained = kindsFromConstraint(input.kindsSql ?? sql);
   if (constrained === null) {
     violations.push(
       "هجرةُ الدليلِ بلا قيدِ `check (kind in (...))` — فأيُّ نصٍّ يُكتَبُ صنفاً، والشاشةُ تعرضُ ما لا تعرفُ.",

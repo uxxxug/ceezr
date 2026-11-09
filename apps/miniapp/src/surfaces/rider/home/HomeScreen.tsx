@@ -66,6 +66,8 @@ import type { DeviceFixResult } from "../destination/device-fix.ts";
 const readFreshDeviceFixDeferred = (): Promise<DeviceFixResult> =>
   import("../destination/device-fix.ts").then((m) => m.readFreshDeviceFix());
 
+import { GuideArrow } from "../../../system/ui/GuideArrow.tsx";
+import { homeGuideStep } from "../guide-steps.ts";
 import { SosEntry } from "../sos/SosEntry.tsx";
 import { fetchActiveRideId } from "./active-ride.ts";
 import {
@@ -494,6 +496,8 @@ export function HomeScreen({
     notificationsEntry !== null ||
     lostFoundEntry !== null ||
     accountEntry !== null;
+  // `WR-44` — سهمُ الخطوةِ التالية: الحقلُ حتّى يُكتَبَ ما يكفي، ثمَّ زرُّ «التالي».
+  const homeStep = homeGuideStep({ submittable: isSubmittableDestination(typed) });
   return (
     <section className="rh" dir={directionFor(language)} {...sectionName}>
       {cityBar}
@@ -502,38 +506,52 @@ export function HomeScreen({
         {title}
         {services}
         {mapProvider === "none" ? null : <div className="rh__map" data-provider={mapProvider} />}
-        <label className="rh__field" htmlFor="rh-destination">
-          <span className="rh__field-label">{t(homeFieldText(service).prompt)}</span>
-          <span className="rh__input-wrap">
-            <Glyph name="pin" className="rh__input-icon" />
-            <input
-              id="rh-destination"
-              className="rh__input"
-              type="text"
-              enterKeyHint="search"
-              autoComplete="off"
-              placeholder={t(homeFieldText(service).placeholder)}
-              value={typed}
-              onChange={(event) => setTyped(event.target.value)}
-              onKeyDown={(event) => {
-                if (event.key === "Enter" && isSubmittableDestination(typed)) {
-                  choose(typed.trim(), null, null);
-                }
-              }}
-            />
-          </span>
-        </label>
+        <GuideArrow
+          active={homeStep === "type"}
+          label={t(
+            service === "delivery" ? "rider.home.guide.typeDelivery" : "rider.home.guide.type",
+          )}
+          scrollOnShow={false}
+        >
+          <label className="rh__field" htmlFor="rh-destination">
+            <span className="rh__field-label">{t(homeFieldText(service).prompt)}</span>
+            <span className="rh__input-wrap">
+              <Glyph name="pin" className="rh__input-icon" />
+              <input
+                id="rh-destination"
+                className="rh__input"
+                type="text"
+                enterKeyHint="search"
+                autoComplete="off"
+                placeholder={t(homeFieldText(service).placeholder)}
+                value={typed}
+                onChange={(event) => setTyped(event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter" && isSubmittableDestination(typed)) {
+                    choose(typed.trim(), null, null);
+                  }
+                }}
+              />
+            </span>
+          </label>
+        </GuideArrow>
         {mapProvider === "none" ? (
           <p className="sys__hint">{t(homeFieldText(service).hint)}</p>
         ) : null}
-        <button
-          type="button"
-          className="sys__action rh__go"
-          disabled={!isSubmittableDestination(typed)}
-          onClick={() => choose(typed.trim(), null, null)}
+        <GuideArrow
+          active={homeStep === "go"}
+          label={t("rider.home.guide.go")}
+          jumpLabel={t("rider.guide.next")}
         >
-          {t("rider.home.destination.action")}
-        </button>
+          <button
+            type="button"
+            className="sys__action rh__go"
+            disabled={!isSubmittableDestination(typed)}
+            onClick={() => choose(typed.trim(), null, null)}
+          >
+            {t("rider.home.destination.action")}
+          </button>
+        </GuideArrow>
       </div>
 
       <h2 className="rh__heading">{t(homeListText(service).placesTitle)}</h2>

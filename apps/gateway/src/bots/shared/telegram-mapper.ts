@@ -237,3 +237,14 @@ export function toIncomingUpdate(raw: RawTelegramUpdate): IncomingUpdate | null 
 
   return { kind: "unsupported", from: sender, updateId };
 }
+
+/**
+ * `WR-44` — `/start` (أو `/start <حمولة>` من رابطٍ عميق) في محادثةٍ خاصّة: معرّفُ الخاصِّ
+ * موجبٌ دائماً عندَ تيليجرام، والقروباتُ سالبة — فلا يُرسَلُ «يكتبُ…» إلى قروب.
+ */
+export function isPrivateStart(raw: RawTelegramUpdate): boolean {
+  const text = raw.message?.text;
+  if (typeof text !== "string" || !/^\/start(?:@\w+)?(?:\s|$)/.test(text)) return false;
+  const id = Number(raw.message?.chat?.id);
+  return Number.isFinite(id) && id > 0;
+}

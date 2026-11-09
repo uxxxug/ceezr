@@ -32,10 +32,15 @@ import type { LanguageHydration } from "../shared/language-middleware.ts";
 import {
   deliverReplies,
   type PreparedUpdate,
+  pulseChatAction,
   type ReplyDeliveryResult,
 } from "../shared/reply-delivery.ts";
 import { SessionCasConflictError } from "../shared/session-revision.ts";
-import { type RawTelegramUpdate, toIncomingUpdate } from "../shared/telegram-mapper.ts";
+import {
+  isPrivateStart,
+  type RawTelegramUpdate,
+  toIncomingUpdate,
+} from "../shared/telegram-mapper.ts";
 
 export type { TelegramSender } from "../../../../../packages/infrastructure/notification/telegram-api-sender.ts";
 export { grammyTelegramSender } from "../../../../../packages/infrastructure/notification/telegram-api-sender.ts";
@@ -118,6 +123,9 @@ export function createDriverBot(
     }
     // `BOT-GRP-01`: في القروبِ لا يمرُّ إلى الحوارِ إلا الأزرارُ والأوامرُ.
     if (!admitUpdate(incoming)) return { handled: true, replies: [] };
+    // `WR-44`: «يكتبُ…» فوراً مع `/start` في الخاصِّ — قبلَ قراءةِ الجلسةِ وحسابِ الردِّ؛
+    // فمن اتّصالُه ضعيفٌ يرى أنَّ شيئاً يُجهَّزُ ولا يظنُّ البوتَ صامتاً معطّلاً.
+    if (isPrivateStart(raw)) pulseChatAction(sender, incoming.from.chatId, "typing", log);
 
     // قبل الحوار لا بعده: الحوار يقرأ الجلسة في أوّل سطر، فلا ينفع ترطيبٌ بعده.
     // والحوارُ كلُّه — ترطيبُ اللغة ثم حسابُ الردود — يُعادُ بأكمله عند تعارضِ

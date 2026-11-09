@@ -55,8 +55,11 @@ import { deviceOnline, probeReachability } from "../../../system/health.ts";
 import { Skeleton } from "../../../system/Skeleton.tsx";
 import { SystemScreen } from "../../../system/SystemScreen.tsx";
 import type { ScreenState } from "../../../system/state-text.ts";
+import { GuideArrow } from "../../../system/ui/GuideArrow.tsx";
 import { Glyph, IconSearch } from "../../../system/ui/icons.tsx";
 import { openExternalLink, openLocationSettings } from "../../../tg/index.ts";
+import { destinationGuideStep } from "../guide-steps.ts";
+import { fetchOperatingCity } from "../home/operating-city-api.ts";
 import { SosEntry } from "../sos/SosEntry.tsx";
 import {
   type AcceptedSummary,
@@ -89,6 +92,8 @@ import {
   searchDestinations as searchViaApi,
 } from "./destinations-api.ts";
 import { type DeviceFixResult, readFreshDeviceFix } from "./device-fix.ts";
+import { MapPinPicker } from "./MapPinPicker.tsx";
+import { cityMapCenter, type LatLng } from "./map-pin.ts";
 
 export interface ConfirmedDestination {
   /** نصُّ العرضِ — اسمُ الراكبِ إن وُجِدَ وإلّا وصفٌ محليٌّ للنقطة (لا اسمُ معلَم). */
@@ -136,6 +141,18 @@ export interface DestinationScreenProps {
    * بحدِّ منطقةِ الخدمةِ واحدانِ؛ يتغيّرُ العنوانُ وزرُّ التأكيدِ وحدَهما.
    */
   readonly purpose?: DestinationPurpose;
+  /**
+   * `WR-44` — رمزُ مدينةِ الراكبِ التشغيليّةِ ليُفتَحَ «حدِّد على الخريطة» في وسطِها.
+   * يُحقَنُ في الاختبار؛ وفشلُه لا يمنعُ الخريطة (تُفتَحُ على المدينةِ الافتراضيّة).
+   */
+  readonly mapCityCode?: () => Promise<string | null>;
+  /** قالبُ بلاطِ الخريطة — يُحقَنُ في الاختبارِ فلا تُطلَبُ صورٌ من الشبكة. */
+  readonly tileTemplate?: string;
+}
+
+async function operatingCityCode(): Promise<string | null> {
+  const response = await fetchOperatingCity();
+  return response.city === null ? null : response.city.code;
 }
 
 /**
@@ -236,6 +253,8 @@ export function DestinationScreen({
   initialPoint,
   mapProvider = "none",
   purpose = "destination",
+  mapCityCode = operatingCityCode,
+  tileTemplate,
 }: DestinationScreenProps) {
   const [language] = useState<MiniAppLanguage>(initialLanguage);
   const [typed, setTyped] = useState(initialQuery);
@@ -254,6 +273,9 @@ export function DestinationScreen({
   const [acknowledged, setAcknowledged] = useState(false);
   /** `WR-16D` — اسمُ المكانِ المختارِ الذي يُسألُ الراكبُ قبلَ استبدالِه بموقعِه الحالي. */
   const [replaceAsk, setReplaceAsk] = useState<string | null>(null);
+  /** `WR-44` — «حدِّد على الخريطة»: مفتوحةٌ أم لا، ومن أينَ تبدأ. */
+  const [mapOpen, setMapOpen] = useState(false);
+  const [mapCenter, setMapCenter] = useState<LatLng>(() => cityMapCenter(null));
   const mounted = useRef(true);
   /** ترتيبُ النداءاتِ: ردٌّ متأخِّرٌ لاستفهامٍ قديمٍ **يُطرَحُ** ولا يُعرَضُ. */
   const issued = useRef(0);
@@ -415,6 +437,37 @@ export function DestinationScreen({
     }
   }, [pasteText, resolvePoint]);
 
+  /**
+   * `WR-44` — مَن لم يجدْ مكانَه بالاسمِ يحدِّدُه بالإصبع. تبدأُ الخريطةُ من النقطةِ المقبولةِ
+   * إن وُجِدَت، وإلّا من وسطِ مدينةِ الراكب. والنقطةُ المختارةُ تُصادَقُ كأيِّ نقطةٍ (`MAP_PIN`).
+   */
+  const openMap = useCallback(() => {
+    setReplaceAsk(null);
+    if (pick.kind === "accepted") {
+      setMapCenter({ lat: pick.summary.lat, lng: pick.summary.lng });
+    } else {
+      mapCityCode()
+        .then((code) => {
+          if (mounted.current && code !== null) setMapCenter(cityMapCenter(code));
+        })
+        .catch(() => undefined);
+    }
+    setMapOpen(true);
+  }, [pick, mapCityCode]);
+
+  const pickOnMap = useCallback(
+    async (point: LatLng) => {
+      setMapOpen(false);
+      const name = typed.trim();
+      await resolvePoint(name === "" ? null : name, point.lat, point.lng, {
+        source: "MAP_PIN",
+        accuracyM: null,
+        capturedAtMs: null,
+      });
+    },
+    [typed, resolvePoint],
+  );
+
   if (system !== null) {
     // نصُّ شاشةِ النظامِ عربيٌّ اليومَ (دَينٌ مُعلَنٌ في `ROADMAP.md`)، فيُثبَّتُ
     // اتجاهُها عربيّاً: نصٌّ عربيٌّ في إطارٍ يساريٍّ يُقرأُ مقلوباً.
@@ -452,7 +505,43 @@ export function DestinationScreen({
     );
   };
 
+  const blockerOf = (accepted: Extract<PickState, { kind: "accepted" }>) =>
+    confirmBlocker({
+      source: accepted.origin.source,
+      assessment: accepted.assessment,
+      acknowledged,
+      linkConflict: link !== null && linkConflictsWithPoint(link.point, accepted.summary),
+      notesTooLong: notesText.trim().length > PLACE_NOTES_MAX_LENGTH,
+    });
+  const step = destinationGuideStep({
+    mapOpen,
+    searchable: isSearchable(typed),
+    searchKind: searchState.kind,
+    resultCount: searchState.kind === "ready" ? searchState.rows.length : 0,
+    pickKind: pick.kind,
+    blocker: pick.kind === "accepted" ? blockerOf(pick) : null,
+  });
+  const jump = t("rider.guide.next");
+
+  const mapButton = (prominent: boolean) => (
+    <button type="button" className={prominent ? "sys__action" : "rd__locate"} onClick={openMap}>
+      <Glyph name="pin" className="rd__locate-icon" />
+      {t("rider.place.map.open")}
+    </button>
+  );
+
   const results = () => {
+    if (mapOpen) {
+      return (
+        <MapPinPicker
+          center={mapCenter}
+          t={t}
+          onPick={(point) => void pickOnMap(point)}
+          onCancel={() => setMapOpen(false)}
+          {...(tileTemplate === undefined ? {} : { tileTemplate })}
+        />
+      );
+    }
     if (searchState.kind === "idle") {
       return <p className="sys__hint">{t("rider.destination.hint")}</p>;
     }
@@ -476,29 +565,43 @@ export function DestinationScreen({
         <div className="rd__empty">
           <p className="sys__body">{t("rider.destination.empty")}</p>
           <p className="sys__hint">{t("rider.destination.empty.hint")}</p>
+          <GuideArrow
+            active={step === "useMap"}
+            label={t("rider.destination.guide.useMap")}
+            jumpLabel={jump}
+          >
+            {mapButton(true)}
+          </GuideArrow>
         </div>
       );
     }
     return (
       <ul className="rd__results">
-        {searchState.rows.map((row) => (
+        {searchState.rows.map((row, index) => (
           <li key={row.key} className={`rd__row${row.strong ? " rd__row--strong" : ""}`}>
-            <button
-              type="button"
-              className="rd__pick"
-              onClick={() =>
-                void resolvePoint(labelFor(row, language), row.lat, row.lng, SUGGESTION_ORIGIN)
-              }
+            <GuideArrow
+              active={index === 0 && step === "pickResult"}
+              label={t("rider.destination.guide.pickResult")}
+              jumpLabel={jump}
+              scrollOnShow={false}
             >
-              <span className="rd__row-icon">
-                <Glyph name="pin" />
-              </span>
-              <span className="rd__row-label">{highlighted(row, searchState.query)}</span>
-              <span className="rd__row-meta">
-                {t(row.sourceKey)}
-                {row.kindKey === null ? null : ` · ${t(row.kindKey)}`}
-              </span>
-            </button>
+              <button
+                type="button"
+                className="rd__pick"
+                onClick={() =>
+                  void resolvePoint(labelFor(row, language), row.lat, row.lng, SUGGESTION_ORIGIN)
+                }
+              >
+                <span className="rd__row-icon">
+                  <Glyph name="pin" />
+                </span>
+                <span className="rd__row-label">{highlighted(row, searchState.query)}</span>
+                <span className="rd__row-meta">
+                  {t(row.sourceKey)}
+                  {row.kindKey === null ? null : ` · ${t(row.kindKey)}`}
+                </span>
+              </button>
+            </GuideArrow>
           </li>
         ))}
       </ul>
@@ -550,13 +653,7 @@ export function DestinationScreen({
     const userLabel = labelText.trim() === "" ? null : labelText.trim();
     const notesValue = notesText.trim() === "" ? null : notesText.trim();
     const conflict = link !== null && linkConflictsWithPoint(link.point, summary);
-    const blocker = confirmBlocker({
-      source: origin.source,
-      assessment,
-      acknowledged,
-      linkConflict: conflict,
-      notesTooLong: notesText.trim().length > PLACE_NOTES_MAX_LENGTH,
-    });
+    const blocker = blockerOf(pick);
     const ageSeconds =
       origin.capturedAtMs === null
         ? null
@@ -606,14 +703,20 @@ export function DestinationScreen({
                 {t("rider.place.fix.retry")}
               </button>
             ) : (
-              <label className="rd__field">
-                <input
-                  type="checkbox"
-                  checked={acknowledged}
-                  onChange={(event) => setAcknowledged(event.target.checked)}
-                />
-                <span className="sys__hint">{t("rider.place.fix.ack")}</span>
-              </label>
+              <GuideArrow
+                active={step === "ack"}
+                label={t("rider.destination.guide.ack")}
+                jumpLabel={jump}
+              >
+                <label className="rd__field">
+                  <input
+                    type="checkbox"
+                    checked={acknowledged}
+                    onChange={(event) => setAcknowledged(event.target.checked)}
+                  />
+                  <span className="sys__hint">{t("rider.place.fix.ack")}</span>
+                </label>
+              </GuideArrow>
             )}
           </div>
         ) : null}
@@ -665,31 +768,42 @@ export function DestinationScreen({
             {t(blocker)}
           </p>
         )}
-        <button
-          type="button"
-          className="sys__action"
-          disabled={blocker !== null}
-          onClick={() => {
-            if (blocker !== null) return;
-            onConfirmed?.({
-              label: userLabel ?? t("rider.place.unnamedPoint"),
-              lat: summary.lat,
-              lng: summary.lng,
-              cityCode: pick.cityCode,
-              place: {
-                label: userLabel,
-                source: origin.source,
-                accuracyM: origin.accuracyM,
-                capturedAt:
-                  origin.capturedAtMs === null ? null : new Date(origin.capturedAtMs).toISOString(),
-                link: link === null ? null : link.raw,
-                notes: notesValue,
-              },
-            });
-          }}
+        <GuideArrow
+          active={step === "confirm"}
+          label={t("rider.destination.guide.confirm").replace(
+            "{action}",
+            t(purposeText(purpose).confirm),
+          )}
+          jumpLabel={jump}
         >
-          {t(purposeText(purpose).confirm)}
-        </button>
+          <button
+            type="button"
+            className="sys__action"
+            disabled={blocker !== null}
+            onClick={() => {
+              if (blocker !== null) return;
+              onConfirmed?.({
+                label: userLabel ?? t("rider.place.unnamedPoint"),
+                lat: summary.lat,
+                lng: summary.lng,
+                cityCode: pick.cityCode,
+                place: {
+                  label: userLabel,
+                  source: origin.source,
+                  accuracyM: origin.accuracyM,
+                  capturedAt:
+                    origin.capturedAtMs === null
+                      ? null
+                      : new Date(origin.capturedAtMs).toISOString(),
+                  link: link === null ? null : link.raw,
+                  notes: notesValue,
+                },
+              });
+            }}
+          >
+            {t(purposeText(purpose).confirm)}
+          </button>
+        </GuideArrow>
       </div>
     );
   };
@@ -717,6 +831,7 @@ export function DestinationScreen({
           <Glyph name="navigate" className="rd__locate-icon" />
           {t("rider.destination.location.action")}
         </button>
+        {mapOpen ? null : mapButton(false)}
       </div>
     ) : (
       <div className="rd__locate-shortcut" role="alert">
@@ -821,17 +936,24 @@ export function DestinationScreen({
         <div className="rd__map" data-provider={mapProvider} />
       )}
 
-      <label className="rd__field rd__field--query" htmlFor="rd-query">
-        <span className="sys__hint">{t("rider.destination.search.prompt")}</span>
-        <IconSearch className="rd__query-icon" />
-        <input
-          id="rd-query"
-          className="rd__input"
-          type="search"
-          value={typed}
-          onChange={(event) => setTyped(event.target.value)}
-        />
-      </label>
+      <GuideArrow
+        active={step === "typeHere"}
+        label={t("rider.destination.guide.typeHere")}
+        jumpLabel={jump}
+        scrollOnShow={false}
+      >
+        <label className="rd__field rd__field--query" htmlFor="rd-query">
+          <span className="sys__hint">{t("rider.destination.search.prompt")}</span>
+          <IconSearch className="rd__query-icon" />
+          <input
+            id="rd-query"
+            className="rd__input"
+            type="search"
+            value={typed}
+            onChange={(event) => setTyped(event.target.value)}
+          />
+        </label>
+      </GuideArrow>
 
       {locateShortcutPlacement(typed) === "beforeResults" ? locateShortcut : null}
 

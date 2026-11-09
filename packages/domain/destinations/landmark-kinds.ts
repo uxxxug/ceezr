@@ -41,6 +41,19 @@ export const LANDMARK_KINDS = [
   "hospital",
   "mall",
   "stadium",
+  // `WR-44`: ما يقصدُه الراكبُ يوميّاً ولم يكن في الدليلِ — فكانَ «لا نتيجةَ».
+  "restaurant",
+  "cafe",
+  "shop",
+  "pharmacy",
+  "hotel",
+  "park",
+  "beach",
+  "street",
+  "school",
+  "clinic",
+  "bank",
+  "fuel",
 ] as const;
 
 export type LandmarkKind = (typeof LANDMARK_KINDS)[number];

@@ -372,6 +372,21 @@ export const WASLA_EGRESS_REGISTRY: readonly EgressPeer[] = [
     removed: false,
   },
   {
+    id: "osm-map-tiles",
+    purpose:
+      "`WR-44` — صورُ بلاطِ خريطةِ OpenStreetMap تُحمَّلُ في متصفّحِ الراكبِ ليحدِّدَ مكانَه بالإصبعِ (`MapPinPicker`) — صورٌ لا بياناتُ مستخدمٍ",
+    peerClass: "BROWSER_ASSET",
+    system: "NONE",
+    source: { kind: "literal", hosts: ["tile.openstreetmap.org"] },
+    callSite: "apps/miniapp/src/surfaces/rider/destination/map-pin.ts",
+    runtimeGate: {
+      kind: "not-applicable",
+      reason:
+        "وسمُ `<img>` يُحمِّلُه متصفّحُ الراكبِ حينَ يفتحُ الخريطةَ بنفسِه، ولا نداءَ من الخادمِ ألبتّةَ؛ ولا يُرسَلُ نصُّ بحثٍ ولا هويّةٌ — رقمُ البلاطةِ وحدَه.",
+    },
+    removed: false,
+  },
+  {
     id: "google-maps-link",
     purpose: "رابطٌ يُعرَضُ للمُشرِفِ لينقرَه فيرى موقعَ سائقٍ — لا نداءَ شبكةٍ من هنا",
     peerClass: "USER_LINK",

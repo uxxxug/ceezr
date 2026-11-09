@@ -37,12 +37,18 @@ const INDEX_SUFFIXES = [
   "_f2_03_service_area_city_index.sql",
   "_f2_03_landmarks_search_index.sql",
   "_f2_03_landmarks_point_index.sql",
+  "_wr_44_landmarks_loose_index.sql",
+  "_wr_44_landmarks_compact_index.sql",
+  "_wr_44_landmarks_key_index.sql",
 ] as const;
 
 const INDEX_NAMES: Readonly<Record<string, string>> = {
   "_f2_03_service_area_city_index.sql": "city_service_areas_active_city_idx",
   "_f2_03_landmarks_search_index.sql": "destination_landmarks_search_idx",
   "_f2_03_landmarks_point_index.sql": "destination_landmarks_point_idx",
+  "_wr_44_landmarks_loose_index.sql": "destination_landmarks_loose_trgm_idx",
+  "_wr_44_landmarks_compact_index.sql": "destination_landmarks_compact_trgm_idx",
+  "_wr_44_landmarks_key_index.sql": "destination_landmarks_key_trgm_idx",
 };
 
 function allKeys(): readonly string[] {

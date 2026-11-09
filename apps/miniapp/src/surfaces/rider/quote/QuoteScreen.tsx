@@ -74,6 +74,7 @@ import { deviceOnline, probeReachability } from "../../../system/health.ts";
 import { Skeleton } from "../../../system/Skeleton.tsx";
 import { SystemScreen } from "../../../system/SystemScreen.tsx";
 import type { ScreenState } from "../../../system/state-text.ts";
+import { GuideArrow } from "../../../system/ui/GuideArrow.tsx";
 import { Glyph } from "../../../system/ui/icons.tsx";
 import { openLocationSettings } from "../../../tg/index.ts";
 import { type ConfirmedDestination, DestinationScreen } from "../destination/DestinationScreen.tsx";
@@ -85,6 +86,7 @@ import {
   placeWire,
 } from "../destination/destination-view.ts";
 import { type DeviceFixResult, readFreshDeviceFix } from "../destination/device-fix.ts";
+import { quoteGuideStep } from "../guide-steps.ts";
 import { newIdempotencyKey } from "../search/search-view.ts";
 import { SosEntry } from "../sos/SosEntry.tsx";
 import { PrepayWarningGate } from "./PrepayWarningGate.tsx";
@@ -658,6 +660,15 @@ export function RequestForm({
       </div>
     );
   }
+  // `WR-44` — سهمُ الخطوةِ التالية: نقطةُ الالتقاطِ ثمَّ المبلغُ (إن لزمَ) ثمَّ زرُّ الإرسال.
+  const quoteStep = quoteGuideStep({
+    serviceChosen: chosen !== null,
+    pickupChosen: manualPickup !== null,
+    offerRequired: offerMode !== "open",
+    offerText,
+    canRequest: onRequest !== undefined,
+  });
+  const nextLabel = t("rider.guide.next");
   return (
     <div className="qt__result">
       {/*
@@ -682,13 +693,19 @@ export function RequestForm({
               ? t("rider.pickup.required")
               : t(pickupText.named).replace("{label}", manualPickup.label)}
           </p>
-          <button
-            type="button"
-            className="qt__pickup-change"
-            onClick={() => setPickingPickup(true)}
+          <GuideArrow
+            active={quoteStep === "pickup"}
+            label={t("rider.quote.guide.pickup")}
+            jumpLabel={nextLabel}
           >
-            {t(pickupText.change)}
-          </button>
+            <button
+              type="button"
+              className="qt__pickup-change"
+              onClick={() => setPickingPickup(true)}
+            >
+              {t(pickupText.change)}
+            </button>
+          </GuideArrow>
         </div>
         <section className="qt__measures" aria-label={t("rider.quote.measures")}>
           {distance === null ? (
@@ -780,22 +797,28 @@ export function RequestForm({
                 <label className="qt__notes-label" htmlFor="qt-offer">
                   {t("rider.quote.offer.label")}
                 </label>
-                <input
-                  id="qt-offer"
-                  className="qt__offer"
-                  type="text"
-                  inputMode="numeric"
-                  autoComplete="off"
-                  maxLength={6}
-                  aria-required="true"
-                  aria-invalid={offerError !== null}
-                  value={offerText}
-                  placeholder={t("rider.quote.offer.placeholder")}
-                  onChange={(event) => {
-                    setOfferText(event.target.value);
-                    if (offerError !== null) setOfferError(null);
-                  }}
-                />
+                <GuideArrow
+                  active={quoteStep === "offer"}
+                  label={t("rider.quote.guide.offer")}
+                  jumpLabel={nextLabel}
+                >
+                  <input
+                    id="qt-offer"
+                    className="qt__offer"
+                    type="text"
+                    inputMode="numeric"
+                    autoComplete="off"
+                    maxLength={6}
+                    aria-required="true"
+                    aria-invalid={offerError !== null}
+                    value={offerText}
+                    placeholder={t("rider.quote.offer.placeholder")}
+                    onChange={(event) => {
+                      setOfferText(event.target.value);
+                      if (offerError !== null) setOfferError(null);
+                    }}
+                  />
+                </GuideArrow>
               </>
             )}
             {offerError !== null && (
@@ -904,14 +927,21 @@ export function RequestForm({
             <p className="qt__payment-line">{t("rider.quote.payment.noAmount")}</p>
           </section>
           {onRequest !== undefined && (
-            <button
-              type="button"
-              className="qt__submit"
-              disabled={chosen === null || manualPickup === null}
-              onClick={submit}
+            <GuideArrow
+              active={quoteStep === "submit"}
+              label={t("rider.quote.guide.submit")}
+              jumpLabel={nextLabel}
+              scrollOnShow={false}
             >
-              {t("rider.quote.request")}
-            </button>
+              <button
+                type="button"
+                className="qt__submit"
+                disabled={chosen === null || manualPickup === null}
+                onClick={submit}
+              >
+                {t("rider.quote.request")}
+              </button>
+            </GuideArrow>
           )}
         </>
       )}

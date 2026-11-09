@@ -6,7 +6,11 @@
  * يُتوقع أن يستخدمه لاحقاً: CI
  */
 import { describe, expect, it } from "bun:test";
-import { deliverReplies } from "../../apps/gateway/src/bots/shared/reply-delivery.ts";
+import {
+  deliverReplies,
+  keepChatAction,
+} from "../../apps/gateway/src/bots/shared/reply-delivery.ts";
+import { isPrivateStart } from "../../apps/gateway/src/bots/shared/telegram-mapper.ts";
 import {
   entryReplies,
   type MiniAppSurfaceConfig,
@@ -157,5 +161,90 @@ describe("الأغلفةُ تحملُ sendVideo", () => {
     expect(calls).toEqual([{ op: "video", text: "cap", url: RIDER }]);
     // يمرُّ عبرَ حصّةِ المعدَّلِ نفسِها لا حولَها.
     expect(events.every((op) => op === "sendVideo")).toBe(true);
+  });
+});
+
+describe("WR-44 — ما يراه من ضغطَ /start على اتّصالٍ ضعيف", () => {
+  it("الترحيبُ يقولُ إنَّ الفيديو يُجهَّزُ — ومن غيرِ فيديو لا يقولُه", () => {
+    const withVideo = entryReplies(withVideos, ctx("driver"), "/start");
+    expect(withVideo[0]?.text).toContain("جارٍ تجهيز فيديو الشرح");
+    expect(withVideo[0]?.text).toContain("لا تضغط /start مرة أخرى");
+    expect(entryReplies(plain, ctx("driver"), "/start")[0]?.text).not.toContain("جارٍ تجهيز");
+    expect(entryReplies(withVideos, ctx("rider"), "/help")[0]?.text).not.toContain("جارٍ تجهيز");
+  });
+  it("«يُرسِلُ فيديو…» يظهرُ قبلَ الفيديو ويُجدَّدُ ثم يتوقّف", async () => {
+    const actions: string[] = [];
+    const { sender } = capture(false);
+    const slow: TelegramSender = {
+      ...sender,
+      sendChatAction: async (_c, action) => {
+        actions.push(action);
+      },
+      sendVideo: async () => {
+        await new Promise((r) => setTimeout(r, 30));
+        return "4";
+      },
+    };
+    const replies = entryReplies(withVideos, ctx("rider"), "/start");
+    const result = await deliverReplies(slow, replies, 0, () => {}, false);
+    expect(result.error).toBeNull();
+    expect(actions[0]).toBe("upload_video");
+    const after = actions.length;
+    await new Promise((r) => setTimeout(r, 30));
+    expect(actions.length).toBe(after);
+  });
+  it("المُجدِّدُ يُكرِّرُ المؤشّرَ، وإخفاقُه لا يرمي", async () => {
+    const actions: string[] = [];
+    const logs: string[] = [];
+    const sender: TelegramSender = {
+      ...capture(false).sender,
+      sendChatAction: async (_c, action) => {
+        actions.push(action);
+        throw new Error("network");
+      },
+    };
+    const stop = keepChatAction(sender, "42", "typing", (m) => logs.push(m), 5);
+    await new Promise((r) => setTimeout(r, 23));
+    stop();
+    expect(actions.length).toBeGreaterThanOrEqual(3);
+    expect(actions.every((a) => a === "typing")).toBe(true);
+    expect(logs).toContain("bot.telegram_chat_action_failed");
+    const frozen = actions.length;
+    await new Promise((r) => setTimeout(r, 15));
+    expect(actions.length).toBe(frozen);
+  });
+  it("ناقلٌ بلا مؤشّرٍ يُرسِلُ كما كانَ", async () => {
+    const { sender, calls } = capture(false);
+    await deliverReplies(
+      sender,
+      entryReplies(withVideos, ctx("rider"), "/start"),
+      0,
+      () => {},
+      false,
+    );
+    expect(calls.map((c) => c.op)).toEqual(["message", "video"]);
+  });
+  it("isPrivateStart: /start وحمولتُه في الخاصِّ فقط", () => {
+    const u = (text: string, id: number) => ({ message: { text, chat: { id } } });
+    expect(isPrivateStart(u("/start", 42))).toBe(true);
+    expect(isPrivateStart(u("/start ref_abc", 42))).toBe(true);
+    expect(isPrivateStart(u("/start@waslah_bot", 42))).toBe(true);
+    expect(isPrivateStart(u("/start", -100123))).toBe(false);
+    expect(isPrivateStart(u("/started", 42))).toBe(false);
+    expect(isPrivateStart(u("/help", 42))).toBe(false);
+    expect(isPrivateStart({})).toBe(false);
+  });
+  it("الأغلفةُ تحملُ sendChatAction", async () => {
+    const actions: string[] = [];
+    const wrapped = withOutboundResilience(
+      { ...capture(false).sender, sendChatAction: async (_c, a) => void actions.push(a) },
+      {
+        bucket: { acquire: async () => ({ granted: true, waitMs: 0 }) },
+        deadLetter: createMemoryDeadLetterSink(),
+        sleep: async () => {},
+      },
+    );
+    await wrapped.sendChatAction?.("42", "typing");
+    expect(actions).toEqual(["typing"]);
   });
 });

@@ -9,7 +9,10 @@
  */
 import type { BotReply } from "../../../../../packages/application/bots/types.ts";
 import { OutboundCongestionError } from "../../../../../packages/infrastructure/notification/rate-aware-telegram-sender.ts";
-import type { TelegramSender } from "../../../../../packages/infrastructure/notification/telegram-api-sender.ts";
+import type {
+  ChatAction,
+  TelegramSender,
+} from "../../../../../packages/infrastructure/notification/telegram-api-sender.ts";
 import { toTelegramMarkup } from "./keyboards.ts";
 
 export interface PreparedUpdate {
@@ -31,6 +34,41 @@ function retryAfterOf(error: unknown): number | null {
   return typeof value === "number" && Number.isFinite(value) && value > 0 ? Math.ceil(value) : null;
 }
 
+/** فاصلُ تجديدِ مؤشّرِ المحادثةِ — دونَ الثواني الخمسِ التي يبقى فيها عندَ تيليجرام. */
+export const CHAT_ACTION_REFRESH_MS = 4_000;
+
+/**
+ * `WR-44` — مؤشّرُ نشاطٍ في رأسِ المحادثةِ («يكتبُ…» / «يُرسِلُ فيديو…»). لا يُنتظَرُ ولا
+ * يُفشِلُ شيئاً: هو طمأنةٌ لمن اتّصالُه ضعيفٌ أنَّ البوتَ يعملُ، لا جزءٌ من الردِّ.
+ */
+export function pulseChatAction(
+  sender: TelegramSender,
+  chatId: string,
+  action: ChatAction,
+  log: (message: string, meta: Record<string, unknown>) => void,
+): void {
+  if (sender.sendChatAction === undefined) return;
+  sender
+    .sendChatAction(chatId, action)
+    .catch((error: unknown) =>
+      log("bot.telegram_chat_action_failed", { detail: String(error).slice(0, 200) }),
+    );
+}
+
+/** يُبقي المؤشّرَ حيّاً حتى يُستدعى المُوقِفُ المُعاد. */
+export function keepChatAction(
+  sender: TelegramSender,
+  chatId: string,
+  action: ChatAction,
+  log: (message: string, meta: Record<string, unknown>) => void,
+  refreshMs: number = CHAT_ACTION_REFRESH_MS,
+): () => void {
+  if (sender.sendChatAction === undefined) return () => {};
+  pulseChatAction(sender, chatId, action, log);
+  const timer = setInterval(() => pulseChatAction(sender, chatId, action, log), refreshMs);
+  return () => clearInterval(timer);
+}
+
 /**
  * الفيديو التعليميُّ إضافةٌ لا شرطٌ: إن رفضَه تيليجرامُ (رابطٌ لا يُجلَب، حجمٌ فوقَ الحدِّ)
  * أو لم يدعمْه الناقلُ، يُرسَلُ النصُّ ورابطُ الفيديو رسالةً عاديّةً — فلا يُعادُ التحديثُ
@@ -44,12 +82,16 @@ async function sendVideoOrText(
 ): Promise<void> {
   const url = reply.videoUrl as string;
   if (sender.sendVideo !== undefined) {
+    // `WR-44`: «يُرسِلُ فيديو…» طوالَ الجلبِ — يُجدَّدُ كلَّ ٤ ثوانٍ (يدومُ ٥ عندَ تيليجرام).
+    const stopCue = keepChatAction(sender, reply.chatId, "upload_video", log);
     try {
       await sender.sendVideo(reply.chatId, url, reply.text, markup);
       return;
     } catch (error) {
       if (error instanceof OutboundCongestionError) throw error;
       log("bot.telegram_video_failed", { detail: String(error).slice(0, 300) });
+    } finally {
+      stopCue();
     }
   }
   await sender.sendMessage(reply.chatId, `${reply.text}\n${url}`, markup);

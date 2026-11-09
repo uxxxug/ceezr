@@ -492,6 +492,7 @@
   "miniapp.entry.open_prompt": "Tap the button to open the WASLA app.",
   "miniapp.entry.tutorial_rider": "Quick video guide: how to sign up and request a ride or a delivery in WASLA.",
   "miniapp.entry.tutorial_driver": "Quick video guide: how to register as a WASLA driver and receive and complete requests.",
+  "miniapp.entry.tutorial_preparing": "Preparing your video guide and the open-app button, they will arrive in a moment. On a weak connection the video may take a little longer, please wait and do not press /start again.",
   "miniapp.entry.moved": "This is now in the WASLA app. Tap the button to open it directly.",
   "miniapp.command.app.description": "Open the WASLA app",
   "menu.driver.rating": "My ratings",
