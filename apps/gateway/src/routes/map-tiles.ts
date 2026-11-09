@@ -1,5 +1,5 @@
 /**
- * الغرض: مسارُ `GET /v1/map/tiles/*` (`{z}/{x}/{y}.png`) — بلاطُ خريطةِ OpenStreetMap من أصلِنا
+ * الغرض: مسارُ `GET /v1/map/tile?z=&x=&y=` — بلاطُ خريطةِ OpenStreetMap من أصلِنا
  *   نفسِه للخريطةِ التي يحدِّدُ بها الراكبُ مكانَه بالإصبعِ (`MapPinPicker`). البند `WR-44`.
  * الحالة: منفّذ فعلياً — البند `WR-44`.
  * ينتمي إلى: apps/gateway/src/routes
@@ -31,7 +31,7 @@ import { clientAddress, rateLimitRejection } from "../rate-limit/guard.ts";
 
 export const MAP_TILE_PEER_ID = "osm-map-tiles";
 export const MAP_TILE_UPSTREAM = "https://tile.openstreetmap.org";
-const TILE_ROUTE_PREFIX = "/v1/map/tiles/";
+export const TILE_ROUTE_PATH = "/v1/map/tile";
 export const MAP_TILE_MIN_ZOOM = 11;
 export const MAP_TILE_MAX_ZOOM = 19;
 /** أسبوعٌ: بلاطُ OpenStreetMap يتغيّرُ ببطءٍ، وسياستُه تطلبُ ألّا يُعادَ طلبُه قبلَ أيّامٍ. */
@@ -91,12 +91,10 @@ export function parseTileAddress(
   xRaw: string,
   yRaw: string,
 ): { readonly z: number; readonly x: number; readonly y: number } | null {
-  const yPart = yRaw.endsWith(".png") ? yRaw.slice(0, -4) : null;
-  if (yPart === null || !SEGMENT.test(zRaw) || !SEGMENT.test(xRaw) || !SEGMENT.test(yPart))
-    return null;
+  if (!SEGMENT.test(zRaw) || !SEGMENT.test(xRaw) || !SEGMENT.test(yRaw)) return null;
   const z = Number(zRaw);
   const x = Number(xRaw);
-  const y = Number(yPart);
+  const y = Number(yRaw);
   if (z < MAP_TILE_MIN_ZOOM || z > MAP_TILE_MAX_ZOOM) return null;
   const count = 2 ** z;
   if (x >= count || y >= count) return null;
@@ -205,11 +203,11 @@ export function createMapTileRoutes(deps: MapTileRouteDependencies = {}): Hono {
   }
 
   /**
-   * مسارٌ بنجمةٍ لا بمعامِلاتٍ مسمّاةٍ: رقمُ البلاطةِ عنوانُ صورةٍ عامّةٍ لا معرِّفُ كائنٍ يملكُه
-   * أحدٌ، فلا يُسجَّلُ في حاجزِ التفويضِ على مستوى الكائنِ (`F8-08`) ما ليسَ كائناً.
-   * والتحليلُ صارمٌ في `parseTileAddress`: ثلاثةُ أجزاءٍ عدديّةٍ ولاحقةُ `.png` وإلّا 404.
+   * العنوانُ في الاستعلامِ لا في معامِلاتِ المسارِ: رقمُ البلاطةِ عنوانُ صورةٍ عامّةٍ لا معرِّفُ
+   * كائنٍ يملكُه أحدٌ (فلا يُسجَّلُ في حاجزِ `F8-08` ما ليسَ كائناً)، والقالبُ ثابتٌ فوسمُ
+   * المقياسِ واحدٌ (`F8-02`). والتحليلُ صارمٌ في `parseTileAddress`: أعدادٌ صحيحةٌ وإلّا 404.
    */
-  app.get("/v1/map/tiles/*", async (c) => {
+  app.get(TILE_ROUTE_PATH, async (c) => {
     if (deps.perAddress !== undefined) {
       const decision = await deps.perAddress.hit(
         `map-tiles:${clientAddress(c.req.header("x-forwarded-for"))}`,
@@ -217,9 +215,11 @@ export function createMapTileRoutes(deps: MapTileRouteDependencies = {}): Hono {
       const exceeded = rateLimitRejection(c, decision);
       if (exceeded !== null) return exceeded;
     }
-    const parts = c.req.path.slice(TILE_ROUTE_PREFIX.length).split("/");
-    const address =
-      parts.length === 3 ? parseTileAddress(parts[0] ?? "", parts[1] ?? "", parts[2] ?? "") : null;
+    const address = parseTileAddress(
+      c.req.query("z") ?? "",
+      c.req.query("x") ?? "",
+      c.req.query("y") ?? "",
+    );
     if (address === null || !tileInServiceArea(address.z, address.x, address.y)) {
       return c.json({ ok: false, error: "tile_not_available" }, 404);
     }

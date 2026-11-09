@@ -24,7 +24,7 @@ export const MAP_DEFAULT_ZOOM = 16;
  * بلا أصلٍ خارجيٍّ (`TG-005`)، ولا يرى مزوّدُ البلاطِ عنوانَ الراكبِ. ونسبةُ حقوقِ
  * OpenStreetMap مرسومةٌ على الخريطةِ نفسِها.
  */
-export const TILE_PATH_TEMPLATE = "/v1/map/tiles/{z}/{x}/{y}.png";
+export const TILE_PATH_TEMPLATE = "/v1/map/tile?z={z}&x={x}&y={y}";
 
 /** القالبُ بأصلِ الواجهةِ البرمجيّةِ إن ضُبِطَ، وإلّا مسارٌ نسبيٌّ إلى الأصلِ نفسِه. */
 export function tileTemplate(

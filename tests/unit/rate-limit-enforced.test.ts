@@ -111,9 +111,9 @@ const PROBES: readonly Probe[] = [
   },
   {
     // `WR-44`: بلاطةٌ خارجَ المدنِ تُرَدُّ 404 بلا نداءٍ صادرٍ — فالحدُّ يُقاسُ بلا شبكةٍ.
-    name: "GET /v1/map/tiles/*",
+    name: "GET /v1/map/tile",
     app: createMapTileRoutes({ perAddress: createMemoryRateLimiter(LIMIT) }),
-    request: () => get("/v1/map/tiles/12/0/0.png"),
+    request: () => get("/v1/map/tile?z=12&x=0&y=0"),
   },
   {
     // `SEC-21` · ADR 0176: البابُ الموازيُّ يُطرَقُ بلا جلسةٍ — والاسمُ المجهولُ
@@ -231,7 +231,7 @@ function unlimitedFor(
       return createCoreEventIntakeRoutes({ lifecycle: {} as never });
     case "GET /v1/policy":
       return createPolicyRoutes({});
-    case "GET /v1/map/tiles/*":
+    case "GET /v1/map/tile":
       return createMapTileRoutes({});
     case "POST /admin/login/break-glass":
       return adminGate({});

@@ -1781,7 +1781,7 @@ const app = createServer({
     log,
   },
   mapTiles: {
-    perAddress: limiterFor("GET", "/v1/map/tiles/*", "عنوانُ العميلِ"),
+    perAddress: limiterFor("GET", "/v1/map/tile", "عنوانُ العميلِ"),
     log,
   },
 });

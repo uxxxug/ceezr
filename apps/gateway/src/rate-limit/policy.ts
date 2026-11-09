@@ -1696,7 +1696,7 @@ export const ROUTE_POLICIES: readonly RoutePolicy[] = [
   },
   {
     method: "GET",
-    path: "/v1/map/tiles/*",
+    path: "/v1/map/tile",
     file: "apps/gateway/src/routes/map-tiles.ts",
     exposure: "قبلَ المصادقةِ",
     limits: [
@@ -1704,7 +1704,7 @@ export const ROUTE_POLICIES: readonly RoutePolicy[] = [
         limit: 600,
         windowSeconds: 60,
         keyDimension: "عنوانُ العميلِ",
-        wiredIn: 'apps/gateway/src/index.ts:limiterFor("GET", "/v1/map/tiles/*", "عنوانُ العميلِ")',
+        wiredIn: 'apps/gateway/src/index.ts:limiterFor("GET", "/v1/map/tile", "عنوانُ العميلِ")',
         rationale:
           "صورُ بلاطٍ عامّةٌ يطلبُها وسمُ `<img>` فلا تحملُ ترويسةَ جلسةٍ: الشاشةُ الواحدةُ نحوُ عشرينَ بلاطةً، والسحبُ والتقريبُ المتواصلانِ دقيقةً كاملةً نحوُ مئاتٍ — فستُّمئةٍ في الدقيقةِ فوقَ ما تبلغُه يدُ راكبٍ وتحتَ ما يجعلُ المسارَ وكيلاً لسحبِ الخريطةِ. والبلاطُ محصورٌ في مربّعاتِ المدنِ ومُخزَّنٌ، والحدُّ بعنوانِ العميلِ إذ لا مفتاحَ غيرُه.",
       },
@@ -1755,7 +1755,7 @@ export const ROUTE_POLICIES: readonly RoutePolicy[] = [
  *   القاعدةِ لكلِّ مرسِلٍ في الطلب.
  * 154 → 155 في 2026-11-04 (WR-42): `POST /admin/live-orders/:id/intervene` — مُصادَقٌ بجلسةِ
  *   مسؤولٍ بلا حدٍّ كإخوتِهِ في صفحةِ الطلباتِ الحيّةِ.
- * 155 → 156 و10 → 11 في 2026-11-09 (WR-44): `GET /v1/map/tiles/*` — صورُ بلاطٍ
+ * 155 → 156 و10 → 11 في 2026-11-09 (WR-44): `GET /v1/map/tile` — صورُ بلاطٍ
  *   عامّةٌ قبلَ المصادقةِ، محدودةٌ بعنوانِ العميلِ ومحصورةٌ في مربّعاتِ المدنِ.
  */
 export const ROUTE_POLICY_COUNT = 156;
