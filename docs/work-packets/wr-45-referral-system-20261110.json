@@ -81,17 +81,16 @@
     "deploy/casaos/start-media/referral.js",
     "deploy/casaos/start-media/start.html"
   ],
-  "state": [
-    "docs/SYSTEM_STATE.md"
-  ],
-  "roadmap": [
-    "ROADMAP.md"
-  ],
+  "state": ["docs/SYSTEM_STATE.md"],
+  "roadmap": ["ROADMAP.md"],
   "affected_docs": [
+    "docs/SYSTEM_STATE.md",
     "docs/adr/0308-referral-system-server-side-attribution.md",
     "docs/evidence/architecture/WR-45-referral-rpc-functional-tests-20261110.txt",
     "docs/evidence/architecture/WR-45-referral-system-20261110.md",
+    "docs/migration/matrix.md",
     "docs/roadmap/execution/STATUS.md",
+    "docs/wasla/boundary-audit.md",
     "docs/wasla/egress-boundary.md"
   ],
   "decision": "الإسنادُ خادميٌّ بالكاملِ منَ الزيارةِ الأولى: كلُّ وصولٍ لرابطِ إحالةٍ (هبوطٌ أو /start أو startapp) يُقيَّدُ في referral_visits قبلَ أيِّ واجهةٍ، فالكودُ يعيشُ في حالةِ الخادمِ لا في المتصفّحِ وينجو منَ الانتقالِ بينَ الدومينِ والبوتِ والميني‌آب. الإسنادُ أولُ لمسةٍ لا يُعادُ بفتحِ رابطٍ آخر (referral_attributions)، والتصحيحُ للإدارةِ وحدها بسببٍ إلزاميٍّ معَ عكسِ القيودِ المعلَّقةِ وأثرٍ في referral_audit_log. التأهيلُ منَ أحداثِ الطلباتِ المنجَزةِ الحقيقيّةِ (referral_order_events · referral_subscription_events) لا منَ الوعدِ: الملغى والفاشلُ والمكرَّرُ والتجريبيُّ خارجٌ بنيويًّا (قيودُ التقدّمِ مشروطةٌ بحالاتِ النجاحِ، وسقفُ الزياراتِ اليوميَّ، وUNIQUE يمنعُ العمولةَ مرّتينِ). لا عمودَ رصيدٍ يحرَّرُ: commission_ledger هو الحقيقةُ (معلَّق · تحتَ المراجعةِ · معتمد · قابلٌ للصرفِ · مصروف · معكوس · مرفوض)، وكلُّ انتقالٍ عبرَ دوالٍ مُقيَّدةِ الأثرِ. السائقُ الشريكُ يُنشأُ مسوّقًا تلقائيًّا عندَ التسجيلِ (وعندَ فتحِهِ اللوحةَ إن كانَ قائمًا بلا سجلٍّ — ensureDriverMarketerByTelegram)، والمستقلُّ عبرَ /v1/partner/register. الواجهاتُ عرضٌ فقط: صفحةُ الهبوطِ الساكنةُ ترسلُ الزيارةَ إلى /v1/referral/visit ثمَّ تعرضُ اختيارَ الراكب/الكابتن، ولوحةُ الشريكِ /partner على WebApp، وتبويبُ الإحالاتِ في ميني‌آبِ السائقِ (38 مفتاحَ قاموسٍ ×3 لغاتٍ)، وصفحةُ إدارةٍ رابعةَ عشرةَ. مضيفُ الهبوطِ مُعلَنٌ في سجلِّ الصادرِ بدخيلِ telegram-deep-links (رابطٌ يُنسخُ لا نداءَ شبكةٍ). النافذةُ الزمنيّةُ للعاجلِ (6 أشهرٍ سائقًا · 4 مستقلًّا) في القيدِ نفسِه (eligible_at)، والاستبدالُ باشتراكٍ للسائقِ الشريكِ حصرًا يحوّلُ المعتمدَ إلى رصيدٍ صغيرِ الوحداتِ بلا انتظارٍ.",

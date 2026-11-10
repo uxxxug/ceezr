@@ -225,6 +225,19 @@ export const TABLE_RETENTION: Readonly<Record<string, RetentionClass>> = {
   group_memberships: RETENTION_CLASSES.lifecycleBound,
   job_heartbeats: RETENTION_CLASSES.pendingDecision,
   ledger_entries: RETENTION_CLASSES.financialSixYears,
+  /**
+   * `WR-45`: دفترُ عمولاتِ الإحالاتِ — **سجلٌّ ماليٌّ لا يُحذَفُ ولا يُؤرشَفُ
+   * خارجاً**: كلُّ تغييرِ رصيدٍ قيدٌ فيه، فحذفُهُ يمحو أثرَ قرارٍ ماليٍّ. والصرفُ
+   * النقديُّ خارجَ المنصةِ (لا بوّابةَ دفعٍ) يجعلُ الدفترَ هوَ الإثباتَ الوحيدَ
+   * لاستحقاقِ المسوّقِ — الحدُّ الأدنى ستُّ سنواتٍ داخلَ المملكةِ كإخوانِهِ
+   * الماليّينَ.
+   */
+  commission_ledger: RETENTION_CLASSES.financialSixYears,
+  /**
+   * `WR-45`: قيودُ صرفِ العمولاتِ — **مرافقةُ الدفترِ الماليِّ**: إيصالُ قرارٍ
+   * إداريٍّ بالصرفِ، فحذفُهُ يُفصلُ الدفترَ عن مصيرِهِ المُعلَن.
+   */
+  commission_payouts: RETENTION_CLASSES.financialSixYears,
   location_archive_manifest: RETENTION_CLASSES.lifecycleBound,
   /** `W-5`: صندوقُ صادرِ أحداثِ MOVE — كصندوقِ الإشعاراتِ: ينمو ولا مدّةَ محسومةً. */
   move_event_outbox: RETENTION_CLASSES.pendingDecision,
@@ -266,6 +279,32 @@ export const TABLE_RETENTION: Readonly<Record<string, RetentionClass>> = {
   queue_backpressure_events: RETENTION_CLASSES.pendingDecision,
   ratings: RETENTION_CLASSES.lifecycleBound,
   riders: RETENTION_CLASSES.lifecycleBound,
+  /**
+   * `WR-45`: كياناتُ الإحالةِ (المسوّقونَ والكودانُ والحملاتُ والإسنادُ
+   * والتقدّمُ) — **عمرُها عمرُ صاحبِها**: صفٌّ وصفةٌ لكيانٍ قائمٍ (مسوّقٍ أو
+   * مستخدمٍ)، فحذفُ المستخدمِ يُسقِطُ إسنادَهُ بـ`on delete cascade`، ولا
+   * مهمّةَ ليليّةً تُخرِجُ صفاً من وصفةِ كيانٍ.
+   */
+  referral_marketers: RETENTION_CLASSES.lifecycleBound,
+  referral_codes: RETENTION_CLASSES.lifecycleBound,
+  referral_campaigns: RETENTION_CLASSES.lifecycleBound,
+  referral_attributions: RETENTION_CLASSES.lifecycleBound,
+  referral_progress: RETENTION_CLASSES.lifecycleBound,
+  /**
+   * `WR-45`: أحداثُ الإحالةِ التحليليّةُ (الزياراتُ وأحداثُ الطلباتِ
+   * والاشتراكاتِ) — **تنمو ولا مدّةَ معتمدةً لها بعدُ**: هيَ دليلُ التأهيلِ
+   * لا وصفةَ كيانٍ، فالحذفُ الزمنيُّ يُسقِطُ إثباتَ العدِّ — يُصنَّفُ
+   * `pendingDecision` حتّى يحكُمَ `F12-10`، ولا تمسُّهُ أيُّ مهمّةٍ قبلَهُ.
+   */
+  referral_visits: RETENTION_CLASSES.pendingDecision,
+  referral_order_events: RETENTION_CLASSES.pendingDecision,
+  referral_subscription_events: RETENTION_CLASSES.pendingDecision,
+  /**
+   * `WR-45`: سجلُّ تدقيقِ منظومةِ الإحالاتِ — كسجلِّ التدقيقِ الأصليِّ:
+   * **بلا حدٍّ حتّى `F12-10`**، فحذفُهُ يمحو الدليلَ الذي يُثبِتُ أنَّ كلَّ
+   * تغييرِ رصيدٍ مرَّ بقرارٍ موثَّقٍ.
+   */
+  referral_audit_log: RETENTION_CLASSES.auditUnboundedUntilCompliance,
   safety_incident_deliveries: RETENTION_CLASSES.pendingDecision,
   safety_incidents: RETENTION_CLASSES.pendingDecision,
   subscription_invoices: RETENTION_CLASSES.financialSixYears,

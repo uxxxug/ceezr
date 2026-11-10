@@ -64,18 +64,17 @@ const PANEL_STATUS: Readonly<Record<MarketerPanelErrorCode, 400 | 401 | 403 | 50
   NOT_A_MARKETER: 403,
 };
 
-const REGISTER_STATUS: Readonly<Record<IndependentMarketerErrorCode, 400 | 401 | 403 | 409 | 503>> =
-  {
-    SESSION_REQUIRED: 401,
-    SESSION_REJECTED: 401,
-    TERMS_NOT_ACCEPTED: 400,
-    NAME_INVALID: 400,
-    EMAIL_INVALID: 400,
-    PHONE_INVALID: 400,
-    CITY_NOT_AVAILABLE: 400,
-    ALREADY_REGISTERED: 409,
-    REGISTRATION_FAILED: 503,
-  };
+const REGISTER_HTTP: Readonly<Record<IndependentMarketerErrorCode, 400 | 401 | 403 | 409 | 503>> = {
+  SESSION_REQUIRED: 401,
+  SESSION_REJECTED: 401,
+  TERMS_NOT_ACCEPTED: 400,
+  NAME_INVALID: 400,
+  EMAIL_INVALID: 400,
+  PHONE_INVALID: 400,
+  CITY_NOT_AVAILABLE: 400,
+  ALREADY_REGISTERED: 409,
+  REGISTRATION_FAILED: 503,
+};
 
 export function createReferralRoutes(deps: ReferralRouteDependencies): Hono {
   const app = new Hono();
@@ -221,7 +220,7 @@ export function createReferralRoutes(deps: ReferralRouteDependencies): Hono {
       deps.panel,
     );
     if (!registered.ok) {
-      return c.json({ ok: false, error: registered.error }, REGISTER_STATUS[registered.error]);
+      return c.json({ ok: false, error: registered.error }, REGISTER_HTTP[registered.error]);
     }
     return c.json(
       { ok: true, created: registered.value.created, code: registered.value.code },

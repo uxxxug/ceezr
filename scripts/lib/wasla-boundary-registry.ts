@@ -187,6 +187,21 @@ export const WASLA_BOUNDARY_INVENTORY: readonly BoundaryEntry[] = [
       "«أينَ نخدمُ» حكمٌ تشغيليٌّ للنقلِ نفسِه لا داتُ مستخدمٍ: يتغيَّرُ بتوسُّعِ أسطولٍ وبقرارِ مدينةٍ، ولا معنىً له خارجَ رحلةٍ. فمملوكٌ لـMOVE بلا تحفُّظٍ، ولا يُنقَلُ إلى CORE مع `users` و`cities`: المدينةُ كِيانٌ مشتركٌ أمّا حدُّ خدمتِها فسياسةُ المنتَجِ.",
   },
   {
+    table: "commission_ledger",
+    concern: "دفترُ عمولاتِ منظومةِ الإحالاتِ (WR-45)",
+    owner: "MOVE",
+    disposition: "KEEP",
+    rationale:
+      "عمولةُ الإحالةِ وعدُ تسويقٌ بينَ المسوّقِ والمنصةِ — دَينٌ تشغيليٌّ لا قيدٌ محاسبيٌّ مزدوجٌ: الدفترُ المزدوجُ (ledger_entries) مملوكٌ لـCORE وسبيلُهُ إليهِ بوّابةُ أحداثِهِ، وهذا الدفترُ سجلُّ استحقاقٍ تجاريٍّ خاصٌّ بمنتجِ الإحالةِ في MOVE.",
+  },
+  {
+    table: "commission_payouts",
+    concern: "قيودُ صرفِ عمولاتِ الإحالةِ (WR-45)",
+    owner: "MOVE",
+    disposition: "KEEP",
+    rationale: "إيصالُ قرارِ صرفٍ إداريٍّ على دفترِ الإحالةِ — مرافقةٌ لسياقِهِ التسويقيِّ لا قيدٌ ماليٌّ محاسبيٌّ.",
+  },
+  {
     table: "core_event_inbox",
     concern: "إيصالُ استلامِ حدثٍ من CORE (منعُ التكرارِ)",
     owner: "MOVE",
@@ -460,6 +475,74 @@ export const WASLA_BOUNDARY_INVENTORY: readonly BoundaryEntry[] = [
     owner: "CORE",
     disposition: "MOVE_TO_CORE",
     rationale: "السمعةُ وإشاراتُ الثقةِ مملوكةٌ لـCORE؛ MOVE يُصدِرُ إشارةً ولا يحسبُ درجةً.",
+  },
+  {
+    table: "referral_attributions",
+    concern: "إسنادُ المستخدمِ إلى مسوّقِهِ الأوّلِ (WR-45)",
+    owner: "MOVE",
+    disposition: "KEEP",
+    rationale:
+      "إسنادُ التسويقِ عهدةُ المنتجِ التسويقيِّ في MOVE؛ ويُقرأُ منَ القاعدةِ لا منَ الواجهةِ (لا localStorage ولا cookies).",
+  },
+  {
+    table: "referral_audit_log",
+    concern: "سجلُّ تدقيقِ منظومةِ الإحالةِ (WR-45)",
+    owner: "MOVE",
+    disposition: "KEEP",
+    rationale:
+      "تدقيقُ قراراتِ العمولاتِ والتصحيحِ الإداريِّ للإسنادِ — أثرٌ تسويقيٌّ تشغيليٌّ لا تدقيقُ هوّيّةٍ (ذاكَ `audit_log`).",
+  },
+  {
+    table: "referral_campaigns",
+    concern: "حملاتُ الإحالةِ القابلةُ للضبطِ (WR-45)",
+    owner: "MOVE",
+    disposition: "KEEP",
+    rationale: "ضبطٌ تجاريٌّ لحملةٍ تسويقيّةٍ (نافذةُ الأهليّةِ والسقفُ) — قرارُ تسويقِ المنتجِ لا بنيّتُهُ.",
+  },
+  {
+    table: "referral_codes",
+    concern: "أكوادُ الإحالةِ النشطةُ (WR-45)",
+    owner: "MOVE",
+    disposition: "KEEP",
+    rationale: "هويّةُ الرابطِ التسويقيِّ — مِلكُ المنتجِ وصياغتُهُ (أبجديةٌ بلا محارفَ ملتبسةٍ) قرارُ MOVE.",
+  },
+  {
+    table: "referral_marketers",
+    concern: "سجلُّ المسوّقينَ (الشركاءُ السائقونَ والمستقلّونَ) (WR-45)",
+    owner: "MOVE",
+    disposition: "KEEP",
+    rationale:
+      "علاقةُ تسويقٍ بينَ المنصةِ والفردِ — ليست هوّيّةَ مستخدمٍ (users مِلكُ CORE) بل صفةٌ تجاريّةٌ فوقَها.",
+  },
+  {
+    table: "referral_order_events",
+    concern: "أحداثُ الطلباتِ المُغذّيةُ لتأهيلِ الإحالةِ (WR-45)",
+    owner: "MOVE",
+    disposition: "KEEP",
+    rationale:
+      "قراءةُ تشغيلِ الإحالةِ لأحداثِ الطلبِ — الأصلُ (orders) يبقى مِلكَ نطاقِهِ وهنا إسقاطٌ تسويقيٌّ.",
+  },
+  {
+    table: "referral_progress",
+    concern: "تقدّمُ تأهيلِ المحالِ (عدّاداتُ العملياتِ الحقيقيّةِ) (WR-45)",
+    owner: "MOVE",
+    disposition: "KEEP",
+    rationale: "عدُّادُ التأهيلِ مقياسُ العهدةِ التسويقيّةِ — الخادمُ مصدرُ الحقيقةِ الوحيدُ لا الواجهةُ.",
+  },
+  {
+    table: "referral_subscription_events",
+    concern: "أحداثُ الاشتراكاتِ المُغذّيةُ للإحالةِ (WR-45)",
+    owner: "MOVE",
+    disposition: "KEEP",
+    rationale: "إسقاطٌ تسويقيٌّ لأحداثِ الاشتراكِ كإخوتِها منَ الأحداثِ المغذّيةِ.",
+  },
+  {
+    table: "referral_visits",
+    concern: "زياراتُ روابطِ الإحالةِ المسجَّلةُ خادميًّا (WR-45)",
+    owner: "MOVE",
+    disposition: "KEEP",
+    rationale:
+      "أوّلُ لمسةٍ في رحلةِ الكودِ — قيدٌ تحليليٌّ تشغيليٌّ يضمنُ بقاءَ الكودِ بينَ الدومينِ والبوتِ والميني‌آب.",
   },
   {
     table: "rider_trip_event_receipts",

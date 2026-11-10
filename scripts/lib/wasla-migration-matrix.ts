@@ -328,6 +328,8 @@ export const WASLA_MIGRATION_MATRIX: readonly MatrixEntry[] = [
   // بيانةُ مرجعٍ يملكُها المستودعُ بديلاً عن مُرمِّزٍ خارجيٍّ (`O-7`). ولا صفَّ
   // مستخدمٍ في أيٍّ منهما، فلا شيءَ ههنا يُهاجَرُ إلى CORE ولا يُقرأُ منه.
   { ...noMigration("city_service_areas") },
+  { ...noMigration("commission_ledger") },
+  { ...noMigration("commission_payouts") },
   { ...noMigration("core_event_inbox") },
   { ...noMigration("escalation_card_closures") },
   { ...noMigration("eta_observations") },
@@ -459,6 +461,15 @@ export const WASLA_MIGRATION_MATRIX: readonly MatrixEntry[] = [
       "عددُ التقييماتِ ومتوسّطُها لكلِّ سائقٍ متساويانِ في الطرفَينِ، وسباقُ تقييمَينِ متزامنَينِ لا يُنتِجُ متوسّطاً مكرَّراً — يُقاسُ على قاعدةٍ حقيقيّةٍ كما يُقاسُ اليومَ في `race-rating-average`.",
     executed: false,
   },
+  { ...noMigration("referral_attributions") },
+  { ...noMigration("referral_audit_log") },
+  { ...noMigration("referral_campaigns") },
+  { ...noMigration("referral_codes") },
+  { ...noMigration("referral_marketers") },
+  { ...noMigration("referral_order_events") },
+  { ...noMigration("referral_progress") },
+  { ...noMigration("referral_subscription_events") },
+  { ...noMigration("referral_visits") },
   { ...noMigration("rider_trip_event_receipts") },
   {
     table: "riders",

@@ -19,7 +19,6 @@ import {
   bindReferralAfterRegistration,
   ensureDriverMarketerAfterRegistration,
 } from "../../packages/application/referral/hooks.ts";
-import { registerIndependentMarketer } from "../../packages/application/referral/marketer-panel.ts";
 import type { ReferralStore } from "../../packages/application/referral/ports.ts";
 import {
   isValidReferralCode,
@@ -141,7 +140,7 @@ describe("خطّافاتُ الإحالةِ (أفضلُ جهدٍ)", () => {
       { referrals: failingStore },
     );
     expect(bound.ok).toBe(false);
-    expect(bound.error).toBe("STORE_ERROR");
+    if (!bound.ok) expect(bound.error).toBe("STORE_ERROR");
   });
 
   it("فشلُ تزويدِ السائقِ لا يمنعُ نجاحَ تسجيلِهِ ولا يرمي", async () => {
@@ -150,7 +149,7 @@ describe("خطّافاتُ الإحالةِ (أفضلُ جهدٍ)", () => {
       { referrals: failingStore },
     );
     expect(provisioned.ok).toBe(false);
-    expect(provisioned.error).toBe("STORE_ERROR");
+    if (!provisioned.ok) expect(provisioned.error).toBe("STORE_ERROR");
   });
 });
 
@@ -187,6 +186,8 @@ function fakeStore(): { store: ReferralStore; visits: unknown[] } {
     recordCompletedOrder: async () => ok([]),
     marketerSummary: async () => ok(null),
     marketerReferrals: async () => ok([]),
+    registerIndependentMarketer: async () =>
+      ok({ ok: true as const, created: true, marketerId: "m2", code: "XYZ98" }),
   };
   return { store, visits };
 }
