@@ -49,7 +49,7 @@ export interface ReferralPanelModel {
   readonly ledgerApproved: number;
   readonly ledgerPaid: number;
   readonly links: readonly {
-    readonly key: "unified" | "customerDirect" | "driverDirect" | "miniappCustomer";
+    readonly key: "unified" | "customerDirect" | "driverDirect";
     readonly url: string;
   }[];
 }
@@ -70,7 +70,9 @@ export function toReferralPanel(response: ApiReferralPanelResponse): ReferralPan
       { key: "unified", url: response.links.unified },
       { key: "customerDirect", url: response.links.customerDirect },
       { key: "driverDirect", url: response.links.driverDirect },
-      { key: "miniappCustomer", url: response.links.miniappCustomer },
+      // رابطُ الميني‌آبِ للعملاءِ (?startapp=) حُذفَ بأمرِ المالكِ 2026-11-10: يفتحُ
+      // بوتَ العميلِ نفسَه الذي يفتحُه customerDirect (?start=)، فكان مكرَّرًا.
+      // الحقلُ باقٍ في عقدِ الـAPI (links.miniappCustomer) ولا يُعرَض.
     ],
   };
 }
