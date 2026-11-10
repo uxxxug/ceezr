@@ -368,4 +368,11 @@ describe("WR-47 · نفسُ الأصلِ في الصفحتين", () => {
     expect(partnerJs).toContain("إكمال 5 طلبات حقيقية ناجحة");
     expect(partnerJs).toContain("إكمال 3 طلبات حقيقية ناجحة");
   });
+
+  it("لوحةُ الشريكِ تعرضُ ثلاثةَ روابطَ بلا تكرارٍ لبوتِ العميل", () => {
+    const rows = partnerJs.match(/rows\.appendChild\(linkItem\(/g) ?? [];
+    expect(rows.length).toBe(3);
+    expect(partnerJs).toContain("links.customerDirect");
+    expect(partnerJs).not.toContain('linkItem("رابطُ الميني‌آبِ للعملاء", links.miniappCustomer)');
+  });
 });

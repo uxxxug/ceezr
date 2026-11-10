@@ -250,7 +250,8 @@
     rows.appendChild(linkItem("الرابطُ الموحَّدُ (اختيارُ كابتن/راكب)", links.unified));
     rows.appendChild(linkItem("الرابطُ المباشرُ للعملاءِ", links.customerDirect));
     rows.appendChild(linkItem("الرابطُ المباشرُ للسائقين", links.driverDirect));
-    rows.appendChild(linkItem("رابطُ الميني‌آبِ للعملاء", links.miniappCustomer));
+    // لا يُعرضُ `links.miniappCustomer`: يفتحُ بوتَ العميلِ نفسَه كالرابطِ المباشرِ للعملاءِ
+    // فكانَ تكراراً في اللوحة (أمرُ المالكِ 2026-11-10). الحقلُ باقٍ في الـAPI لشاشةِ السائق.
     view.replaceChildren(main);
 
     var d = summary.drivers || {};
