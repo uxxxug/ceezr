@@ -46,6 +46,7 @@
     "packages/application/referral/referral-links.ts",
     "packages/infrastructure/db/schema-contract.ts",
     "packages/infrastructure/referral/referral-store.ts",
+    "packages/shared/config/erasure-policy.ts",
     "packages/shared/config/index.ts",
     "packages/shared/config/retention-policy.ts",
     "packages/shared/i18n/miniapp/ar.json",
@@ -82,12 +83,17 @@
     "supabase/migrations/20261110120470_referral_idx_referral_audit_log_entity_idx.sql",
     "supabase/migrations/20261110120480_referral_idx_referral_attributions_user_active.sql",
     "supabase/migrations/20261110120490_referral_idx_order_events_proofs.sql",
+    "supabase/migrations/20261110120500_wr_45_referral_erasure.sql",
     "tests/support/config.ts",
     "tests/unit/admin-console-ui6.test.ts",
     "tests/unit/referral-system.test.ts"
   ],
-  "state": ["docs/SYSTEM_STATE.md"],
-  "roadmap": ["ROADMAP.md"],
+  "state": [
+    "docs/SYSTEM_STATE.md"
+  ],
+  "roadmap": [
+    "ROADMAP.md"
+  ],
   "affected_docs": [
     "docs/SYSTEM_STATE.md",
     "docs/adr/0308-referral-system-server-side-attribution.md",
