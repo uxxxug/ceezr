@@ -54,6 +54,7 @@
     "packages/shared/miniapp-link/index.ts",
     "packages/shared/wasla/egress-registry.ts",
     "scripts/lib/css-class-coverage.ts",
+    "scripts/lib/ui-surface-inventory.ts",
     "scripts/lib/wasla-boundary-registry.ts",
     "scripts/lib/wasla-migration-matrix.ts",
     "scripts/measure-tti.ts",
