@@ -179,8 +179,12 @@ describe("D8–D13 — ملفُّ العملِ والحسابُ والدعم", (
     expect(caseBlock("vehicle")).toContain("<VehicleScreen");
   });
 
-  it("D10: «أرباحي» يرسمُ الحصيلةَ والنشاط", () => {
-    expect(caseBlock("earnings")).toContain("<ActivityScreen");
+  it("D10: «حصيلتي» (من «حسابي» منذ WR-46) ترسمُ الحصيلةَ والنشاط", () => {
+    expect(caseBlock("activity")).toContain("<ActivityScreen");
+  });
+
+  it("WR-46: تبويبُ «اربح معنا» يرسمُ شاشةَ الإحالاتِ نفسَها", () => {
+    expect(caseBlock("earn")).toContain("<ReferralsScreen");
   });
 
   it("D11: الاشتراكُ تدفّقٌ ومعه لوحُ الفاتورة", () => {

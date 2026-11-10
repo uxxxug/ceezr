@@ -78,6 +78,9 @@ psql "$DATABASE_URL" -tAc "select count(*) from information_schema.tables
 `UPSTASH_REDIS_REST_URL` · `UPSTASH_REDIS_REST_TOKEN` · `DRIVER_BOT_TOKEN` ·
 `RIDER_BOT_TOKEN` · `TELEGRAM_WEBHOOK_SECRET` · `BOOTSTRAP_ADMIN_TELEGRAM_ID`
 
+اختياريٌّ (WR-46): `PARTNERS_BOT_TOKEN` و`PARTNERS_WEBHOOK_SECRET` معًا أو لا شيء —
+بوتُ الشركاءِ المستقلُّ @OVVVOG_BOT. غيابُهما يُبقي البوابةَ كما كانت.
+
 > ⚠️ **مصيدة نشر موثَّقة:** `UPSTASH_*` مطلوبان **حتى مع `SESSION_STORE=memory`**
 > حيث لا يُستعمل Redis أصلاً. فتركهما فارغين يعني 503 دائماً بلا سبب ظاهر.
 > ضع قيمتين نائبتين غير فارغتين. التفصيل في

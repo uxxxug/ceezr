@@ -51,7 +51,8 @@ describe("D0 — الحالُ الأولى من هدفِ الهبوطِ (ADR 021
     [{ kind: "offers" }, "offers", null],
     [{ kind: "offer", offerId: OFFER }, "offers", "offer"],
     [{ kind: "job" }, "job", null],
-    [{ kind: "activity" }, "earnings", null],
+    [{ kind: "activity" }, "account", "activity"],
+    [{ kind: "referrals" }, "earn", null],
     [{ kind: "account" }, "account", null],
     [{ kind: "summary", orderId: ORDER }, "job", "summary"],
     [{ kind: "documents" }, "offers", "documents"],
@@ -152,7 +153,7 @@ describe("D4→D6 — المَهمّةُ واكتمالُها", () => {
   it("D0: بثُّ الموقعِ جزءُ الهيكل — في جذرَي العروضِ والمَهمّةِ وحدَهما", () => {
     expect(broadcastsLocation({ screen: "root", tab: "offers" })).toBe(true);
     expect(broadcastsLocation({ screen: "root", tab: "job" })).toBe(true);
-    expect(broadcastsLocation({ screen: "root", tab: "earnings" })).toBe(false);
+    expect(broadcastsLocation({ screen: "root", tab: "earn" })).toBe(false);
     expect(broadcastsLocation({ screen: "root", tab: "account" })).toBe(false);
     expect(broadcastsLocation({ screen: "flow", flow: { kind: "offer", offerId: OFFER } })).toBe(
       false,
@@ -221,12 +222,12 @@ describe("التبويبُ والمكدّس (§6 · UI-2)", () => {
     const h = harness();
     h.go.openSupport();
     h.go.openDeductionTrace();
-    h.go.selectTab("earnings");
-    expect(h.view).toEqual({ screen: "root", tab: "earnings" });
+    h.go.selectTab("earn");
+    expect(h.view).toEqual({ screen: "root", tab: "earn" });
     expect(h.state.stack).toHaveLength(0);
     h.go.openVehicle();
-    h.go.selectTab("earnings");
-    expect(h.view).toEqual({ screen: "root", tab: "earnings" });
+    h.go.selectTab("earn");
+    expect(h.view).toEqual({ screen: "root", tab: "earn" });
   });
 
   it("إعادةُ اختيارِ التبويبِ النشطِ على جذرِه لا تُغيّرُ المرجع", () => {
@@ -270,7 +271,7 @@ describe("العناوينُ والوسوم — من القاموسِ في ال�
       "documents",
       "vehicle",
       "subscription",
-      "referrals",
+      "activity",
       "support",
       "deductionTrace",
     ] as const;

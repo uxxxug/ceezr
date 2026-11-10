@@ -74,3 +74,33 @@ export function canSubmitDriverOnboarding(
     draft.nationalId.trim().length > 0
   );
 }
+
+/**
+ * `WR-46`: الخطوةُ الإلزاميّةُ التاليةُ في نموذجِ السائق — يُشيرُ إليها سهمُ الإرشاد. ترتيبُها
+ * ترتيبُ النموذجِ وشروطُها شروطُ `canSubmitDriverOnboarding` نفسُها: السهمُ يدلُّ ولا يُضيفُ
+ * شرطاً ولا يُسقِطُه، والإلزاميُّ يبقى إلزاميّاً ولو أُخفيَت الأسهم.
+ */
+export type DriverOnboardingStep =
+  | "name"
+  | "phone"
+  | "city"
+  | "service"
+  | "vehicle"
+  | "plate"
+  | "nationalId"
+  | "submit";
+
+export function driverOnboardingNextStep(
+  draft: DriverDraft,
+  cities: readonly { readonly id: string }[],
+  phoneVerified: boolean,
+): DriverOnboardingStep {
+  if (draft.fullName.trim().length === 0) return "name";
+  if (!phoneVerified) return "phone";
+  if (draft.cityId === null || !cities.some((c) => c.id === draft.cityId)) return "city";
+  if (draft.service === null) return "service";
+  if (draft.vehicleType === null) return "vehicle";
+  if (draft.plateNumber.trim().length === 0) return "plate";
+  if (draft.nationalId.trim().length === 0) return "nationalId";
+  return "submit";
+}

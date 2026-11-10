@@ -46,7 +46,7 @@ describe("D0 — أوّلُ رسمٍ لـ DriverRoot", () => {
     it(`بلا هدفٍ ⇒ إطارٌ جذريٌّ بأربعةِ تبويباتٍ (§6) وعنوانٍ واحد · ${language}`, () => {
       const t = miniAppTranslator(language);
       const html = renderToStaticMarkup(<DriverRoot language={language} entry={null} />);
-      for (const tab of ["offers", "job", "earnings", "account"]) {
+      for (const tab of ["offers", "job", "earn", "account"]) {
         expect(html).toContain(t(`driver.tabs.${tab}`));
       }
       expect(html).toContain(`aria-label="${t("driver.tabs.navigation")}"`);

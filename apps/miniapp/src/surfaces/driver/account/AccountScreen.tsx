@@ -43,14 +43,15 @@ export interface DriverAccountScreenProps extends Omit<AccountRightsProps, "view
   readonly onOpenDocuments?: () => void;
   readonly onOpenVehicle?: () => void;
   readonly onOpenSubscription?: () => void;
-  readonly onOpenReferrals?: () => void;
+  /** `WR-46`: «حصيلتي» (كانت تبويباً) — موضعَ «إحالاتي» القديمِ. */
+  readonly onOpenActivity?: () => void;
 }
 
 export function AccountScreen({
   onOpenDocuments,
   onOpenVehicle,
   onOpenSubscription,
-  onOpenReferrals,
+  onOpenActivity,
   ...props
 }: DriverAccountScreenProps) {
   const t = miniAppTranslator(props.language ?? MINIAPP_DEFAULT_LANGUAGE);
@@ -74,10 +75,11 @@ export function AccountScreen({
       onOpen: onOpenSubscription,
     },
     {
-      key: "referrals",
-      glyph: "share",
-      label: t("driver.account.work.referrals"),
-      onOpen: onOpenReferrals,
+      // `WR-46`: «حصيلتي» في موضعِ «إحالاتي» القديمِ — والإحالاتُ صارت تبويبَ «اربح معنا».
+      key: "activity",
+      glyph: "earnings",
+      label: t("driver.account.work.activity"),
+      onOpen: onOpenActivity,
     },
   ].filter((link): link is typeof link & { onOpen: () => void } => link.onOpen !== undefined);
   const header =

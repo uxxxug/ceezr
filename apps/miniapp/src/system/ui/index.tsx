@@ -373,12 +373,19 @@ export interface UiCardProps {
   readonly children: ReactNode;
   readonly title?: string;
   readonly action?: ReactNode;
+  /** `WR-46`: مرساةُ جولةِ الإرشاد (`data-tour`) — لا أثرَ لها في الشكل. */
+  readonly tour?: string;
 }
 
-export function UiCard({ children, title, action }: UiCardProps) {
+export function UiCard({ children, title, action, tour }: UiCardProps) {
   const titleId = useId();
   return (
-    <section className="ui-card" aria-labelledby={title !== undefined ? titleId : undefined}>
+    <section
+      className="ui-card"
+      aria-labelledby={title !== undefined ? titleId : undefined}
+      data-tour={tour}
+      data-tour-avoid={tour === undefined ? undefined : ""}
+    >
       {title !== undefined || action !== undefined ? (
         <div className="ui-card__head">
           {title !== undefined ? (

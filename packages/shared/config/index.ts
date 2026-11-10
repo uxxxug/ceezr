@@ -139,6 +139,13 @@ export interface AppConfig {
    */
   readonly tutorialVideos?: { readonly rider?: string; readonly driver?: string };
   /**
+   * بوتُ الشركاءِ المستقلُّ (`PARTNERS_BOT_TOKEN` · `PARTNERS_WEBHOOK_SECRET`) — بوتٌ ثالثٌ
+   * للمسوّقينَ وحدَهم، برمزٍ وسرِّ ويبهوكٍ ومسارٍ مستقلّةٍ عن بوتَي السائقِ والعميلِ. اختياريٌّ:
+   * غيابُهما معاً = لا بوتَ شركاءٍ (البوتانِ القائمانِ كما هما حرفاً)، وحضورُ أحدِهما دونَ
+   * الآخرِ خطأُ إعدادٍ يمنعُ الإقلاعَ.
+   */
+  readonly partnersBot?: { readonly token: string; readonly webhookSecret: string } | null;
+  /**
    * هل تُشغَّل المهامّ الدورية داخل عملية البوابة نفسها.
    *
    * الأصل أن العامل خدمةٌ مستقلّة (`render.yaml` قسم `waslah-worker`)، وهو الأنظف:
@@ -920,6 +927,55 @@ export function tryLoadConfig(
     }
     tutorialVideos[audience] = parsed.toString();
   }
+  // بوتُ الشركاءِ: الرمزُ والسرُّ معاً أو لا شيءَ. والسرُّ **مستقلٌّ** عن سرِّ البوتَينِ: سرٌّ
+  // مشتركٌ يجعلُ تسريبَ أحدِ الويبهوكاتِ تسريباً للثلاثةِ.
+  let partnersBot: { token: string; webhookSecret: string } | null = null;
+  {
+    const token = isBlank(source.PARTNERS_BOT_TOKEN)
+      ? null
+      : String(source.PARTNERS_BOT_TOKEN).trim();
+    const secret = isBlank(source.PARTNERS_WEBHOOK_SECRET)
+      ? null
+      : String(source.PARTNERS_WEBHOOK_SECRET).trim();
+    if ((token === null) !== (secret === null)) {
+      return err(
+        new InvalidEnvVarError(
+          token === null ? "PARTNERS_BOT_TOKEN" : "PARTNERS_WEBHOOK_SECRET",
+          "بوتُ الشركاءِ يحتاجُ الرمزَ وسرَّ الويبهوكِ معاً",
+        ),
+      );
+    }
+    if (token !== null && secret !== null) {
+      if (!/^[0-9]+:[A-Za-z0-9_-]+$/.test(token)) {
+        return err(new InvalidEnvVarError("PARTNERS_BOT_TOKEN", "صيغةُ رمزِ البوتِ غيرُ صالحة"));
+      }
+      if (token === source.DRIVER_BOT_TOKEN || token === source.RIDER_BOT_TOKEN) {
+        return err(
+          new InvalidEnvVarError("PARTNERS_BOT_TOKEN", "يجبُ أن يكونَ بوتاً مستقلّاً عن البوتَين"),
+        );
+      }
+      if (!TELEGRAM_SECRET_CHARSET.test(secret)) {
+        return err(
+          new InvalidEnvVarError(
+            "PARTNERS_WEBHOOK_SECRET",
+            "يقبل تلغرام في secret_token المحارف A-Z a-z 0-9 _ - فقط",
+          ),
+        );
+      }
+      if (env === "production" && secret.length < MIN_WEBHOOK_SECRET_LENGTH) {
+        return err(
+          new InvalidEnvVarError(
+            "PARTNERS_WEBHOOK_SECRET",
+            `يجب ألا يقلّ عن ${MIN_WEBHOOK_SECRET_LENGTH} محرفاً في الإنتاج`,
+          ),
+        );
+      }
+      if (secret === source.TELEGRAM_WEBHOOK_SECRET) {
+        return err(new InvalidEnvVarError("PARTNERS_WEBHOOK_SECRET", "يجبُ أن يختلفَ عن سرِّ البوتَين"));
+      }
+      partnersBot = { token, webhookSecret: secret };
+    }
+  }
   if (rawBotSurfaceMode === "miniapp" && miniAppUrl === null) {
     return err(
       new InvalidEnvVarError(
@@ -1253,6 +1309,7 @@ export function tryLoadConfig(
     botSurfaceMode: rawBotSurfaceMode as BotSurfaceModeName,
     miniAppUrl,
     tutorialVideos,
+    partnersBot,
     // الافتراض `true` لا `false`، وهذا قلبٌ متعمّد للافتراض القديم. وجها الخطأ ليسا
     // متكافئين: خطأ `true` مع وجود خدمة `waslah-worker` يعني أن القفل الموزّع يجعل
     // إحداهما تتخطّى بحالة `skipped_locked_elsewhere` — أي لا أذى؛ وخطأ `false` بلا تلك

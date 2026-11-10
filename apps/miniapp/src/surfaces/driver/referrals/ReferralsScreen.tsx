@@ -21,13 +21,24 @@
  *   ــ **لا مؤقّتَ ولا تحديثَ تلقائيَّ**: لوحٌ يُقرأُ بطلبٍ.
  */
 
-import { useCallback, useEffect, useId, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 import {
   MINIAPP_DEFAULT_LANGUAGE,
   type MiniAppLanguage,
   miniAppTranslator,
 } from "../../../../../../packages/shared/i18n/miniapp/core.ts";
 import { EmptyState } from "../../../system/EmptyState.tsx";
+import { GuideTour } from "../../../system/ui/GuideTour.tsx";
+import { markGuideSeen } from "../../../system/ui/guide-progress.ts";
+import { useGuideProgress } from "../../../system/ui/use-guide-progress.ts";
+import { openTelegramDeepLink } from "../../../tg/index.ts";
+import {
+  DRIVER_GUIDE,
+  earnGuideDue,
+  earnTourSteps,
+  shareMessages,
+  tourLabels,
+} from "../guide/driver-guides.ts";
 import {
   type ApiReferralPanelResponse,
   type ApiReferralReferralsResponse,
@@ -92,6 +103,22 @@ export function ReferralsScreen({
   const [tab, setTab] = useState<"driver" | "customer">("driver");
   const [list, setList] = useState<ListState>({ kind: "closed" });
   const [copied, setCopied] = useState<CopiedKey>(null);
+  /**
+   * `WR-46`: جولةُ «اربح معنا» — مرّةً تلقائيّاً بعدَ أوّلِ لوحٍ مقروء، وتُعادُ من «كيف أسوّق؟».
+   * تشرحُ أيَّ رابطٍ يُرسَلُ لمن، والفرقَ بين الموحّدِ والمباشر، والرسائلَ الجاهزة.
+   */
+  const { progress: guideProgress, update: updateGuide } = useGuideProgress();
+  const [tour, setTour] = useState(false);
+  const tourEvaluated = useRef(false);
+  const panelReady = panel.kind === "ready";
+  useEffect(() => {
+    if (tourEvaluated.current || guideProgress === null || !panelReady) return;
+    tourEvaluated.current = true;
+    if (earnGuideDue(guideProgress)) {
+      setTour(true);
+      updateGuide((p) => markGuideSeen(p, DRIVER_GUIDE.earn));
+    }
+  }, [guideProgress, panelReady, updateGuide]);
 
   const load = useCallback(async () => {
     setPanel({ kind: "loading" });
@@ -179,6 +206,15 @@ export function ReferralsScreen({
   }
 
   const model = panel.panel;
+  const linkOf = (key: string) => model.links.find((link) => link.key === key)?.url ?? "";
+  const messages = shareMessages(t, {
+    driverDirect: linkOf("driverDirect"),
+    customerDirect: linkOf("customerDirect"),
+  });
+
+  const share = (url: string | null, fallbackKey: string, text: string) => {
+    if (url === null || !openTelegramDeepLink(url).ok) copy(fallbackKey, text);
+  };
 
   return (
     <section className="dref" aria-labelledby={showTitle ? `${formId}-title` : undefined}>
@@ -188,7 +224,11 @@ export function ReferralsScreen({
         </h1>
       ) : null}
 
-      <div className="dref__code">
+      <button type="button" className="gtour__help dref__help" onClick={() => setTour(true)}>
+        {t("driver.guide.earn.help")}
+      </button>
+
+      <div className="dref__code" data-tour="earn-code">
         <span className="dref__code-label">{t("driver.referrals.code.label")}</span>
         <bdi className="dref__code-value" dir="ltr">
           {model.code}
@@ -203,7 +243,7 @@ export function ReferralsScreen({
       <div className="dref__links">
         <p className="dref__section">{t("driver.referrals.links.label")}</p>
         {model.links.map((link) => (
-          <div key={link.key} className="dref__link">
+          <div key={link.key} className="dref__link" data-tour={`earn-link-${link.key}`}>
             <div className="dref__link-meta">
               <small>{t(`driver.referrals.links.${link.key}`)}</small>
               <span dir="ltr">{link.url}</span>
@@ -215,9 +255,42 @@ export function ReferralsScreen({
             </button>
           </div>
         ))}
+        <p className="dref__note">{t("driver.referrals.links.hint")}</p>
       </div>
 
-      <div className="dref__stats">
+      {/* `WR-46`: رسالةٌ جاهزةٌ لكلِّ جمهورٍ برابطِه الصحيح — السائقُ المحتمَلُ برابطِ بوتِ
+          السائقين، والعميلُ المحتمَلُ برابطِ بوتِ العملاء. */}
+      <div className="dref__share" data-tour="earn-share">
+        <p className="dref__section">{t("driver.referrals.share.label")}</p>
+        {messages.map((message) => (
+          <div key={message.audience} className="dref__share-item">
+            <small className="dref__share-title">
+              {t(`driver.referrals.share.${message.audience}.title`)}
+            </small>
+            <p className="dref__share-text">{message.text}</p>
+            <div className="dref__share-actions">
+              <button
+                type="button"
+                className="dref__copy"
+                onClick={() => share(message.shareUrl, `share-${message.audience}`, message.text)}
+              >
+                {t("driver.referrals.share.send")}
+              </button>
+              <button
+                type="button"
+                className="dref__copy"
+                onClick={() => copy(`share-${message.audience}`, message.text)}
+              >
+                {copied === `share-${message.audience}`
+                  ? t("driver.referrals.copy.done")
+                  : t("driver.referrals.share.copy")}
+              </button>
+            </div>
+          </div>
+        ))}
+      </div>
+
+      <div className="dref__stats" data-tour="earn-stats">
         <p className="dref__section">{t("driver.referrals.stats.label")}</p>
         <div className="dref__stats-grid">
           <div className="dref__stat">
@@ -239,7 +312,7 @@ export function ReferralsScreen({
         </div>
       </div>
 
-      <div className="dref__ledger">
+      <div className="dref__ledger" data-tour="earn-ledger">
         <p className="dref__section">{t("driver.referrals.ledger.label")}</p>
         <p className="dref__ledger-line">
           {t("driver.referrals.ledger.pending").replace(
@@ -314,6 +387,12 @@ export function ReferralsScreen({
           {t("driver.referrals.back")}
         </button>
       )}
+      <GuideTour
+        open={tour}
+        steps={earnTourSteps(t)}
+        labels={tourLabels(t)}
+        onClose={() => setTour(false)}
+      />
     </section>
   );
 }

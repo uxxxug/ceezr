@@ -35,14 +35,14 @@ export type DriverFlowScreen =
   | { readonly kind: "documents"; readonly focusDocType: string | null }
   | { readonly kind: "vehicle" }
   | { readonly kind: "subscription" }
-  | { readonly kind: "referrals" }
+  | { readonly kind: "activity" }
   | { readonly kind: "support" }
   | { readonly kind: "deductionTrace" };
 
 /** ما يُفتَحُ بفعلٍ عامٍّ من جذرٍ أو تدفّق — والبقيّةُ لها أفعالُها المقيَّدة. */
 export type DriverOpenable = Extract<
   DriverFlowScreen,
-  { readonly kind: "documents" | "vehicle" | "subscription" | "referrals" | "support" }
+  { readonly kind: "documents" | "vehicle" | "subscription" | "activity" | "support" }
 >;
 
 export type DriverFlowState = ScreenStackState<DriverRootTab, DriverFlowScreen>;
@@ -87,7 +87,8 @@ export function initialDriverFlow(entry: DriverEntryView): DriverFlowState {
     case "job":
       return at("job");
     case "activity":
-      return at("earnings");
+      // `WR-46`: «حصيلتي» انتقلت إلى «حسابي» (موضعَ الإحالاتِ القديمِ) — شاشةُ تدفّقٍ فوقَه.
+      return push(at("account"), { kind: "activity" });
     case "account":
       return at("account");
     case "summary":
@@ -97,7 +98,8 @@ export function initialDriverFlow(entry: DriverEntryView): DriverFlowState {
     case "subscription":
       return push(at("offers"), { kind: "subscription" });
     case "referrals":
-      return push(at("offers"), { kind: "referrals" });
+      // `WR-46`: الإحالاتُ صارت تبويبَ «اربح معنا» في الشريطِ الرئيسيِّ.
+      return at("earn");
     case "support":
       return push(at("offers"), { kind: "support" });
     case "vehicle":
@@ -175,7 +177,7 @@ export interface DriverFlowHandlers {
   readonly openDocuments: (focusDocType?: string) => void;
   readonly openVehicle: () => void;
   readonly openSubscription: () => void;
-  readonly openReferrals: () => void;
+  readonly openActivity: () => void;
   readonly openSupport: () => void;
   readonly openDeductionTrace: () => void;
 }
@@ -197,7 +199,7 @@ export function driverFlowHandlers(
       dispatch({ type: "open", screen: { kind: "documents", focusDocType: focusDocType ?? null } }),
     openVehicle: () => dispatch({ type: "open", screen: { kind: "vehicle" } }),
     openSubscription: () => dispatch({ type: "open", screen: { kind: "subscription" } }),
-    openReferrals: () => dispatch({ type: "open", screen: { kind: "referrals" } }),
+    openActivity: () => dispatch({ type: "open", screen: { kind: "activity" } }),
     openSupport: () => dispatch({ type: "open", screen: { kind: "support" } }),
     openDeductionTrace: () => dispatch({ type: "openDeductionTrace" }),
   };
@@ -208,14 +210,14 @@ export const DRIVER_TITLE_KEY: Readonly<Record<DriverRootTab | DriverFlowScreen[
   {
     offers: "driver.offers.title",
     job: "driver.job.title",
-    earnings: "driver.activity.title",
+    earn: "driver.earn.title",
     account: "driver.account.title",
     offer: "driver.offers.detail.title",
     summary: "driver.summary.title",
     documents: "driver.documents.title",
     vehicle: "driver.vehicle.title",
     subscription: "driver.subscription.title",
-    referrals: "driver.referrals.title",
+    activity: "driver.activity.title",
     support: "driver.support.title",
     deductionTrace: "driver.support.deductionTrace.title",
   };

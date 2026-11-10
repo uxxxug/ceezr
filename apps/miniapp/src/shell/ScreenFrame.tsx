@@ -83,7 +83,17 @@ const TAB_GLYPHS = {
   offers: "offers",
   job: "job",
   earnings: "earnings",
+  earn: "coin",
 } as const satisfies Record<string, GlyphName>;
+
+/**
+ * `WR-46`: تبويبُ «اربح معنا» بلونٍ أخضرَ فاتحٍ يميّزُه — جدولٌ حرفيٌّ يقرؤه حاجزُ تغطيةِ الأصناف.
+ */
+const TAB_ACCENTS = [{ id: "earn", modifier: "app-frame__tab--earn" }] as const;
+
+function tabAccent(id: string): { readonly modifier: string } {
+  return TAB_ACCENTS.find((x) => x.id === id) ?? { modifier: "" };
+}
 
 const ROOT_TAB_STATES = [
   { on: false, modifier: "" },
@@ -138,11 +148,14 @@ export function RootTabBar<R extends RootRole>({
       {ids.map((id) => {
         const on = id === active;
         const state = ROOT_TAB_STATES.find((x) => x.on === on) ?? ROOT_TAB_STATES[0];
+        const accent = tabAccent(id);
         return (
           <button
             key={id}
             type="button"
-            className={`app-frame__tab ${state.modifier}`.trimEnd()}
+            className={`app-frame__tab ${accent.modifier} ${state.modifier}`
+              .replace(/\s+/g, " ")
+              .trimEnd()}
             aria-current={on ? "page" : undefined}
             onClick={() => onSelect(id)}
           >

@@ -242,13 +242,31 @@ export function readMiniAppSession(
  * وأسماءُ أسبابِ الرفضِ متطابقةٌ عن قصدٍ بين الطبقتَين، فلا جدولَ ترجمةٍ يسهو
  * أحدُهما عن حالةٍ فيه فتُقرأ حالةٌ مجهولةٌ «صالحة».
  */
-export function createMiniAppSessionReader(secret: string): MiniAppSessionReader {
+/**
+ * جمهورٌ جلساتُه محصورةٌ في سطحِه (`WR-46` · `ADR 0309`): جلسةٌ وقّعها بوتُ الشركاءِ صالحةٌ
+ * للوحةِ الشركاءِ وحدَها. وبلا هذا الحصرِ كانت تُقرأُ في كلِّ مسارٍ — وتسجيلُ الراكبِ مثلاً
+ * يعدُّ كلَّ ما ليسَ «driver» راكباً — فيصيرُ فتحُ بوتِ الشركاءِ بابَ تسجيلِ عميلٍ أو سائقٍ.
+ */
+export const SURFACE_SCOPED_SESSION_BOTS: readonly string[] = ["partners"];
+
+export interface MiniAppSessionReaderOptions {
+  /** `true` في قارئِ لوحةِ الشركاءِ وحدَه: يقبلُ جلساتِ بوتِ الشركاءِ معَ جلساتِ البوتَين. */
+  readonly allowPartners?: boolean;
+}
+
+export function createMiniAppSessionReader(
+  secret: string,
+  options: MiniAppSessionReaderOptions = {},
+): MiniAppSessionReader {
   const readSyncImpl = (
     accessToken: string,
     nowMs: number,
   ): Result<VerifiedViewerSession, ViewerSessionRejection> => {
     const read = readMiniAppSession(accessToken, secret, nowMs);
     if (!read.ok) return err({ code: "SESSION_REJECTED", reason: read.error });
+    if (options.allowPartners !== true && SURFACE_SCOPED_SESSION_BOTS.includes(read.value.bot)) {
+      return err({ code: "SESSION_REJECTED", reason: "WRONG_AUDIENCE" });
+    }
     return ok({
       telegramUserId: read.value.telegramUserId,
       bot: read.value.bot,

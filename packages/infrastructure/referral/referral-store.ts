@@ -287,9 +287,13 @@ export function createReferralStore(sql: Sql): ReferralStore {
       try {
         result = await callRpc(
           sql,
-          `select referral_marketer_summary(
-             (select id from referral_marketers where telegram_id = $1::bigint limit 1)
-           ) as result`,
+          // `WR-46`: الدالّةُ لا تُعيدُ نوعَ المسوّقِ، فكانَ كلُّ شريكٍ سائقٍ يُعرَضُ «مستقلّاً»
+          // (مدّةُ صرفِ المستقلِّ لا مدّةُ السائقِ وبلا خيارِ الاشتراكات). يُضافُ النوعُ من الصفِّ
+          // نفسِه هنا بلا تغييرِ الدالّةِ — والغيابُ يبقى ملخّصاً فارغاً كما كان.
+          `select referral_marketer_summary(x.id) || jsonb_build_object('kind', m.kind) as result
+             from (select (select id from referral_marketers
+                            where telegram_id = $1::bigint limit 1) as id) x
+             left join referral_marketers m on m.id = x.id`,
           [telegramId],
         );
       } catch {

@@ -87,6 +87,10 @@ import {
 import { createOnboardingRoutes, type OnboardingRouteDependencies } from "./routes/onboarding.ts";
 import { createOrderChatRoutes, type OrderChatRouteDependencies } from "./routes/order-chat.ts";
 import {
+  createPartnersWebhookRoutes,
+  type PartnersWebhookDependencies,
+} from "./routes/partners-webhook.ts";
+import {
   createPaymentWebhookRoutes,
   type PaymentWebhookDependencies,
 } from "./routes/payment-webhook.ts";
@@ -112,6 +116,11 @@ import {
 export interface ServerDependencies {
   readonly health: HealthDependencies;
   readonly webhook: WebhookDependencies;
+  /**
+   * ويبهوكُ بوتِ الشركاءِ المستقلِّ (`WR-46` · `ADR 0309`) — اختياريٌّ: يُركَّبُ فقط حينَ يحضرُ
+   * رمزُه وسرُّه. وغيابُه = لا مسارَ (`404`)، والبوتانِ القائمانِ كما هما.
+   */
+  readonly partnersWebhook?: PartnersWebhookDependencies;
   /** منفذ ويبهوك الدفع — اختياري: يُفعَّل فقط عند توفّر أسرار الدفع (البند 8). */
   readonly paymentWebhook?: PaymentWebhookDependencies;
   /**
@@ -314,6 +323,9 @@ export function createServer(deps: ServerDependencies): Hono {
 
   app.route("/", createHealthRoutes(deps.health));
   app.route("/", createTelegramWebhookRoutes(deps.webhook));
+  if (deps.partnersWebhook !== undefined) {
+    app.route("/", createPartnersWebhookRoutes(deps.partnersWebhook));
+  }
   if (deps.paymentWebhook !== undefined) {
     app.route("/", createPaymentWebhookRoutes(deps.paymentWebhook));
   }

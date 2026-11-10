@@ -17,6 +17,9 @@ import {
 } from "../../../../../packages/shared/i18n/miniapp/core.ts";
 import type { LanguageSurfaceProps } from "../../routing/RoleRouter.tsx";
 import { Skeleton } from "../../system/Skeleton.tsx";
+import { GuideArrow } from "../../system/ui/GuideArrow.tsx";
+import { hasSeenGuide, markGuideSeen } from "../../system/ui/guide-progress.ts";
+import { useGuideProgress } from "../../system/ui/use-guide-progress.ts";
 import { closeApp, requestContactPermission } from "../../tg/index.ts";
 import {
   type OnboardingCity,
@@ -30,6 +33,8 @@ import {
   canSubmitOnboarding,
   DRIVER_VEHICLE_TYPES,
   type DriverDraft,
+  type DriverOnboardingStep,
+  driverOnboardingNextStep,
   isAlreadyRegistered,
   onboardingErrorKey,
 } from "./onboarding-view.ts";
@@ -251,6 +256,9 @@ interface DriverOnboardingFormProps {
 
 const PHONE_POLL_ATTEMPTS = 8;
 
+/** `WR-46`: مُعرِّفُ إرشادِ التسجيلِ في تقدّمِ المستخدم — يُرى مرّةً ويُحفَظ. */
+const REGISTRATION_GUIDE = "tour-driver-registration";
+
 const wait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
 function DriverOnboardingForm({
@@ -281,6 +289,26 @@ function DriverOnboardingForm({
   const [submitting, setSubmitting] = useState(false);
   const [errorKey, setErrorKey] = useState<string | null>(null);
   const patch = (next: Partial<DriverDraft>) => setDraft((prev) => ({ ...prev, ...next }));
+  /**
+   * `WR-46`: أسهمُ التسجيل — تُشيرُ إلى الخطوةِ الإلزاميّةِ التاليةِ على عنصرِها الحقيقيّ. اختياريّةٌ
+   * (زرُّ «إخفاء الأسهم») والخطواتُ نفسُها تبقى إلزاميّة. لا تمريرَ تلقائيَّ أثناءَ الكتابة: الشريطُ
+   * العائمُ يأخذُ إلى الهدفِ بلمسة. تُرى مرّةً: الإخفاءُ أو إتمامُ التسجيلِ يحفظُ «رآها».
+   */
+  const { progress: guideProgress, update: updateGuide } = useGuideProgress();
+  const [guideHidden, setGuideHidden] = useState(false);
+  const guideOn =
+    !guideHidden && guideProgress !== null && !hasSeenGuide(guideProgress, REGISTRATION_GUIDE);
+  const nextStep = driverOnboardingNextStep(draft, cities, phoneVerified);
+  const arrow = (step: DriverOnboardingStep) => ({
+    active: guideOn && !submitting && nextStep === step,
+    label: t(`onboarding.guide.${step}`),
+    scrollOnShow: false,
+  });
+  const finishGuide = () => updateGuide((p) => markGuideSeen(p, REGISTRATION_GUIDE));
+  const hideGuide = () => {
+    setGuideHidden(true);
+    finishGuide();
+  };
 
   if (cities.length === 0) {
     return (
@@ -340,6 +368,7 @@ function DriverOnboardingForm({
         nationalId: draft.nationalId.trim(),
         language,
       });
+      finishGuide();
       onRegistered?.();
     } catch (error) {
       if (isAlreadyRegistered(error)) {
@@ -359,132 +388,153 @@ function DriverOnboardingForm({
         {t("onboarding.driver.title")}
       </h1>
       <p className="ob__lead">{t("onboarding.driver.form_lead")}</p>
+      {guideOn ? (
+        <button type="button" className="gtour__help" onClick={hideGuide}>
+          {t("onboarding.guide.hide")}
+        </button>
+      ) : null}
       <form className="ob__form" onSubmit={(event) => void submit(event)}>
         <label className="ob__label" htmlFor={nameId}>
           {t("onboarding.name_label")}
         </label>
-        <input
-          id={nameId}
-          className="ob__input"
-          type="text"
-          autoComplete="name"
-          maxLength={80}
-          value={draft.fullName}
-          onChange={(event) => patch({ fullName: event.target.value })}
-        />
-        <fieldset className="ob__cities">
-          <legend className="ob__legend">{t("onboarding.driver.phone_legend")}</legend>
-          {phoneVerified ? (
-            <p className="ob__lead" role="status">
-              {t("onboarding.driver.phone_ok")}
-            </p>
-          ) : (
-            <>
-              <button
-                type="button"
-                className="ob__retry"
-                disabled={phoneState === "waiting"}
-                aria-busy={phoneState === "waiting" ? "true" : undefined}
-                onClick={() => void share()}
-              >
-                {phoneState === "waiting"
-                  ? t("onboarding.driver.phone_waiting")
-                  : t("onboarding.driver.phone_share")}
-              </button>
-              {phoneState === "missing" ? (
-                <p className="ob__error" role="alert">
-                  {t("onboarding.driver.phone_missing")}
-                </p>
-              ) : null}
-            </>
-          )}
-        </fieldset>
-        <fieldset className="ob__cities">
-          <legend className="ob__legend">{t("onboarding.city_legend")}</legend>
-          {cities.map((city) => (
-            <label key={city.id} className="ob__city">
-              <input
-                type="radio"
-                name="ob-driver-city"
-                value={city.id}
-                checked={draft.cityId === city.id}
-                onChange={() => patch({ cityId: city.id })}
-              />
-              <span className="ob__city-name">{city.name}</span>
-            </label>
-          ))}
-        </fieldset>
-        <fieldset className="ob__cities">
-          <legend className="ob__legend">{t("onboarding.driver.service_legend")}</legend>
-          {(["transport", "delivery"] as const).map((service) => (
-            <label key={service} className="ob__city">
-              <input
-                type="radio"
-                name="ob-driver-service"
-                value={service}
-                checked={draft.service === service}
-                onChange={() => patch({ service })}
-              />
-              <span className="ob__city-name">{t(`onboarding.driver.service.${service}`)}</span>
-            </label>
-          ))}
-        </fieldset>
+        <GuideArrow {...arrow("name")}>
+          <input
+            id={nameId}
+            className="ob__input"
+            type="text"
+            autoComplete="name"
+            maxLength={80}
+            value={draft.fullName}
+            onChange={(event) => patch({ fullName: event.target.value })}
+          />
+        </GuideArrow>
+        <GuideArrow {...arrow("phone")}>
+          <fieldset className="ob__cities">
+            <legend className="ob__legend">{t("onboarding.driver.phone_legend")}</legend>
+            {phoneVerified ? (
+              <p className="ob__lead" role="status">
+                {t("onboarding.driver.phone_ok")}
+              </p>
+            ) : (
+              <>
+                <button
+                  type="button"
+                  className="ob__retry"
+                  disabled={phoneState === "waiting"}
+                  aria-busy={phoneState === "waiting" ? "true" : undefined}
+                  onClick={() => void share()}
+                >
+                  {phoneState === "waiting"
+                    ? t("onboarding.driver.phone_waiting")
+                    : t("onboarding.driver.phone_share")}
+                </button>
+                {phoneState === "missing" ? (
+                  <p className="ob__error" role="alert">
+                    {t("onboarding.driver.phone_missing")}
+                  </p>
+                ) : null}
+              </>
+            )}
+          </fieldset>
+        </GuideArrow>
+        <GuideArrow {...arrow("city")}>
+          <fieldset className="ob__cities">
+            <legend className="ob__legend">{t("onboarding.city_legend")}</legend>
+            {cities.map((city) => (
+              <label key={city.id} className="ob__city">
+                <input
+                  type="radio"
+                  name="ob-driver-city"
+                  value={city.id}
+                  checked={draft.cityId === city.id}
+                  onChange={() => patch({ cityId: city.id })}
+                />
+                <span className="ob__city-name">{city.name}</span>
+              </label>
+            ))}
+          </fieldset>
+        </GuideArrow>
+        <GuideArrow {...arrow("service")}>
+          <fieldset className="ob__cities">
+            <legend className="ob__legend">{t("onboarding.driver.service_legend")}</legend>
+            {(["transport", "delivery"] as const).map((service) => (
+              <label key={service} className="ob__city">
+                <input
+                  type="radio"
+                  name="ob-driver-service"
+                  value={service}
+                  checked={draft.service === service}
+                  onChange={() => patch({ service })}
+                />
+                <span className="ob__city-name">{t(`onboarding.driver.service.${service}`)}</span>
+              </label>
+            ))}
+          </fieldset>
+        </GuideArrow>
         <label className="ob__label" htmlFor={vehicleId}>
           {t("onboarding.driver.vehicle_label")}
         </label>
-        <select
-          id={vehicleId}
-          className="ob__input"
-          value={draft.vehicleType ?? ""}
-          onChange={(event) => patch({ vehicleType: event.target.value || null })}
-        >
-          <option value="" disabled>
-            {t("onboarding.driver.vehicle_label")}
-          </option>
-          {DRIVER_VEHICLE_TYPES.map((type) => (
-            <option key={type} value={type}>
-              {t(`onboarding.driver.vehicle.${type}`)}
+        <GuideArrow {...arrow("vehicle")}>
+          <select
+            id={vehicleId}
+            className="ob__input"
+            value={draft.vehicleType ?? ""}
+            onChange={(event) => patch({ vehicleType: event.target.value || null })}
+          >
+            <option value="" disabled>
+              {t("onboarding.driver.vehicle_label")}
             </option>
-          ))}
-        </select>
+            {DRIVER_VEHICLE_TYPES.map((type) => (
+              <option key={type} value={type}>
+                {t(`onboarding.driver.vehicle.${type}`)}
+              </option>
+            ))}
+          </select>
+        </GuideArrow>
         <label className="ob__label" htmlFor={plateId}>
           {t("onboarding.driver.plate_label")}
         </label>
-        <input
-          id={plateId}
-          className="ob__input"
-          type="text"
-          autoComplete="off"
-          maxLength={12}
-          value={draft.plateNumber}
-          onChange={(event) => patch({ plateNumber: event.target.value })}
-        />
+        <GuideArrow {...arrow("plate")}>
+          <input
+            id={plateId}
+            className="ob__input"
+            type="text"
+            autoComplete="off"
+            maxLength={12}
+            value={draft.plateNumber}
+            onChange={(event) => patch({ plateNumber: event.target.value })}
+          />
+        </GuideArrow>
         <label className="ob__label" htmlFor={nationalId}>
           {t("onboarding.driver.national_id_label")}
         </label>
-        <input
-          id={nationalId}
-          className="ob__input"
-          type="text"
-          inputMode="numeric"
-          autoComplete="off"
-          maxLength={10}
-          value={draft.nationalId}
-          onChange={(event) => patch({ nationalId: event.target.value })}
-        />
+        <GuideArrow {...arrow("nationalId")}>
+          <input
+            id={nationalId}
+            className="ob__input"
+            type="text"
+            inputMode="numeric"
+            autoComplete="off"
+            maxLength={10}
+            value={draft.nationalId}
+            onChange={(event) => patch({ nationalId: event.target.value })}
+          />
+        </GuideArrow>
         {errorKey === null ? null : (
           <p className="ob__error" role="alert">
             {t(errorKey)}
           </p>
         )}
-        <button
-          type="submit"
-          className="ob__submit"
-          disabled={submitting || !canSubmitDriverOnboarding(draft, cities, phoneVerified)}
-          aria-busy={submitting ? "true" : undefined}
-        >
-          {submitting ? t("onboarding.submitting") : t("onboarding.driver.submit")}
-        </button>
+        <GuideArrow {...arrow("submit")}>
+          <button
+            type="submit"
+            className="ob__submit"
+            disabled={submitting || !canSubmitDriverOnboarding(draft, cities, phoneVerified)}
+            aria-busy={submitting ? "true" : undefined}
+          >
+            {submitting ? t("onboarding.submitting") : t("onboarding.driver.submit")}
+          </button>
+        </GuideArrow>
       </form>
     </section>
   );

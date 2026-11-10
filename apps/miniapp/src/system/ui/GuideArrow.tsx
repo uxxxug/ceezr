@@ -8,6 +8,9 @@
  * يُستخدم من: `HomeScreen` و`DestinationScreen` و`QuoteScreen` (`RequestForm`) و`MapPinPicker`.
  *
  * قراراتٌ:
+ *   ٠) `WR-46`: الشريطُ العائمُ يتبعُ موضعَ الهدفِ الحقيقيَّ (`guide-direction.ts`): تحتَ ⇒ سهمٌ
+ *      نازل، فوقَ ⇒ صاعد، ظاهرٌ ⇒ يختفي ويبقى الإبراز، غائبٌ أو آخرُ الصفحة ⇒ لا سهم. ويُعادُ
+ *      الحسابُ عندَ كلِّ تمريرٍ (ولو في حاوٍ داخليٍّ) وتغيّرِ حجمٍ أو اتّجاهٍ أو هدفٍ متأخّر.
  *   ١) الغلافُ يُرسَمُ **دائماً** ويتغيّرُ صنفُه وحدَه: لو أُضيفَ الغلافُ وأُزيلَ لَأُعيدَ تركيبُ
  *      الحقلِ المُغلَّفِ وضاعَ تركيزُ الكتابةِ فيه.
  *   ٢) التمريرُ إلى الهدفِ عندَ **ظهورِ** السهمِ وحدَه (`scrollOnShow`)، لا عندَ كلِّ رسمٍ —
@@ -17,6 +20,12 @@
  */
 
 import { type ReactNode, useEffect, useRef, useState } from "react";
+import {
+  type GuideDirection,
+  measureGuideTarget,
+  showsJump,
+  watchGuideLayout,
+} from "./guide-direction.ts";
 
 export interface GuideArrowProps {
   /** هل هذا الهدفُ هوَ الخطوةُ التاليةُ الآن؟ */
@@ -38,10 +47,27 @@ function reducedMotion(): boolean {
   );
 }
 
-function scrollToTarget(element: HTMLElement | null): void {
+export function scrollToTarget(element: Element | null): void {
   if (element === null || typeof element.scrollIntoView !== "function") return;
   element.scrollIntoView({ block: "center", behavior: reducedMotion() ? "auto" : "smooth" });
 }
+
+/** الهدفُ الحقيقيُّ داخلَ الغلاف: أوّلُ عنصرٍ ليسَ السطرَ ولا الشريط. */
+function targetOf(wrapper: HTMLElement | null): Element | null {
+  if (wrapper === null) return null;
+  for (const child of Array.from(wrapper.children)) {
+    if (!child.classList.contains("guide__cue") && !child.classList.contains("guide__jump")) {
+      return child;
+    }
+  }
+  return null;
+}
+
+/** مسارا السهم: نازلٌ إلى هدفٍ تحتَ الشاشة، وصاعدٌ إلى هدفٍ فوقَها. */
+const JUMP_PATHS = [
+  { direction: "below", path: "M12 4v14M6 12l6 6 6-6", modifier: "guide__jump--down" },
+  { direction: "above", path: "M12 20V6M6 12l6-6 6 6", modifier: "guide__jump--up" },
+] as const;
 
 export function GuideArrow({
   active,
@@ -51,32 +77,36 @@ export function GuideArrow({
   children,
 }: GuideArrowProps) {
   const wrapper = useRef<HTMLDivElement | null>(null);
-  const [offscreen, setOffscreen] = useState(false);
+  const [direction, setDirection] = useState<GuideDirection>("visible");
   const wasActive = useRef(false);
 
   useEffect(() => {
-    if (active && !wasActive.current && scrollOnShow) scrollToTarget(wrapper.current);
+    if (active && !wasActive.current && scrollOnShow) scrollToTarget(targetOf(wrapper.current));
     wasActive.current = active;
   }, [active, scrollOnShow]);
 
   useEffect(() => {
     if (!active) {
-      setOffscreen(false);
+      setDirection("visible");
       return;
     }
     const element = wrapper.current;
-    if (element === null || typeof IntersectionObserver !== "function") return;
-    const observer = new IntersectionObserver((entries) => {
-      const entry = entries[entries.length - 1];
-      if (entry !== undefined) setOffscreen(!entry.isIntersecting);
+    if (element === null || typeof window === "undefined") return;
+    return watchGuideLayout(element, () => {
+      setDirection(measureGuideTarget(targetOf(element)));
     });
-    observer.observe(element);
-    return () => observer.disconnect();
   }, [active]);
 
+  const jump = JUMP_PATHS.find((x) => x.direction === direction);
+  const missing = active && direction === "missing";
   return (
-    <div ref={wrapper} className={`guide${active ? " guide--on" : ""}`} data-guide={active}>
-      {active ? (
+    <div
+      ref={wrapper}
+      className={`guide${active && !missing ? " guide--on" : ""}`}
+      data-guide={active}
+      data-guide-direction={active ? direction : undefined}
+    >
+      {active && !missing ? (
         <p className="guide__cue" role="status">
           <span className="guide__label">{label}</span>
           <svg
@@ -99,15 +129,16 @@ export function GuideArrow({
         </p>
       ) : null}
       {children}
-      {active && offscreen ? (
+      {active && showsJump(direction) && jump !== undefined ? (
         <button
           type="button"
-          className="guide__jump"
-          onClick={() => scrollToTarget(wrapper.current)}
+          className={`guide__jump ${jump.modifier}`}
+          data-guide-jump={direction}
+          onClick={() => scrollToTarget(targetOf(wrapper.current))}
         >
           <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false">
             <path
-              d="M12 4v14M6 12l6 6 6-6"
+              d={jump.path}
               fill="none"
               stroke="currentColor"
               strokeWidth="2.4"

@@ -142,7 +142,7 @@ describe("screenStackReducer — تبديلُ التبويبِ يمسحُ الم
 describe("ROOT_TABS — §6 حرفاً", () => {
   it("أربعةٌ لكلِّ دورٍ بترتيبِ §6", () => {
     expect(ROOT_TABS.rider).toEqual(["home", "rides", "support", "account"]);
-    expect(ROOT_TABS.driver).toEqual(["offers", "job", "earnings", "account"]);
+    expect(ROOT_TABS.driver).toEqual(["offers", "job", "earn", "account"]);
   });
 
   it("isRootTab يقبلُ تبويبَ الدورِ ويرفضُ تبويبَ غيرِه", () => {
@@ -154,7 +154,7 @@ describe("ROOT_TABS — §6 حرفاً", () => {
   it("missingTabLabels: لا شيءَ حينَ تكتملُ الوسوم، ويُسمّي الغائبَ والفارغ", () => {
     expect(missingTabLabels("rider", RIDER_LABELS)).toEqual([]);
     expect(missingTabLabels("rider", { ...RIDER_LABELS, rides: "  " })).toEqual(["rides"]);
-    expect(missingTabLabels("driver", { offers: "x" })).toEqual(["job", "earnings", "account"]);
+    expect(missingTabLabels("driver", { offers: "x" })).toEqual(["job", "earn", "account"]);
   });
 });
 

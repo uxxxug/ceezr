@@ -176,7 +176,7 @@ export function DriverSurface({ language, onLanguageChanged, entry }: LanguageSu
   const tabLabels = {
     offers: t("driver.tabs.offers"),
     job: t("driver.tabs.job"),
-    earnings: t("driver.tabs.earnings"),
+    earn: t("driver.tabs.earn"),
     account: t("driver.tabs.account"),
   } satisfies Record<(typeof ROOT_TABS.driver)[number], string>;
 
@@ -243,9 +243,9 @@ export function DriverSurface({ language, onLanguageChanged, entry }: LanguageSu
             onAborted={go.jobAborted}
           />
         );
-      case "earnings":
-        // D10: الحصيلةُ والنشاط — عددٌ وساعاتٌ ومقامات، ولا مبلغَ مُختلَق.
-        return <ActivityScreen language={language} showTitle={false} />;
+      case "earn":
+        // `WR-46` (D12 سابقاً): «اربح معنا» — رمزُ الإحالةِ وروابطُه وأرقامُه وجولةُ التسويق.
+        return <ReferralsScreen language={language} showTitle={false} />;
       case "account":
         // D12: الحسابُ وحذفُه (`AccountRights`) ومداخلُ ملفِّ العمل.
         return (
@@ -257,7 +257,7 @@ export function DriverSurface({ language, onLanguageChanged, entry }: LanguageSu
             onOpenDocuments={() => go.openDocuments()}
             onOpenVehicle={go.openVehicle}
             onOpenSubscription={go.openSubscription}
-            onOpenReferrals={go.openReferrals}
+            onOpenActivity={go.openActivity}
           />
         );
     }
@@ -301,9 +301,9 @@ export function DriverSurface({ language, onLanguageChanged, entry }: LanguageSu
       case "subscription":
         // D11: الاشتراكُ والفاتورة.
         return <SubscriptionScreen language={language} showTitle={false} />;
-      case "referrals":
-        // D12: إحالاتي وتسويقي — رمزُ الإحالةِ وروابطُهُ وأرقامُهُ.
-        return <ReferralsScreen language={language} showTitle={false} />;
+      case "activity":
+        // D10: الحصيلةُ والنشاط — عددٌ وساعاتٌ ومقامات، ولا مبلغَ مُختلَق (من «حسابي» منذ `WR-46`).
+        return <ActivityScreen language={language} showTitle={false} />;
       case "support":
         // D13: دعمُ السائق، ومنه كشفُ الخصوم.
         // **لا `orderId` من اللوحِ أو الحساب**: شكوى «راكبٌ مسيءٌ» تُفتَحُ من رحلةٍ بعينِها.

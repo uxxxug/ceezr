@@ -62,6 +62,7 @@ export async function listDeductionTrace(
       case "SIGNATURE_MISMATCH":
       case "UNSUPPORTED_VERSION":
       case "NOT_CONFIGURED":
+      case "WRONG_AUDIENCE":
         return err("SESSION_INVALID");
     }
   }

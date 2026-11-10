@@ -29,16 +29,20 @@
  *   ــ **لا إلغاءَ بعدَ القبولِ**: الإلغاءُ بندٌ لهُ حكمُه، ولا يُشتَقُّ ههنا.
  */
 
-import { useCallback, useEffect, useId, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 import {
   MINIAPP_DEFAULT_LANGUAGE,
   type MiniAppLanguage,
   miniAppTranslator,
 } from "../../../../../../packages/shared/i18n/miniapp/core.ts";
 import { EmptyState } from "../../../system/EmptyState.tsx";
+import { GuideTour } from "../../../system/ui/GuideTour.tsx";
+import { markGuideSeen } from "../../../system/ui/guide-progress.ts";
 import { UiCard, UiTimer } from "../../../system/ui/index.tsx";
+import { useGuideProgress } from "../../../system/ui/use-guide-progress.ts";
 import { useSecondsLeft } from "../../../system/use-seconds-left.ts";
 import { openExternalLink } from "../../../tg/index.ts";
+import { offerGuideDue, offerGuideId, offerTourSteps, tourLabels } from "../guide/driver-guides.ts";
 import { offerTimerProps } from "./offer-timer.ts";
 import {
   type AcceptDriverOfferResponse,
@@ -181,6 +185,23 @@ export function OfferDetailScreen({
   const formId = useId();
   const [state, setState] = useState<DetailState>({ kind: "loading" });
   const [claim, setClaim] = useState<ClaimState>({ kind: "idle" });
+  /**
+   * `WR-46`: إرشادُ أوّلِ عرضٍ — مرّةً لكلِّ نوعٍ (مشوار · توصيل) ويُعادُ من «شرح العرض».
+   * لا يقبلُ ولا يرفضُ عن السائق، ولا يُغطّي التفاصيلَ ولا الأزرار (`data-tour-avoid`)، ولا يوقفُ
+   * المؤقّت: العرضُ حيٌّ والقرارُ متاحٌ طوالَ الجولة. يُحفَظُ «رآه» لحظةَ فتحِه.
+   */
+  const { progress: guideProgress, update: updateGuide } = useGuideProgress();
+  const [tour, setTour] = useState(false);
+  const tourEvaluated = useRef(false);
+  const offerService = state.kind === "ready" ? state.detail.service : null;
+  useEffect(() => {
+    if (tourEvaluated.current || guideProgress === null || offerService === null) return;
+    tourEvaluated.current = true;
+    if (offerGuideDue(guideProgress, offerService)) {
+      setTour(true);
+      updateGuide((p) => markGuideSeen(p, offerGuideId(offerService)));
+    }
+  }, [guideProgress, offerService, updateGuide]);
 
   const load = useCallback(async () => {
     setState({ kind: "loading" });
@@ -345,7 +366,7 @@ export function OfferDetailScreen({
       {/* D3 · §11 PR 6: تفاصيلُ العرضِ في `ui-card` ومؤقّتُ CSS (`ui-timer`) — لا عقربَ ولا موعدَ مطلق.
           ADR 0249 (D2): ثلاثُ بطاقاتٍ كما في اللوحة 06 — بياناتُ الطلب، المواقع، المسافة.
           عنوانُ الثالثةِ «المسافة» لا «المسافة والوقت»: لا مصدرَ زمنٍ للعرض (ADR 0024). */}
-      <UiCard title={t("driver.offers.detail.section.request")}>
+      <UiCard title={t("driver.offers.detail.section.request")} tour="offer-request">
         <div className={`dof__item-head dof__item-head--tinted ${tone.modifier}`}>
           <span className="dof__service">{t(detail.serviceKey)}</span>
         </div>
@@ -366,7 +387,7 @@ export function OfferDetailScreen({
         </p>
       </UiCard>
 
-      <UiCard title={t("driver.offers.detail.section.places")}>
+      <UiCard title={t("driver.offers.detail.section.places")} tour="offer-places">
         {/* `WR-05` — معنى المبلغِ قبلَ القبول. */}
         <p className="dof__offer-terms">{pickupAtText(t, detail.pickupAt)}</p>
         {detail.offerTerms === null ? null : (
@@ -429,12 +450,12 @@ export function OfferDetailScreen({
         )}
       </UiCard>
 
-      <UiCard title={t("driver.offers.detail.section.distance")}>
+      <UiCard title={t("driver.offers.detail.section.distance")} tour="offer-distance">
         <DistanceRow line={detail.riderDistance} labelKey="driver.offers.riderDistance" t={t} />
         <DistanceRow line={detail.tripDistance} labelKey="driver.offers.tripDistance" t={t} />
       </UiCard>
 
-      <div className="dof__actions">
+      <div className="dof__actions" data-tour="offer-actions" data-tour-avoid="">
         {acceptable &&
         claim.kind !== "won" &&
         claim.kind !== "pending" &&
@@ -442,6 +463,7 @@ export function OfferDetailScreen({
           <button
             type="button"
             className="dof__accept"
+            data-tour="offer-accept"
             disabled={claim.kind === "busy"}
             onClick={() => void handleAccept()}
           >
@@ -452,6 +474,7 @@ export function OfferDetailScreen({
           <button
             type="button"
             className="dof__reject"
+            data-tour="offer-reject"
             disabled={claim.kind === "busy"}
             onClick={() => void handleReject()}
           >
@@ -459,6 +482,16 @@ export function OfferDetailScreen({
           </button>
         )}
       </div>
+
+      <button type="button" className="gtour__help" onClick={() => setTour(true)}>
+        {t("driver.guide.offer.help")}
+      </button>
+      <GuideTour
+        open={tour && claim.kind !== "won" && claim.kind !== "pending"}
+        steps={offerTourSteps(t, detail.service, { canAccept: acceptable })}
+        labels={tourLabels(t)}
+        onClose={() => setTour(false)}
+      />
 
       {acceptable ? null : (
         <p className="dof__closed" role="status">

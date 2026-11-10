@@ -13,6 +13,7 @@ import {
   createRedisRateLimiter,
 } from "../../apps/gateway/src/rate-limit/fixed-window.ts";
 import type { RedisClient } from "../../apps/gateway/src/redis/upstash.ts";
+import { createPartnersWebhookRoutes } from "../../apps/gateway/src/routes/partners-webhook.ts";
 import {
   clientAddress,
   createTelegramWebhookRoutes,
@@ -406,5 +407,62 @@ describe("حدّ المعدّل على مسار الويبهوك", () => {
       expect((await post(app, { secret: SECRET })).status).toBe(200);
     }
     expect((await post(app, { secret: WRONG_SECRET })).status).toBe(UNAUTHORIZED);
+  });
+});
+
+// WR-46 (ADR 0309): ويبهوكُ بوتِ الشركاءِ المستقلُّ — الحدّانِ مقيسانِ على الردِّ ههنا،
+// ومفتاحاهما منفصلانِ عن البوتَين فلا يستنفدُ تخمينُ أحدِهما حدَّ الآخر.
+describe("تحديدُ معدّلِ ويبهوكِ بوتِ الشركاء", () => {
+  const PARTNERS = "partners-secret";
+  function hook(secret: string, address: string, from = 770): Request {
+    return new Request("http://localhost/webhook/telegram/partners/hook", {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        "x-telegram-bot-api-secret-token": secret,
+        "x-forwarded-for": address,
+      },
+      body: JSON.stringify({
+        message: { from: { id: from }, chat: { id: from, type: "private" }, text: "/help" },
+      }),
+    });
+  }
+
+  it("أسرارٌ خاطئةٌ متكرّرةٌ ⇒ 429 وRetry-After، والسرُّ الصحيحُ لا يُقفَل", async () => {
+    const app = createPartnersWebhookRoutes({
+      webhookSecret: PARTNERS,
+      panelUrl: null,
+      rateLimits: { probes: createMemoryRateLimiter({ limit: 2, windowSeconds: 60 }, () => 0) },
+    });
+    expect((await app.fetch(hook(WRONG_SECRET, "203.0.113.9"))).status).toBe(UNAUTHORIZED);
+    expect((await app.fetch(hook(WRONG_SECRET, "203.0.113.9"))).status).toBe(UNAUTHORIZED);
+    const third = await app.fetch(hook(WRONG_SECRET, "203.0.113.9"));
+    expect(third.status).toBe(TOO_MANY);
+    expect(third.headers.get("retry-after")).toBe("60");
+    for (let i = 0; i < 5; i += 1) {
+      expect((await app.fetch(hook(PARTNERS, "203.0.113.9"))).status).toBe(200);
+    }
+  });
+
+  it("تحديثاتُ المستخدمِ الواحدِ فوقَ الحدّ ⇒ 429، ومستخدمٌ آخرُ يمرّ", async () => {
+    const app = createPartnersWebhookRoutes({
+      webhookSecret: PARTNERS,
+      panelUrl: null,
+      rateLimits: { users: createMemoryRateLimiter({ limit: 1, windowSeconds: 10 }, () => 0) },
+    });
+    expect((await app.fetch(hook(PARTNERS, "149.154.167.1", 901))).status).toBe(200);
+    expect((await app.fetch(hook(PARTNERS, "149.154.167.1", 901))).status).toBe(TOO_MANY);
+    expect((await app.fetch(hook(PARTNERS, "149.154.167.1", 902))).status).toBe(200);
+  });
+
+  it("مفتاحا الشركاءِ منفصلانِ: حاصرٌ مشتركٌ مستنفَدٌ بمفتاحِ البوتَين لا يُقفِلُ الشركاء", async () => {
+    const shared = createMemoryRateLimiter({ limit: 1, windowSeconds: 60 }, () => 0);
+    await shared.hit("probe:203.0.113.9");
+    const app = createPartnersWebhookRoutes({
+      webhookSecret: PARTNERS,
+      panelUrl: null,
+      rateLimits: { probes: shared },
+    });
+    expect((await app.fetch(hook(WRONG_SECRET, "203.0.113.9"))).status).toBe(UNAUTHORIZED);
   });
 });

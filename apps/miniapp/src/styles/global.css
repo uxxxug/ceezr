@@ -5118,6 +5118,7 @@ a.sys__action {
 }
 
 .dref__links,
+.dref__share,
 .dref__stats,
 .dref__ledger,
 .dref__list {
@@ -5160,6 +5161,38 @@ a.sys__action {
   overflow: hidden;
   text-overflow: ellipsis;
   color: var(--tg-link-color, var(--tg-text-color));
+}
+
+/* WR-46: رسائلُ جاهزةٌ لكلِّ جمهور، وزرُّ «كيف أسوّق؟». */
+.dref__help {
+  align-self: flex-start;
+}
+
+.dref__share-item {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  padding: 0.55rem 0.7rem;
+  border: 1px solid var(--w-line);
+  border-radius: var(--r-md);
+}
+
+.dref__share-title {
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: var(--tg-hint-color);
+}
+
+.dref__share-text {
+  margin: 0;
+  font-size: 0.85rem;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.dref__share-actions {
+  display: flex;
+  gap: 0.5rem;
 }
 
 .dref__stats-grid {
@@ -8222,6 +8255,17 @@ body {
   white-space: nowrap;
 }
 
+/* ── WR-46: تبويبُ «اربح معنا» — أخضرُ فاتحٌ يميّزُه دونَ تغييرِ الشريط ── */
+.app-frame__tab--earn .app-frame__tab-icon {
+  background: var(--w-ok-soft);
+  color: var(--w-glyph-ok);
+}
+
+.app-frame__tab--earn.app-frame__tab--on .app-frame__tab-icon {
+  background: color-mix(in srgb, var(--ui-ok) 28%, transparent);
+  color: var(--w-glyph-ok);
+}
+
 .ui-truth--brand .ui-truth__icon {
   color: var(--w-glyph-brand);
 }
@@ -10050,6 +10094,19 @@ body {
   cursor: pointer;
 }
 
+/*
+ * WR-46: الشريطُ يتبعُ موضعَ الهدف — نازلٌ أسفلَ الشاشةِ فوقَ شريطِ التبويبِ (لا يُغطّيه)،
+ * وصاعدٌ أعلاها تحتَ المنطقةِ الآمنة. ظاهرٌ أو غائبٌ ⇒ لا شريط (يقرّرُه `guide-direction.ts`).
+ */
+:root:has(.app-frame__tabs) .guide__jump--down {
+  inset-block-end: calc(4.75rem + var(--safe-bottom, 0px));
+}
+
+.guide__jump--up {
+  inset-block-start: calc(0.75rem + var(--safe-top, 0px));
+  inset-block-end: auto;
+}
+
 @keyframes guide-bounce {
   0%,
   100% {
@@ -10078,6 +10135,153 @@ body {
   .guide--on > :last-child:not(.guide__jump),
   .guide--on > .guide__cue + * {
     animation: none;
+  }
+}
+
+/* ════════════════════════════════════════════════════════════════════════════
+   WR-46 — جولاتُ الإرشادِ المرتبطةُ بعناصرَ حقيقيّة (`GuideTour`).
+   لا تعتيمَ ولا حاجزَ لمس: الطبقةُ لا تلتقطُ اللمسَ إلّا في الفقاعة، فلا تُعطِّلُ طلباً.
+   ════════════════════════════════════════════════════════════════════════════ */
+.gtour {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  pointer-events: none;
+}
+
+.gtour__ring {
+  position: fixed;
+  border-radius: var(--r-md);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--ui-brand) 75%, transparent);
+  animation: guide-ring 1.6s ease-in-out infinite;
+  transition: top 120ms linear, left 120ms linear, width 120ms linear, height 120ms linear;
+}
+
+.gtour__bubble {
+  position: fixed;
+  inset-inline: 0.75rem;
+  max-inline-size: 26rem;
+  margin-inline: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  padding: 0.75rem 0.875rem;
+  border-radius: var(--r-lg);
+  background: var(--tg-button-color);
+  color: var(--tg-button-text-color, #fff);
+  box-shadow: 0 8px 24px rgb(0 0 0 / 0.28);
+  pointer-events: auto;
+}
+
+/* سهمُ الفقاعةِ نحوَ الهدف: موضعُه الأفقيُّ من مركزِ الهدفِ نسبةً إلى الفقاعة (`--gtour-arrow-x`). */
+.gtour__bubble--below::before,
+.gtour__bubble--above::before {
+  content: "";
+  position: absolute;
+  inset-inline-start: calc(var(--gtour-arrow-x, 50%) - 0.5rem);
+  inline-size: 1rem;
+  block-size: 1rem;
+  background: inherit;
+  transform: rotate(45deg);
+}
+
+.gtour__bubble--below::before {
+  top: -0.45rem;
+}
+
+.gtour__bubble--above::before {
+  bottom: -0.45rem;
+}
+
+.gtour--dock-bottom .gtour__bubble {
+  inset-block-end: calc(1rem + var(--safe-bottom, 0px));
+}
+
+:root:has(.app-frame__tabs) .gtour--dock-bottom .gtour__bubble {
+  inset-block-end: calc(4.75rem + var(--safe-bottom, 0px));
+}
+
+.gtour--dock-top .gtour__bubble {
+  inset-block-start: calc(0.75rem + var(--safe-top, 0px));
+}
+
+.gtour__jump {
+  align-self: center;
+  display: inline-flex;
+  padding: 0.25rem;
+  border: 0;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--tg-button-text-color, #fff) 18%, transparent);
+  color: inherit;
+  cursor: pointer;
+  animation: guide-bounce 1.1s ease-in-out infinite;
+}
+
+.gtour__text {
+  margin: 0;
+  font-size: 0.95rem;
+  font-weight: 600;
+  line-height: 1.5;
+}
+
+.gtour__actions {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.gtour__progress {
+  margin-inline-end: auto;
+  font-size: 0.8rem;
+  opacity: 0.85;
+}
+
+.gtour__skip,
+.gtour__next {
+  min-block-size: 36px;
+  padding: 0.25rem 0.875rem;
+  border-radius: 999px;
+  font: inherit;
+  font-size: 0.875rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.gtour__skip {
+  border: 1px solid color-mix(in srgb, var(--tg-button-text-color, #fff) 55%, transparent);
+  background: transparent;
+  color: inherit;
+}
+
+.gtour__next {
+  border: 0;
+  background: var(--tg-button-text-color, #fff);
+  color: var(--tg-button-color);
+}
+
+/* زرُّ «؟» لإعادةِ فتحِ الإرشادِ يدويّاً — بجانبِ عنصرِه. */
+.gtour__help {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.25rem;
+  min-block-size: 32px;
+  padding: 0.25rem 0.75rem;
+  border: 1px solid var(--w-line);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--tg-link-color, var(--ui-brand));
+  font: inherit;
+  font-size: 0.85rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .gtour__ring,
+  .gtour__jump {
+    animation: none;
+    transition: none;
   }
 }
 

@@ -151,3 +151,24 @@ footer { text-align: center; font-size: 0.75rem; color: var(--muted); padding: 1
   .stats { grid-template-columns: repeat(2, 1fr); }
   .code-row bdi { font-size: 1.3rem; }
 }
+
+/* WR-46 — إرشادُ الدخولِ من خارجِ تيليجرامَ: بطاقةٌ واحدةٌ وزرٌّ واحدٌ إلى بوتِ الشركاءِ. */
+.guide-card { text-align: center; padding-top: 1.6rem; }
+.guide-icon {
+  width: 4.2rem; height: 4.2rem; margin: 0 auto 0.9rem; border-radius: 50%;
+  display: flex; align-items: center; justify-content: center;
+  background: linear-gradient(135deg, #2aabee 0%, #229ed9 100%); color: #fff;
+  box-shadow: 0 10px 30px rgba(34, 158, 217, 0.35);
+}
+.guide-card h2 { font-size: 1.25rem; margin-bottom: 0.5rem; }
+.guide-lead { color: #dfe8fa; font-size: 0.95rem; line-height: 1.7; margin-bottom: 0.9rem; }
+.guide-steps {
+  text-align: start; margin: 0 auto 0.4rem; padding-inline-start: 1.3rem; max-width: 22rem;
+  color: var(--muted); font-size: 0.9rem; line-height: 1.9;
+}
+a.primary.guide-cta {
+  display: block; text-decoration: none; text-align: center; width: 100%; margin-top: 1rem;
+  padding: 0.9rem; border-radius: 16px; font-weight: 900; font-size: 1.05rem; color: #fff;
+  background: linear-gradient(135deg, var(--orange) 0%, var(--orange-2) 100%);
+}
+a.primary.guide-cta:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }

@@ -158,6 +158,7 @@ export const SURFACE_INVENTORY: readonly SurfaceGroup[] = [
     recursive: true,
     files: [
       "driver/index.ts",
+      "partners/index.ts",
       "rider/index.ts",
       "shared/counterpart-notifier.ts",
       "shared/keyboards.ts",
