@@ -23,6 +23,7 @@
 
 import { Hono } from "hono";
 import { partnersBotReply } from "../../../../packages/application/bots/partners-bot.ts";
+import type { PartnerCampaignStore } from "../../../../packages/application/referral/partner-campaign.ts";
 import { pseudonymise } from "../../../../packages/infrastructure/observability/structured-log.ts";
 import type { RateLimiter } from "../rate-limit/fixed-window.ts";
 import { clientAddress, tooManyRequests } from "../rate-limit/guard.ts";
@@ -44,6 +45,8 @@ export interface PartnersWebhookDependencies {
   /** عنوانُ لوحةِ الشركاءِ (`https://<miniapp>/partner`) — أو `null` فيُجابُ بلا زرٍّ. */
   readonly panelUrl: string | null;
   readonly log?: (message: string, meta: Record<string, unknown>) => void;
+  /** `WR-47`: يُسجَّلُ `bot_start` حينَ يحملُ `/start` مصدرَ حملةٍ — بلا معرّفِ تيليجرام. */
+  readonly campaigns?: PartnerCampaignStore;
   readonly dedup?: UpdateDeduplicator;
   readonly rateLimits?: {
     readonly probes?: RateLimiter;
@@ -105,9 +108,19 @@ export function createPartnersWebhookRoutes(deps: PartnersWebhookDependencies): 
 
     const reply = partnersBotReply(update, { panelUrl: deps.panelUrl });
     if (reply === null) return c.json({ ok: true }, 200);
+    if (reply.campaign !== null && deps.campaigns !== undefined) {
+      const recorded = await deps.campaigns.record({
+        source: reply.campaign.source,
+        campaign: reply.campaign.campaign,
+        stage: "bot_start",
+        visitorHash: null,
+      });
+      if (!recorded) deps.log?.("partner_campaign.record_failed", { stage: "bot_start" });
+    }
     deps.log?.("telegram.partners.reply", {
       command: reply.command,
       language: reply.language,
+      ...(reply.campaign === null ? {} : { campaignSource: reply.campaign.source }),
       ...(actorId === null ? {} : { actor: pseudonymise(actorId) }),
     });
     return c.json(

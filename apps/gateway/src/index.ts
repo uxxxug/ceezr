@@ -6,6 +6,7 @@
  * ملاحظات مستقبلية: مخزن الجلسات يصير Redis بتبديل سطر واحد في container.ts.
  */
 
+import { createHmac } from "node:crypto";
 import http from "node:http";
 import { Server as IoServer } from "socket.io";
 import {
@@ -102,6 +103,10 @@ import { createSettingsRepository } from "../../../packages/infrastructure/polic
 import { PostgresDataRightsStore } from "../../../packages/infrastructure/privacy/data-rights-store.ts";
 import { createErasureChatMediaPurgeSqlStore } from "../../../packages/infrastructure/privacy/erasure-media-purge-store.ts";
 import { createQuoteJudge } from "../../../packages/infrastructure/quote/quote-store.ts";
+import {
+  createMemoryPartnerCampaignStore,
+  createRedisPartnerCampaignStore,
+} from "../../../packages/infrastructure/referral/partner-campaign-store.ts";
 import { createReferralStore } from "../../../packages/infrastructure/referral/referral-store.ts";
 import { createOperatingCityStore } from "../../../packages/infrastructure/rider-city/operating-city-store.ts";
 import { createDriverCannotCompletePort } from "../../../packages/infrastructure/safety/driver-cannot-complete-store.ts";
@@ -647,6 +652,25 @@ const sessionRevocationStore =
  */
 const referralStore = createReferralStore(container.sql);
 
+/**
+ * `WR-47`: عدّاداتُ قمعِ حملاتِ الشركاءِ — في Redis القائمِ لا في القاعدةِ، ومنفصلةٌ عن الإحالةِ
+ * (`ADR 0310`). مفتاحُ البصمةِ اليوميّةِ مشتقٌّ من سرِّ الجلسةِ بوسمٍ خاصٍّ (لا يُعادُ استعمالُ
+ * السرِّ نفسِه)، وغيابُ السرِّ يُسقِطُ الكتابةَ وحدَها (المسارُ يُجيبُ `202`).
+ */
+const partnerCampaignStore =
+  rateRedis === null
+    ? createMemoryPartnerCampaignStore()
+    : createRedisPartnerCampaignStore(rateRedis);
+const partnerCampaign =
+  config.miniappSessionSecret === null
+    ? undefined
+    : {
+        store: partnerCampaignStore,
+        hashKey: createHmac("sha256", config.miniappSessionSecret)
+          .update("wr47:partner-campaign:visitor")
+          .digest("hex"),
+      };
+
 /** عنوانُ لوحةِ الشركاءِ القائمةِ (`<أصلُ الميني‌آبِ>/partner`) — زرُّ بوتِ الشركاءِ وزرُّ قائمتِه. */
 const partnersPanelUrl = partnerPanelUrl(config.miniAppUrl);
 
@@ -758,7 +782,9 @@ const referralRoutes = {
       visitPerAddress: limiterFor("POST", "/v1/referral/visit", "عنوانُ العميلِ"),
       resolvePerAddress: limiterFor("GET", "/v1/referral/resolve", "عنوانُ العميلِ"),
       citiesPerAddress: limiterFor("GET", "/v1/partner/cities", "عنوانُ العميلِ"),
+      campaignEventPerAddress: limiterFor("POST", "/v1/partner/campaign-event", "عنوانُ العميلِ"),
     },
+    ...(partnerCampaign === undefined ? {} : { campaign: partnerCampaign }),
     ...(config.miniappSessionSecret === null
       ? {}
       : {
@@ -1825,6 +1851,7 @@ const app = createServer({
           webhookSecret: config.partnersBot.webhookSecret,
           panelUrl: partnersPanelUrl,
           log,
+          campaigns: partnerCampaignStore,
           rateLimits: {
             probes: limiterFor("POST", "/webhook/telegram/partners/hook", "عنوانُ العميلِ"),
             users: limiterFor("POST", "/webhook/telegram/partners/hook", "مستخدمُ تيليجرامَ"),

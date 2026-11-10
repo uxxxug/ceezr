@@ -51,6 +51,9 @@
 `sendMessage` في جسمِ الإقرار (`/start` · `/help` · `/partner`) بزرِّ `web_app` إلى `/partner`،
 أو `{ ok: true }` لما سواها، و`{ ok: true, duplicate: true }` لتكرارِ `update_id`، و**429** فوقَ الحدّ.
 والمسارُ غائبٌ (404) إن لم يُضبطِ الرمزُ والسرّ.
+ومنذُ WR-47 (ADR 0310): `/start partner-<ig|fb|tt|tg|wa|xx>[-<حملة>]` يفتحُ اللوحةَ بـ`?src=&cmp=`
+ويُعَدُّ `bot_start`. و`POST /v1/partner/campaign-event` `{stage, src, cmp}` عامٌّ محدودٌ (30/دقيقة):
+`landing_visit` · `telegram_click` · `panel_open` · `register_start` ⇒ **201**، وغيرُها **400**، و**202** بلا مخزن.
 
 **المصادقة:** ترويسة `x-telegram-bot-api-secret-token` تُطابَق بمقارنة زمن ثابت
 مع `TELEGRAM_WEBHOOK_SECRET`.

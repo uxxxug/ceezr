@@ -134,6 +134,14 @@ const PROBES: readonly Probe[] = [
     request: () => get("/v1/partner/cities"),
   },
   {
+    // `WR-47`: حدثُ حملةٍ من المتصفّحِ — الحاصرُ قبلَ قراءةِ الجسمِ وقبلَ المخزن.
+    name: "POST /v1/partner/campaign-event",
+    app: referralGate({
+      limits: { campaignEventPerAddress: createMemoryRateLimiter(LIMIT) },
+    }),
+    request: () => post("/v1/partner/campaign-event"),
+  },
+  {
     // `WR-44`: بلاطةٌ خارجَ المدنِ تُرَدُّ 404 بلا نداءٍ صادرٍ — فالحدُّ يُقاسُ بلا شبكةٍ.
     name: "GET /v1/map/tile",
     app: createMapTileRoutes({ perAddress: createMemoryRateLimiter(LIMIT) }),
@@ -178,7 +186,10 @@ function adminGate(limits: {
 /** `WR-45`: موجِّهُ الإحالةِ بتبعيّاتٍ فارغةٍ — الحاصرُ قبلَ كلِّ عملٍ. */
 function referralGate(limits?: {
   readonly limits?: Partial<
-    Record<"visitPerAddress" | "resolvePerAddress" | "citiesPerAddress", RateLimiter>
+    Record<
+      "visitPerAddress" | "resolvePerAddress" | "citiesPerAddress" | "campaignEventPerAddress",
+      RateLimiter
+    >
   >;
 }): Hono {
   return createReferralRoutes({
@@ -280,6 +291,7 @@ function unlimitedFor(
     case "POST /v1/referral/visit":
     case "GET /v1/referral/resolve":
     case "GET /v1/partner/cities":
+    case "POST /v1/partner/campaign-event":
       return referralGate({});
     default:
       return null;

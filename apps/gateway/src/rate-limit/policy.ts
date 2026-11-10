@@ -668,6 +668,25 @@ export const ROUTE_POLICIES: readonly RoutePolicy[] = [
   },
 
   {
+    method: "POST",
+    path: "/v1/partner/campaign-event",
+    file: "apps/gateway/src/routes/referral.ts",
+    exposure: "قبلَ المصادقةِ",
+    limits: [
+      {
+        limit: 30,
+        windowSeconds: 60,
+        keyDimension: "عنوانُ العميلِ",
+        wiredIn:
+          'apps/gateway/src/index.ts:limiterFor("POST", "/v1/partner/campaign-event", "عنوانُ العميلِ")',
+        rationale:
+          "كتابةُ حدثِ قمعٍ تحليليٍّ من مجهولٍ (WR-47) — الحدُّ قبلَ قراءةِ الجسمِ يمنعُ إغراقَ الجدولِ وتزويرَ أعدادِ منصّةٍ بالجملة (SEC-07 · ADR 0139).",
+      },
+    ],
+    exemption: null,
+  },
+
+  {
     method: "GET",
     path: "/v1/referral/panel",
     file: "apps/gateway/src/routes/referral.ts",
@@ -1916,9 +1935,11 @@ export const ROUTE_POLICIES: readonly RoutePolicy[] = [
  *   عامّةٌ قبلَ المصادقةِ، محدودةٌ بعنوانِ العميلِ ومحصورةٌ في مربّعاتِ المدنِ.
  * 167 → 168 و14 → 15 في 2026-11-10 (WR-46، ADR 0309): `POST /webhook/telegram/partners/hook` —
  *   ويبهوكُ بوتِ الشركاءِ المستقلُّ بسرِّه، محدودٌ بعنوانِ المُخمِّنِ وبصاحبِ التحديثِ.
+ * 168 → 169 و15 → 16 في 2026-11-10 (WR-47، ADR 0310): `POST /v1/partner/campaign-event` —
+ *   حدثُ قمعِ حملةِ الشركاءِ من مجهولٍ، محدودٌ بعنوانِ العميلِ.
  */
-export const ROUTE_POLICY_COUNT = 168;
-export const LIMITED_ROUTE_COUNT = 15;
+export const ROUTE_POLICY_COUNT = 169;
+export const LIMITED_ROUTE_COUNT = 16;
 /** 4 → 5 في 2026-10-18 (ADR 0287): `/internal/realtime/rider-trip-signal` بسرٍّ مشتركٍ كأختِه.
  *  5 → 6 في 2026-10-30: `/internal/realtime/chat-signal` بسرٍّ مشتركٍ كأختَيه. */
 export const EXEMPT_ROUTE_COUNT = 6;

@@ -14,6 +14,7 @@
  * النتيجةِ إلى رمزِ حالةٍ فقط.
  */
 
+import { createHmac } from "node:crypto";
 import { Hono } from "hono";
 import type { CityDirectory } from "../../../../packages/application/bots/types.ts";
 import {
@@ -24,6 +25,13 @@ import {
   readMarketerReferrals,
   registerIndependentMarketer,
 } from "../../../../packages/application/referral/marketer-panel.ts";
+import {
+  clientCampaignEventOf,
+  type PartnerCampaignStore,
+  partnerCampaignKeyOf,
+  partnerCampaignSourceOf,
+  riyadhDayOf,
+} from "../../../../packages/application/referral/partner-campaign.ts";
 import type { ReferralStore } from "../../../../packages/application/referral/ports.ts";
 import { isValidReferralCode } from "../../../../packages/application/referral/referral-links.ts";
 import type { RateLimiter } from "../rate-limit/fixed-window.ts";
@@ -52,6 +60,17 @@ export interface ReferralRouteDependencies {
     readonly visitPerAddress?: RateLimiter;
     readonly resolvePerAddress?: RateLimiter;
     readonly citiesPerAddress?: RateLimiter;
+    readonly campaignEventPerAddress?: RateLimiter;
+  };
+  /**
+   * `WR-47`: أحداثُ قمعِ حملاتِ الشركاءِ — منفصلةٌ عن إسنادِ الإحالةِ (`ADR 0310`).
+   * `hashKey` مفتاحُ بصمةِ الزائرِ اليوميّةِ (مشتقٌّ من سرٍّ خادميٍّ، لا يُرسَلُ أبداً).
+   * غيابُه = المسارُ يُجيبُ `202` بلا كتابةٍ: التتبّعُ لا يُسقِطُ الصفحة.
+   */
+  readonly campaign?: {
+    readonly store: PartnerCampaignStore;
+    readonly hashKey: string;
+    readonly now?: () => Date;
   };
   readonly log?: ((message: string, meta: Record<string, unknown>) => void) | undefined;
 }
@@ -88,6 +107,14 @@ const REGISTER_HTTP: Readonly<Record<IndependentMarketerErrorCode, 400 | 401 | 4
   ALREADY_REGISTERED: 409,
   REGISTRATION_FAILED: 503,
 };
+
+/** بصمةُ زائرٍ يوميّةٌ: HMAC(مفتاحٌ، يومٌ|عنوانٌ|وكيلٌ) — لا يُخزَّنُ العنوانُ ولا الوكيل. */
+export function dailyVisitorHash(key: string, now: Date, address: string, agent: string): string {
+  return createHmac("sha256", key)
+    .update(`${riyadhDayOf(now)}|${address}|${agent.slice(0, 256)}`)
+    .digest("hex")
+    .slice(0, 32);
+}
 
 export function createReferralRoutes(deps: ReferralRouteDependencies): Hono {
   const app = new Hono();
@@ -182,6 +209,40 @@ export function createReferralRoutes(deps: ReferralRouteDependencies): Hono {
   });
 
   // ---------------------------------------------------------------------------
+  // عامٌّ — `WR-47`: حدثُ قمعِ حملةِ الشركاءِ (زيارةٌ، زرُّ تيليجرامَ، فتحُ اللوحةِ،
+  // بدءُ التسجيلِ). نفسُ الأصلِ (`app.*`) فلا CORS. لا هويّةَ في الجسمِ ولا في الصفِّ.
+  // ---------------------------------------------------------------------------
+  app.post("/v1/partner/campaign-event", async (c) => {
+    const address = clientAddress(c.req.header("x-forwarded-for"));
+    const exceeded = rateLimitRejection(
+      c,
+      await deps.limits?.campaignEventPerAddress?.hit(`partner-campaign:${address}`),
+    );
+    if (exceeded !== null) return exceeded;
+    const declared = Number(c.req.header("content-length") ?? Number.NaN);
+    if (Number.isFinite(declared) && declared > REFERRAL_MAX_BYTES) {
+      return c.json({ ok: false, error: "PAYLOAD_TOO_LARGE" }, 413);
+    }
+    const body = await c.req.json().catch(() => null);
+    const campaign = deps.campaign;
+    const visitorHash =
+      campaign === undefined
+        ? null
+        : dailyVisitorHash(
+            campaign.hashKey,
+            (campaign.now ?? (() => new Date()))(),
+            address,
+            c.req.header("user-agent") ?? "",
+          );
+    const event = clientCampaignEventOf(body, visitorHash);
+    if (event === null) return c.json({ ok: false, error: "INVALID_EVENT" }, 400);
+    if (campaign === undefined) return c.json({ ok: true, recorded: false }, 202);
+    const recorded = await campaign.store.record(event);
+    if (!recorded) deps.log?.("partner_campaign.record_failed", { stage: event.stage });
+    return c.json({ ok: true, recorded }, recorded ? 201 : 202);
+  });
+
+  // ---------------------------------------------------------------------------
   // مصادَقٌّ — لوحةُ المسوّقِ (السائقُ الشريكُ في الميني‌آبِ والمستقلُّ في لوحةِ
   // الشركاءِ): ملخّصٌ وروابطُ جاهزةٌ للنسخِ والمشاركةِ.
   // ---------------------------------------------------------------------------
@@ -261,6 +322,18 @@ export function createReferralRoutes(deps: ReferralRouteDependencies): Hono {
     );
     if (!registered.ok) {
       return c.json({ ok: false, error: registered.error }, REGISTER_HTTP[registered.error]);
+    }
+    // `WR-47`: الإكمالُ يُسجَّلُ خادميّاً بعدَ نجاحِ التسجيلِ لا بإبلاغِ المتصفّحِ،
+    // ومرّةً واحدةً (التسجيلُ الثاني `ALREADY_REGISTERED` أو `created=false`).
+    const campaignSource = partnerCampaignSourceOf(body.src);
+    if (deps.campaign !== undefined && campaignSource !== null && registered.value.created) {
+      const recorded = await deps.campaign.store.record({
+        source: campaignSource,
+        campaign: partnerCampaignKeyOf(body.cmp),
+        stage: "register_complete",
+        visitorHash: null,
+      });
+      if (!recorded) deps.log?.("partner_campaign.record_failed", { stage: "register_complete" });
     }
     return c.json(
       { ok: true, created: registered.value.created, code: registered.value.code },
