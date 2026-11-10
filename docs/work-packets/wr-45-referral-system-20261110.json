@@ -45,6 +45,7 @@
     "packages/application/referral/marketer-panel.ts",
     "packages/application/referral/ports.ts",
     "packages/application/referral/referral-links.ts",
+    "packages/domain/privacy/data-rights.ts",
     "packages/infrastructure/db/schema-contract.ts",
     "packages/infrastructure/referral/referral-store.ts",
     "packages/shared/config/erasure-policy.ts",
