@@ -15,7 +15,8 @@
 (function () {
   "use strict";
 
-  var API_BASE = "https://api.waslareev.dpdns.org";
+  // `WR-47`: نفسُ الأصلِ — `app.*` يوجّهُ `/v1/` إلى البوّابةِ، فلا CORS (الأصلُ الآخرُ كانَ يُسقِطُ تسجيلَ الزيارة).
+  var API_BASE = "";
   var RIDER_BOT = "ODD_R_BOT";
   var DRIVER_BOT = "ODD_D_BOT";
   var CODE_RE = /^[A-Z][A-Z0-9]{4,9}$/;

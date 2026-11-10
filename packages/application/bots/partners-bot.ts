@@ -14,6 +14,11 @@
 
 import { SUPPORTED_LANGUAGES } from "../../domain/i18n-translation/index.ts";
 import { initialLanguageFromHint, translate } from "../../shared/i18n/index.ts";
+import {
+  type PartnerCampaignRef,
+  partnerCampaignFromStartPayload,
+  partnerPanelUrlWithCampaign,
+} from "../referral/partner-campaign.ts";
 
 /** الأوامرُ الثلاثةُ المعلنةُ في قائمةِ البوتِ. */
 export const PARTNERS_BOT_COMMANDS = ["start", "help", "partner"] as const;
@@ -63,6 +68,17 @@ export interface PartnersBotReply {
   } | null;
   /** الأمرُ الذي أنتجَ الردَّ — للسجلِّ (بلا معرّفاتٍ ولا نصِّ المستخدم). */
   readonly command: PartnersBotCommand | "other";
+  /** `WR-47`: مصدرُ الحملةِ من معاملِ `/start partner-<src>` — أو `null`. يُمرَّرُ إلى عنوانِ اللوحة. */
+  readonly campaign: PartnerCampaignRef | null;
+}
+
+/** مصدرُ الحملةِ في `/start partner-ig-wr47_launch` — لا غيرُه منَ الأوامرِ يحملُه. */
+export function partnersStartCampaignOf(text: unknown): PartnerCampaignRef | null {
+  if (typeof text !== "string") return null;
+  const parts = text.trim().split(/\s+/);
+  const name = ((parts[0] ?? "").slice(1).split("@")[0] ?? "").toLowerCase();
+  if (name !== "start") return null;
+  return partnerCampaignFromStartPayload(parts[1]);
 }
 
 /** يقرأُ الأمرَ من نصِّ الرسالةِ: `/start` و`/start partner` و`/partner@OVVVOG_BOT`… */
@@ -104,20 +120,22 @@ export function partnersBotReply(
   const hint = typeof message.from?.language_code === "string" ? message.from.language_code : null;
   const language = initialLanguageFromHint(hint);
   const text = translate(language, BODY_KEY[command]);
+  const campaign = command === "start" ? partnersStartCampaignOf(message.text) : null;
+  const panelUrl = partnerPanelUrlWithCampaign(options.panelUrl, campaign);
   const replyMarkup =
-    options.panelUrl === null
+    panelUrl === null
       ? null
       : {
           inline_keyboard: [
             [
               {
                 text: translate(language, "partners.open_button"),
-                web_app: { url: options.panelUrl },
+                web_app: { url: panelUrl },
               },
             ],
           ],
         };
-  return { chatId: String(chatId), text, language, replyMarkup, command };
+  return { chatId: String(chatId), text, language, replyMarkup, command, campaign };
 }
 
 /** وصفُ أمرٍ في قائمةِ تيليجرامَ بلغةٍ. */

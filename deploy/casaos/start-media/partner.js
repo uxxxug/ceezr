@@ -14,7 +14,9 @@
 (function () {
   "use strict";
 
-  var API_BASE = "https://api.waslareev.dpdns.org";
+  // `WR-47`: نفسُ الأصلِ — `app.*` يوجّهُ `/v1/` إلى البوّابةِ (HAProxy)، فلا CORS ولا ما قبلَ طيرانٍ.
+  // الأصلُ الآخرُ (`api.*`) كانَ يُسقِطُ المبادلةَ في متصفّحِ تيليجرامَ برسالةِ «تعذّر الوصول».
+  var API_BASE = "";
   var view = document.getElementById("view");
   if (view === null) return;
 
@@ -24,6 +26,38 @@
   }
 
   var token = null; // رمزُ الجلسةِ في الذاكرةِ حصراً — لا تخزينَ محليّاً.
+
+  // ---------------------------------------------------------------------------
+  // `WR-47`: مصدرُ الحملةِ — مرآةُ `packages/application/referral/partner-campaign.ts`.
+  // يُقرأُ من `?utm_source=` (صفحةُ الهبوطِ في المتصفّحِ) أو `?src=` (اللوحةُ داخلَ تيليجرامَ
+  // بعدَ أن مرّرَه البوتُ)، ويُعبَرُ بهِ إلى تيليجرامَ في `start=partner-<src>-<cmp>`.
+  // لا علاقةَ له بكودِ المسوّقِ (الإحالةُ في `/start` لا هنا).
+  // ---------------------------------------------------------------------------
+  var SOURCE_CODES = {
+    instagram: "ig", ig: "ig", facebook: "fb", fb: "fb", meta: "fb",
+    tiktok: "tt", tt: "tt", telegram: "tg", tg: "tg", whatsapp: "wa", wa: "wa", xx: "xx",
+  };
+  var campaign = (function () {
+    var params;
+    try { params = new URLSearchParams(window.location.search); } catch (error) { return null; }
+    var raw = String(params.get("src") || params.get("utm_source") || "").trim().toLowerCase();
+    if (raw === "") return null;
+    var code = SOURCE_CODES[raw] || "xx";
+    var cmp = String(params.get("cmp") || params.get("utm_campaign") || "").trim().toLowerCase();
+    return { src: code, cmp: /^[a-z0-9_]{1,24}$/.test(cmp) ? cmp : null };
+  })();
+
+  function track(stage) {
+    if (campaign === null) return;
+    try {
+      window.fetch(API_BASE + "/v1/partner/campaign-event", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ stage: stage, src: campaign.src, cmp: campaign.cmp }),
+        keepalive: true,
+      }).catch(function () { /* التتبّعُ لا يُسقِطُ الصفحة */ });
+    } catch (error) { /* أفضلُ جهدٍ */ }
+  }
 
   // ---------------------------------------------------------------------------
   // أدواتٌ صغيرةٌ
@@ -94,13 +128,22 @@
    * يفتحُ بوتَ الشركاءِ، بلا نصٍّ تقنيٍّ (السببُ يُسجَّلُ في الخادمِ عند رفضِ المبادلةِ). ولا
    * تجاوزَ للمصادقةِ: لا لوحةَ ولا نداءَ لها بلا جلسةٍ موقَّعةٍ.
    */
-  var PARTNERS_BOT_LINK = "https://t.me/OVVVOG_BOT?start=partner";
+  var PARTNERS_BOT_LINK =
+    "https://t.me/OVVVOG_BOT?start=" +
+    (campaign === null ? "partner" : "partner-" + campaign.src + (campaign.cmp ? "-" + campaign.cmp : ""));
   function showTelegramGuide() {
     var guide = card(
       '<div class="guide-icon" aria-hidden="true">' +
         '<svg viewBox="0 0 24 24" width="34" height="34"><path fill="currentColor" d="M21.9 4.3 18.7 19.4c-.2 1-.9 1.3-1.8.8l-4.9-3.6-2.4 2.3c-.3.3-.5.5-1 .5l.3-5 9.1-8.2c.4-.4-.1-.6-.6-.2L6.2 13 1.4 11.5c-1-.3-1-1 .2-1.5L20.5 2.8c.9-.3 1.6.2 1.4 1.5Z"/></svg>' +
         "</div>" +
         "<h2>بوابة شركاء وصلة</h2>" +
+        '<p class="guide-lead">خلّ علاقاتك تكسبك مع وصلة — لا يلزم أن تكون سائقاً أو عميلاً.</p>' +
+        '<div class="guide-reward"><strong>10 ريال</strong><span>عن كل مستخدم مؤهَّل يدخل عبر رابطك</span></div>' +
+        '<ul class="guide-rules">' +
+        "<li>السائق يتأهّل بعد التسجيل واستيفاء المتطلبات وإكمال 5 طلبات حقيقية ناجحة.</li>" +
+        "<li>العميل يتأهّل بعد التسجيل وإكمال 3 طلبات حقيقية ناجحة.</li>" +
+        "<li>زيارة الرابط أو التسجيل وحده لا يُحتسب، والصرف بعد المراجعة ووفق جدول الصرف المعتمد.</li>" +
+        "</ul>" +
         '<p class="guide-lead">لوحة الشركاء تُفتح من داخل تيليجرام لحماية حسابك والتحقق من هويتك.</p>' +
         '<ol class="guide-steps">' +
         "<li>اضغط الزر أدناه لفتح بوت «شركاء وصلة».</li>" +
@@ -111,6 +154,7 @@
       "guide-card",
     );
     var cta = guide.querySelector(".guide-cta");
+    if (cta !== null) cta.addEventListener("click", function () { track("telegram_click"); });
     if (cta !== null && tg !== null && typeof tg.openTelegramLink === "function" && tg.initData) {
       // داخلَ تيليجرامَ: الرابطُ يُفتحُ في التطبيقِ نفسِه لا في متصفّحٍ خارجيٍّ.
       cta.addEventListener("click", function (event) {
@@ -143,6 +187,7 @@
       })
       .then(function (r) {
         if (r.status === 201 && r.body && typeof r.body.accessToken === "string") {
+          if (token === null) track("panel_open");
           token = r.body.accessToken;
           return true;
         }
@@ -168,7 +213,8 @@
   /** مبالغُ الدفترِ بالريالِ لا بالهللاتِ (كتابةُ القيدِّ بالوحداتِ الكبرى). */
   function fmtSar(amount) {
     var v = Number(amount) || 0;
-    return v.toLocaleString("ar-SA", { maximumFractionDigits: 2 });
+    // أرقامٌ لاتينيّةٌ كبقيّةِ الخلايا — «٠» الهنديّةُ تبدو نقطةً بخطِّ Tajawal (WR-47).
+    return v.toLocaleString("en-US", { maximumFractionDigits: 2 });
   }
 
   function statCell(value, label) {
@@ -188,14 +234,14 @@
     var l = summary.ledger || {};
     var isDriver = summary.marketerKind === "driver";
     var holdNote = isDriver
-      ? "أرباحك تُصرف نقداً بعد ٦ أشهر من استحقاقها، ويمكنك استبدالها باشتراكاتك الشهرية من لوحة الإدارة."
-      : "أرباحك تُصرف نقداً بعد ٤ أشهر من استحقاقها.";
+      ? "أرباحك تُصرف نقداً بعد 6 أشهر من استحقاقها، ويمكنك استبدالها باشتراكاتك الشهرية من لوحة الإدارة."
+      : "أرباحك تُصرف نقداً بعد 4 أشهر من استحقاقها.";
     var main = card(
       "<h2>رمزُ الإحالةِ الخاصُّ بكِ</h2>" +
         '<div class="code-row"><bdi dir="ltr">' + esc(summary.code) + "</bdi></div>" +
         '<div class="link-row"></div>' +
         '<p class="ledger-note">كلُّ مستخدمٍ مسجَّلٍ عبرَ روابطِكَ يُحتسبُ بعدَ إتمامِهِ العملياتِ المطلوبةَ: ' +
-        "٥ مشاويرَ للسائقِ و٣ للعميل — بمكافأةِ ١٠ ريالاتٍ للمستخدمِ المؤهَّلِ. " +
+        "5 مشاويرَ للسائقِ و3 للعميل — بمكافأةِ 10 ريالاتٍ للمستخدمِ المؤهَّلِ. " +
         esc(holdNote) +
         "</p>",
     );
@@ -307,6 +353,7 @@
         "</form>",
     );
     view.replaceChildren(form);
+    track("register_start");
 
     var select = form.querySelector("#f-city");
     var msg = form.querySelector(".form-msg");
@@ -363,6 +410,8 @@
           email: String(form.querySelector("#f-email").value || "").trim() || null,
           phone: String(form.querySelector("#f-phone").value || "").trim() || null,
           termsAccepted: true,
+          src: campaign === null ? null : campaign.src,
+          cmp: campaign === null ? null : campaign.cmp,
         }),
       }).then(function (r) {
         submit.disabled = false;
@@ -407,6 +456,9 @@
       showError("تعذّرَ تحميلُ اللوحةِ الآن — أغلقها وافتحها من جديدٍ.");
     });
   }
+
+  // زيارةُ الهبوطِ: خارجَ تيليجرامَ وحدَه (داخلَه الحدثُ `panel_open`).
+  if (tg === null || !tg.initData) track("landing_visit");
 
   exchangeSession().then(function (authenticated) {
     if (authenticated) loadPanel();
