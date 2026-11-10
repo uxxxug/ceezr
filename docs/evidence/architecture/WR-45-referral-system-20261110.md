@@ -31,7 +31,7 @@
 
 السكربتُ: `/tmp/test_referral.sql` (يُعادُ إنتاجُه منَ الأوامرِ المُدرجةِ
 أدناه). النصُّ الكاملُ للنتائجِ:
-[`WR-45-referral-rpc-functional-tests-20261110.txt`](WR-45-referral-rpc-functional-tests-20261110.txt)
+[`../archive/WR-45-referral-rpc-functional-tests-20261110.txt`](../archive/WR-45-referral-rpc-functional-tests-20261110.txt)
 
 | # | السيناريو | النتيجة |
 |---|---|---|
