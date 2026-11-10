@@ -1887,8 +1887,8 @@ export const ROUTE_POLICIES: readonly RoutePolicy[] = [
  * 155 → 156 و10 → 11 في 2026-11-09 (WR-44): `GET /v1/map/tile` — صورُ بلاطٍ
  *   عامّةٌ قبلَ المصادقةِ، محدودةٌ بعنوانِ العميلِ ومحصورةٌ في مربّعاتِ المدنِ.
  */
-export const ROUTE_POLICY_COUNT = 156;
-export const LIMITED_ROUTE_COUNT = 11;
+export const ROUTE_POLICY_COUNT = 167;
+export const LIMITED_ROUTE_COUNT = 14;
 /** 4 → 5 في 2026-10-18 (ADR 0287): `/internal/realtime/rider-trip-signal` بسرٍّ مشتركٍ كأختِه.
  *  5 → 6 في 2026-10-30: `/internal/realtime/chat-signal` بسرٍّ مشتركٍ كأختَيه. */
 export const EXEMPT_ROUTE_COUNT = 6;
