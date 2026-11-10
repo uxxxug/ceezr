@@ -27,6 +27,8 @@ import {
 import type { ReferralStore } from "../../../../packages/application/referral/ports.ts";
 import { isValidReferralCode } from "../../../../packages/application/referral/referral-links.ts";
 import { bearerTokenFrom } from "./me.ts";
+import type { RateLimiter } from "../rate-limit/fixed-window.ts";
+import { clientAddress, rateLimitRejection } from "../rate-limit/guard.ts";
 
 export interface ReferralRouteDependencies {
   readonly panel?: MarketerPanelDeps;
@@ -40,6 +42,17 @@ export interface ReferralRouteDependencies {
    * منَ المتصفّحِ نفسِه لا منّا.
    */
   readonly landingOrigin?: string | undefined;
+  /**
+   * حدودُ معدَّلِ مسارَي الهبوطِ العامَّينِ ومدياتِ الاستمارةِ — العنوانُ مفتاحُ
+   * العدِّ لأنَّ المنادي لا هويّةَ له بعدُ (`SEC-07` · ADR 0139). الغيابُ لا
+   * يُعطِّلُ المسارَ: يُعدُّ النداءُ غيرَ محدودٍ **بعدَّادِ الذاكرةِ** لا بلا
+   * عدٍّ، والسِجلُّ (`rate-limit/policy.ts`) يصرّحُ بالقيمةِ المُركَّبةِ.
+   */
+  readonly limits?: {
+    readonly visitPerAddress: RateLimiter;
+    readonly resolvePerAddress: RateLimiter;
+    readonly citiesPerAddress: RateLimiter;
+  };
   readonly log?: ((message: string, meta: Record<string, unknown>) => void) | undefined;
 }
 
@@ -89,6 +102,15 @@ export function createReferralRoutes(deps: ReferralRouteDependencies): Hono {
   app.options("/v1/referral/visit", (c) => c.body(null, 204, landingCors));
 
   app.get("/v1/referral/resolve", async (c) => {
+    // الحدُّ قبلَ الاستفسارِ: قاموسُ أكوادٍ لا هويّةَ للمنادي فيه، فالعدُّ
+    // بالعنوانِ يُبطِئُ التعدادَ الموزَّعَ للأكوادِ (SEC-07 · ADR 0139).
+    const exceededResolve = rateLimitRejection(
+      c,
+      await deps.limits?.resolvePerAddress.hit(
+        `referral-resolve:${clientAddress(c.req.header("x-forwarded-for"))}`,
+      ),
+    );
+    if (exceededResolve !== null) return exceededResolve;
     const code = c.req.query("code") ?? "";
     if (!isValidReferralCode(code)) {
       return c.json({ ok: false, error: "CODE_INVALID" }, 400, landingCors);
@@ -118,6 +140,16 @@ export function createReferralRoutes(deps: ReferralRouteDependencies): Hono {
   // هوية. الحدُّ يمنعُ تحويلَ المسارِ إلى لوحِ كتابةٍ حرٍّ.
   // ---------------------------------------------------------------------------
   app.post("/v1/referral/visit", async (c) => {
+    // الحدُّ قبلَ قراءةِ الجسمِ وقبلَ الكتابةِ: الزيارةُ كتابةُ قاعدةٍ من
+    // مجهولٍ، فالعدُّ بالعنوانِ يمنعُ تحويلَ صفحةِ الهبوطِ إلى مدفعِ إغراقٍ
+    // (SEC-07 · ADR 0139).
+    const exceededVisit = rateLimitRejection(
+      c,
+      await deps.limits?.visitPerAddress.hit(
+        `referral-visit:${clientAddress(c.req.header("x-forwarded-for"))}`,
+      ),
+    );
+    if (exceededVisit !== null) return exceededVisit;
     const declared = Number(c.req.header("content-length") ?? Number.NaN);
     if (Number.isFinite(declared) && declared > REFERRAL_MAX_BYTES) {
       return c.json({ ok: false, error: "PAYLOAD_TOO_LARGE" }, 413);
@@ -187,6 +219,14 @@ export function createReferralRoutes(deps: ReferralRouteDependencies): Hono {
   // لوحةُ الشركاءِ — المدنُ المفعَّلةُ للاستمارةِ، وتسجيلُ مسوّقٍ مستقلٍّ.
   // ---------------------------------------------------------------------------
   app.get("/v1/partner/cities", async (c) => {
+    // قراءةٌ خفيفةٌ من مجهولٍ — تُعدُّ بالعنوانِ لا تُتركُ صامتةً (SEC-07).
+    const exceededCities = rateLimitRejection(
+      c,
+      await deps.limits?.citiesPerAddress.hit(
+        `partner-cities:${clientAddress(c.req.header("x-forwarded-for"))}`,
+      ),
+    );
+    if (exceededCities !== null) return exceededCities;
     const cities = await deps.cities.listActive();
     if (!cities.ok) return c.json({ ok: false, error: "CITIES_NOT_AVAILABLE" }, 503);
     return c.json({

@@ -739,6 +739,13 @@ const referralRoutes = {
     cities: onboardingCities,
     // أصلُ صفحةِ الهبوطِ منَ البيئةِ — لا رقمٌ في الشيفرةِ ولا اشتقاقٌ منَ الطلبِ.
     landingOrigin: config.referralLandingOrigin ?? undefined,
+    // حدودُ المساراتِ العامَّةِ منَ السِجلِّ المغلقِ — التركيبُ نصُّه دليلٌ
+    // يقرأُهُ حاجزُ `check-rate-limit-coverage.ts` (SEC-07 · ADR 0139).
+    limits: {
+      visitPerAddress: limiterFor("POST", "/v1/referral/visit", "عنوانُ العميلِ"),
+      resolvePerAddress: limiterFor("GET", "/v1/referral/resolve", "عنوانُ العميلِ"),
+      citiesPerAddress: limiterFor("GET", "/v1/partner/cities", "عنوانُ العميلِ"),
+    },
     ...(config.miniappSessionSecret === null
       ? {}
       : {
