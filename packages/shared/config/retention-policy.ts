@@ -291,6 +291,11 @@ export const TABLE_RETENTION: Readonly<Record<string, RetentionClass>> = {
   referral_attributions: RETENTION_CLASSES.lifecycleBound,
   referral_progress: RETENTION_CLASSES.lifecycleBound,
   /**
+   * `WR-48`: علاقةُ استقطابِ المسوّقِ (صاحبُ الدعوةِ ← المستقطَبُ) — صفةُ كيانٍ
+   * قائمٍ كإسنادِ المستخدمِ، والتصحيحُ الإداريُّ يوسِمُ ولا يحذف.
+   */
+  referral_marketer_recruitments: RETENTION_CLASSES.lifecycleBound,
+  /**
    * `WR-45`: أحداثُ الإحالةِ التحليليّةُ (الزياراتُ وأحداثُ الطلباتِ
    * والاشتراكاتِ) — **تنمو ولا مدّةَ معتمدةً لها بعدُ**: هيَ دليلُ التأهيلِ
    * لا وصفةَ كيانٍ، فالحذفُ الزمنيُّ يُسقِطُ إثباتَ العدِّ — يُصنَّفُ

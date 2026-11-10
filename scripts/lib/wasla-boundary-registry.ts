@@ -507,6 +507,14 @@ export const WASLA_BOUNDARY_INVENTORY: readonly BoundaryEntry[] = [
     rationale: "هويّةُ الرابطِ التسويقيِّ — مِلكُ المنتجِ وصياغتُهُ (أبجديةٌ بلا محارفَ ملتبسةٍ) قرارُ MOVE.",
   },
   {
+    table: "referral_marketer_recruitments",
+    concern: "علاقةُ استقطابِ مسوّقٍ لمسوّقٍ ومكافأةُ العشرةِ (WR-48)",
+    owner: "MOVE",
+    disposition: "KEEP",
+    rationale:
+      "علاقةٌ تسويقيّةٌ مباشرةٌ واحدةٌ بينَ شريكَينِ فوقَ `referral_marketers` — مِلكُ المنتجِ التسويقيِّ كإسنادِ المستخدمِ، والمكافأةُ في الدفترِ القائمِ لا جدولٍ ثانٍ.",
+  },
+  {
     table: "referral_marketers",
     concern: "سجلُّ المسوّقينَ (الشركاءُ السائقونَ والمستقلّونَ) (WR-45)",
     owner: "MOVE",

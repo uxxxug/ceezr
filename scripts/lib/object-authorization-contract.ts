@@ -208,6 +208,14 @@ export const OBJECT_ROUTE_EXEMPTIONS: readonly ObjectRouteExemption[] = [
   {
     file: "apps/gateway/src/routes/admin-ui.ts",
     method: "post",
+    template: "/referrals/marketers/:id/status",
+    kind: "admin-guard",
+    reason:
+      "تعليقُ مسوّقٍ أو إعادتُه للمراجعةِ سلطةُ إدارةٍ لا مِلكيّةُ المسوّقِ؛ والمصدرُ وسيطُ جلسةِ الإدارةِ وCSRF على الموجّهِ كلِّه، والفاعلُ يُقرأُ منَ الجلسةِ، وصفةُ الفاعلِ والسببُ الإلزاميُّ يُحكَمانِ ثانيةً في `referral_set_marketer_status` (admin) وهيَ security definer معَ سجلِّ تدقيقٍ (WR-48 · ADR 0311).",
+  },
+  {
+    file: "apps/gateway/src/routes/admin-ui.ts",
+    method: "post",
     template: "/ratings/:id/flag",
     kind: "admin-guard",
     reason:

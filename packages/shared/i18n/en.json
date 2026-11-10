@@ -574,6 +574,7 @@
   "common.tomorrow_at": "tomorrow {time}",
   "common.date_at": "{date} {time}",
   "partners.welcome": "Welcome to WASLA Partners!\nJoin the WASLA Partners network, bring in drivers and customers, share your personal links, and track your achievements and rewards from one panel.\nStart your marketing journey with us.",
+  "partners.welcome_invited": "Welcome to WASLA Partners!\nA WASLA partner has invited you to join the partner network.\nRegister from the panel below to get your partner code and your personal links for bringing in drivers, customers, and marketers — no driver or customer account needed.",
   "partners.help": "WASLA Partners — how it works:\n• Open the \"Partners panel\" from the button below or the menu button.\n• Register as an independent marketer — no driver or customer account needed.\n• Share the driver link with people who want to drive, and the customer link with people who need rides and delivery.\n• Track your referrals, achievements and rewards in the panel.\n\nCommands: /start · /partner · /help",
   "partners.partner": "Your Partners panel is ready — tap the button to open it inside Telegram.",
   "partners.other": "Tap \"Open Partners panel\" to follow your links and achievements, or send /help.",

@@ -281,6 +281,9 @@ export const TABLE_ERASURE: Readonly<Record<string, ErasureRule>> = {
   referral_order_events: reference(),
   referral_subscription_events: reference(),
   referral_audit_log: reference(),
+  // WR-48: علاقةُ استقطابِ مسوّقٍ بمسوّقٍ — معرّفا سجلَّينِ وكودٌ ولقطةُ عدٍّ، بلا اسمٍ
+  // ولا هاتفٍ (الهويّةُ في `referral_marketers` وتُمحى هناك).
+  referral_marketer_recruitments: reference(),
 
   audit_log: {
     disposition: D.retainLegalBasis,

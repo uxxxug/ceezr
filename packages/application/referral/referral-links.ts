@@ -56,6 +56,11 @@ export interface ReferralLinkBuilderDeps {
   /** معرّفا البوتَينِ بلا @ — `ODD_R_BOT` و`ODD_D_BOT`. */
   readonly riderBotUsername: string;
   readonly driverBotUsername: string;
+  /**
+   * `WR-48`: معرّفُ بوتِ الشركاءِ بلا @ (`OVVVOG_BOT`) — رابطُ استقطابِ المسوّقينَ.
+   * غيابُه (بوتُ الشركاءِ غيرُ مُعَدٍّ) = لا رابطَ استقطابٍ يُعرَضُ، لا رابطٌ مكسور.
+   */
+  readonly partnersBotUsername?: string;
 }
 
 export interface ReferralLinks {
@@ -67,6 +72,11 @@ export interface ReferralLinks {
   readonly driverDirect: string;
   /** رابطُ الميني‌آبِ المباشرِ للعملاءِ (`startapp` يحملُ الكودَ داخلَ initData الموقَّع). */
   readonly miniappCustomer: string;
+  /**
+   * `WR-48`: رابطُ استقطابِ المسوّقينَ — `https://t.me/<partners>?start=partner_<CODE>`.
+   * نوعٌ ثالثٌ منفصلٌ عن رابطَي السائقينَ والعملاءِ ولا يحلُّ محلَّهما.
+   */
+  readonly marketerRecruit?: string;
 }
 
 export function referralLinksFor(code: string, deps: ReferralLinkBuilderDeps): ReferralLinks {
@@ -77,7 +87,46 @@ export function referralLinksFor(code: string, deps: ReferralLinkBuilderDeps): R
     customerDirect: `https://t.me/${deps.riderBotUsername}?start=${REFERRAL_PAYLOAD_PREFIX}${c}`,
     driverDirect: `https://t.me/${deps.driverBotUsername}?start=${REFERRAL_PAYLOAD_PREFIX}${c}`,
     miniappCustomer: `https://t.me/${deps.riderBotUsername}?startapp=${REFERRAL_PAYLOAD_PREFIX}${c}`,
+    ...(deps.partnersBotUsername === undefined || deps.partnersBotUsername === ""
+      ? {}
+      : { marketerRecruit: marketerRecruitLink(c, deps.partnersBotUsername) }),
   };
+}
+
+// ---------------------------------------------------------------------------
+// `WR-48` — رابطُ استقطابِ المسوّقينَ عبرَ بوتِ الشركاء
+// ---------------------------------------------------------------------------
+
+/**
+ * بادئةُ حمولةِ استقطابِ المسوّقِ في `/start` لبوتِ الشركاء: `partner_ABC123`.
+ * الشرطةُ السفليّةُ تفصلُها عن حمولةِ حملاتِ المنصّاتِ `partner-<src>-<cmp>` (`WR-47`)،
+ * وكلاهما ضمنَ قيدِ Telegram على `start` (‏A-Z a-z 0-9 _ - · ≤ 64 حرفاً). الحمولةُ
+ * تحملُ الكودَ العامَّ وحدَه — لا معرّفَ حسابٍ ولا هويّةً حسّاسة.
+ */
+export const MARKETER_RECRUIT_PAYLOAD_PREFIX = "partner_";
+
+/** حدُّ Telegram لطولِ حمولةِ `start`. */
+export const TELEGRAM_START_PAYLOAD_MAX = 64;
+
+export function marketerRecruitLink(code: string, partnersBotUsername: string): string {
+  const c = code.trim().toUpperCase();
+  return `https://t.me/${partnersBotUsername.replace(/^@/, "")}?start=${MARKETER_RECRUIT_PAYLOAD_PREFIX}${c}`;
+}
+
+/** `partner_ABC123` ⇒ `ABC123`، وكلُّ ما سواها ⇒ `null` (لا تُفسَّرُ حمولةٌ خاطئةٌ دعوةً). */
+export function marketerRecruitCodeFromPayload(payload: string | null | undefined): string | null {
+  if (typeof payload !== "string") return null;
+  const trimmed = payload.trim();
+  if (trimmed.length > TELEGRAM_START_PAYLOAD_MAX) return null;
+  if (!trimmed.toLowerCase().startsWith(MARKETER_RECRUIT_PAYLOAD_PREFIX)) return null;
+  const code = trimmed.slice(MARKETER_RECRUIT_PAYLOAD_PREFIX.length).toUpperCase();
+  return isValidReferralCode(code) && code === code.trim() ? code : null;
+}
+
+/** استخراجُ كودِ الدعوةِ من نصِّ `/start partner_ABC123` الكامل. */
+export function marketerRecruitCodeFromStartText(text: string): string | null {
+  const parts = text.trim().split(/\s+/);
+  return parts.length >= 2 ? marketerRecruitCodeFromPayload(parts[1]) : null;
 }
 
 /** رابطُ الهبوطِ معَ هدفٍ صريحٍ: `?ref=CODE&target=driver|customer`. */

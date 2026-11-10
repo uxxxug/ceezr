@@ -612,6 +612,24 @@ export const ROUTE_POLICIES: readonly RoutePolicy[] = [
 
   {
     method: "POST",
+    path: "/admin/referrals/recruitment/reassign",
+    file: "apps/gateway/src/routes/admin-ui.ts",
+    exposure: "مُصادَقٌ بجلسةِ مسؤولٍ",
+    limits: [],
+    exemption: null,
+  },
+
+  {
+    method: "POST",
+    path: "/admin/referrals/marketers/:id/status",
+    file: "apps/gateway/src/routes/admin-ui.ts",
+    exposure: "مُصادَقٌ بجلسةِ مسؤولٍ",
+    limits: [],
+    exemption: null,
+  },
+
+  {
+    method: "POST",
     path: "/v1/referral/visit",
     file: "apps/gateway/src/routes/referral.ts",
     exposure: "قبلَ المصادقةِ",
@@ -698,6 +716,15 @@ export const ROUTE_POLICIES: readonly RoutePolicy[] = [
   {
     method: "GET",
     path: "/v1/referral/panel/referrals",
+    file: "apps/gateway/src/routes/referral.ts",
+    exposure: "مُصادَقٌ بجلسةٍ",
+    limits: [],
+    exemption: null,
+  },
+
+  {
+    method: "GET",
+    path: "/v1/referral/panel/recruits",
     file: "apps/gateway/src/routes/referral.ts",
     exposure: "مُصادَقٌ بجلسةٍ",
     limits: [],
@@ -1937,8 +1964,11 @@ export const ROUTE_POLICIES: readonly RoutePolicy[] = [
  *   ويبهوكُ بوتِ الشركاءِ المستقلُّ بسرِّه، محدودٌ بعنوانِ المُخمِّنِ وبصاحبِ التحديثِ.
  * 168 → 169 و15 → 16 في 2026-11-10 (WR-47، ADR 0310): `POST /v1/partner/campaign-event` —
  *   حدثُ قمعِ حملةِ الشركاءِ من مجهولٍ، محدودٌ بعنوانِ العميلِ.
+ * 169 → 172 في 2026-11-11 (WR-48، ADR 0311): `GET /v1/referral/panel/recruits` (مُصادَقٌ بجلسةٍ
+ *   كأخويهِ)، و`POST /admin/referrals/recruitment/reassign` و`POST /admin/referrals/marketers/:id/status`
+ *   (مُصادَقانِ بجلسةِ مسؤولٍ كإخوتِهما في صفحةِ الإحالات).
  */
-export const ROUTE_POLICY_COUNT = 169;
+export const ROUTE_POLICY_COUNT = 172;
 export const LIMITED_ROUTE_COUNT = 16;
 /** 4 → 5 في 2026-10-18 (ADR 0287): `/internal/realtime/rider-trip-signal` بسرٍّ مشتركٍ كأختِه.
  *  5 → 6 في 2026-10-30: `/internal/realtime/chat-signal` بسرٍّ مشتركٍ كأختَيه. */

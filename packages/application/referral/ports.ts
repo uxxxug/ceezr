@@ -98,6 +98,70 @@ export interface IndependentMarketerRegistration {
   readonly created: boolean;
   readonly marketerId: string;
   readonly code: string | null;
+  /** `WR-48`: ثُبِّتَت علاقةُ استقطابٍ لحظةَ الإنشاءِ (دعوةٌ صالحةٌ سابقةٌ للتسجيل). */
+  readonly recruited?: boolean;
+}
+
+// ---------------------------------------------------------------------------
+// `WR-48` — استقطابُ المسوّقين (Partner-to-Partner)
+// ---------------------------------------------------------------------------
+
+/** نتيجةُ تسجيلِ زيارةِ رابطِ استقطابٍ من بوتِ الشركاء. */
+export interface RecruitStartOutcome {
+  readonly deduplicated: boolean;
+  /** صاحبُ الهويّةِ هوَ صاحبُ الكودِ نفسُه (فتحَ رابطَه) — لا علاقةَ تُثبَّت. */
+  readonly self: boolean;
+  /** صاحبُ الهويّةِ مسوّقٌ قائمٌ — لا يُستقطَبُ ثانيةً (الزيارةُ للتحليلِ وحدَه). */
+  readonly alreadyMarketer: boolean;
+}
+
+export type RecruitProgress = "none" | "in_progress" | "completed";
+
+export type CommissionStatus =
+  | "pending"
+  | "under_review"
+  | "approved"
+  | "payable"
+  | "paid"
+  | "reversed"
+  | "rejected";
+
+/** صفُّ مسوّقٍ مستقطَبٍ في لوحةِ صاحبِ الدعوةِ — اسمٌ أوّلٌ ورمزُ شريكٍ فقط. */
+export interface RecruitItem {
+  readonly displayName: string;
+  readonly partnerCode: string;
+  readonly qualifiedDrivers: number;
+  readonly qualifiedCustomers: number;
+  readonly qualifiedTotal: number;
+  readonly required: number;
+  readonly progress: RecruitProgress;
+  readonly recruitActive: boolean;
+  readonly rewardStatus: CommissionStatus | null;
+  readonly joinedAt: string;
+}
+
+/** قسمُ «استقطب مسوّقين واربح» — عدّاداتٌ يحسبُها الخادمُ وحدَه. */
+export interface RecruitmentPanel {
+  readonly code: string;
+  readonly required: number;
+  readonly reward: number;
+  readonly opened: number;
+  readonly stats: {
+    readonly registered: number;
+    readonly approved: number;
+    readonly started: number;
+    readonly zeroQualified: number;
+    readonly inProgress: number;
+    readonly completed: number;
+  };
+  readonly rewards: {
+    readonly dueCount: number;
+    readonly dueAmount: number;
+    readonly paidCount: number;
+    readonly paidAmount: number;
+    readonly currency: string;
+  };
+  readonly items: readonly RecruitItem[];
 }
 
 export type IndependentRegistrationFailure =
@@ -178,6 +242,21 @@ export interface ReferralStore {
     readonly email: string | null;
     readonly phone: string | null;
   }): Promise<Result<IndependentMarketerRegistration, IndependentRegistrationFailure>>;
+  /**
+   * `WR-48`: زيارةُ رابطِ استقطابِ مسوّقٍ (`/start partner_CODE` في بوتِ الشركاء) —
+   * هويّةُ تيليجرامَ منَ التحديثِ الموثَّقِ أو منَ الجلسةِ الموقَّعة، لا منَ الجسم.
+   */
+  recordRecruitStart(input: {
+    readonly telegramId: string;
+    readonly code: string;
+    readonly campaignKey: string | null;
+  }): Promise<Result<RecruitStartOutcome, "CODE_NOT_FOUND" | "MARKETER_SUSPENDED" | "STORE_ERROR">>;
+  /** `WR-48`: قسمُ الاستقطابِ في لوحةِ الشريكِ — أو `null` لمن لا سجلَّ تسويقيَّ له. */
+  marketerRecruitment(input: {
+    readonly marketerTelegramId: string;
+    readonly limit: number;
+    readonly offset: number;
+  }): Promise<Result<RecruitmentPanel | null, "STORE_ERROR">>;
 }
 
 export type { PortFailureError };

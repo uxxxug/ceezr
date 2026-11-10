@@ -24,6 +24,7 @@
 import { Hono } from "hono";
 import { partnersBotReply } from "../../../../packages/application/bots/partners-bot.ts";
 import type { PartnerCampaignStore } from "../../../../packages/application/referral/partner-campaign.ts";
+import type { ReferralStore } from "../../../../packages/application/referral/ports.ts";
 import { pseudonymise } from "../../../../packages/infrastructure/observability/structured-log.ts";
 import type { RateLimiter } from "../rate-limit/fixed-window.ts";
 import { clientAddress, tooManyRequests } from "../rate-limit/guard.ts";
@@ -47,6 +48,12 @@ export interface PartnersWebhookDependencies {
   readonly log?: (message: string, meta: Record<string, unknown>) => void;
   /** `WR-47`: يُسجَّلُ `bot_start` حينَ يحملُ `/start` مصدرَ حملةٍ — بلا معرّفِ تيليجرام. */
   readonly campaigns?: PartnerCampaignStore;
+  /**
+   * `WR-48`: زيارةُ رابطِ استقطابِ المسوّقِ (`/start partner_CODE`) تُكتَبُ بهويّةِ المُرسِلِ
+   * الموثَّقةِ (التحديثُ لا يصلُ إلا بسرِّ هذا البوتِ). كتابةٌ تحليليّةٌ Idempotent في القاعدةِ
+   * (نافذةُ 24 ساعةً)، لا علاقةَ ولا مكافأةَ: التثبيتُ عندَ إنشاءِ سجلِّ الشريكِ وحدَه.
+   */
+  readonly referrals?: Pick<ReferralStore, "recordRecruitStart">;
   readonly dedup?: UpdateDeduplicator;
   readonly rateLimits?: {
     readonly probes?: RateLimiter;
@@ -117,7 +124,25 @@ export function createPartnersWebhookRoutes(deps: PartnersWebhookDependencies): 
       });
       if (!recorded) deps.log?.("partner_campaign.record_failed", { stage: "bot_start" });
     }
+    let invite: string | null = null;
+    if (reply.inviteCode !== null && reply.fromId !== null && deps.referrals !== undefined) {
+      const visit = await deps.referrals.recordRecruitStart({
+        telegramId: reply.fromId,
+        code: reply.inviteCode,
+        campaignKey: null,
+      });
+      invite = visit.ok
+        ? visit.value.self
+          ? "self"
+          : visit.value.alreadyMarketer
+            ? "already_marketer"
+            : visit.value.deduplicated
+              ? "deduplicated"
+              : "recorded"
+        : visit.error;
+    }
     deps.log?.("telegram.partners.reply", {
+      ...(invite === null ? {} : { invite }),
       command: reply.command,
       language: reply.language,
       ...(reply.campaign === null ? {} : { campaignSource: reply.campaign.source }),

@@ -19,6 +19,7 @@ import {
   partnerCampaignFromStartPayload,
   partnerPanelUrlWithCampaign,
 } from "../referral/partner-campaign.ts";
+import { marketerRecruitCodeFromPayload } from "../referral/referral-links.ts";
 
 /** الأوامرُ الثلاثةُ المعلنةُ في قائمةِ البوتِ. */
 export const PARTNERS_BOT_COMMANDS = ["start", "help", "partner"] as const;
@@ -50,7 +51,11 @@ interface PartnersUpdateShape {
   readonly message?: {
     readonly text?: unknown;
     readonly chat?: { readonly id?: unknown; readonly type?: unknown };
-    readonly from?: { readonly language_code?: unknown; readonly is_bot?: unknown };
+    readonly from?: {
+      readonly id?: unknown;
+      readonly language_code?: unknown;
+      readonly is_bot?: unknown;
+    };
   };
 }
 
@@ -70,6 +75,37 @@ export interface PartnersBotReply {
   readonly command: PartnersBotCommand | "other";
   /** `WR-47`: مصدرُ الحملةِ من معاملِ `/start partner-<src>` — أو `null`. يُمرَّرُ إلى عنوانِ اللوحة. */
   readonly campaign: PartnerCampaignRef | null;
+  /**
+   * `WR-48`: كودُ صاحبِ الدعوةِ من `/start partner_<CODE>` — أو `null`. يُسجَّلُ زيارةً
+   * بهويّةِ المُرسِلِ (`fromId`) خادميّاً، ويُمرَّرُ إلى اللوحةِ `?inv=CODE` احتياطاً.
+   */
+  readonly inviteCode: string | null;
+  /** معرّفُ المُرسِلِ منَ التحديثِ الموثَّقِ بسرِّ الويبهوك — لا يُعرَضُ ولا يُسجَّلُ خاماً. */
+  readonly fromId: string | null;
+}
+
+/** كودُ الدعوةِ في `/start partner_ABC123` — لا غيرُه منَ الأوامرِ يحملُه. */
+export function partnersStartInviteOf(text: unknown): string | null {
+  if (typeof text !== "string") return null;
+  const parts = text.trim().split(/\s+/);
+  const name = ((parts[0] ?? "").slice(1).split("@")[0] ?? "").toLowerCase();
+  if (name !== "start") return null;
+  return marketerRecruitCodeFromPayload(parts[1]);
+}
+
+/** عنوانُ اللوحةِ معَ كودِ الدعوةِ `?inv=CODE` — الكودُ العامُّ وحدَه. */
+export function partnerPanelUrlWithInvite(
+  panelUrl: string | null,
+  code: string | null,
+): string | null {
+  if (panelUrl === null || code === null) return panelUrl;
+  try {
+    const url = new URL(panelUrl);
+    url.searchParams.set("inv", code);
+    return url.toString();
+  } catch {
+    return panelUrl;
+  }
 }
 
 /** مصدرُ الحملةِ في `/start partner-ig-wr47_launch` — لا غيرُه منَ الأوامرِ يحملُه. */
@@ -119,9 +155,22 @@ export function partnersBotReply(
   if (command === null) return null;
   const hint = typeof message.from?.language_code === "string" ? message.from.language_code : null;
   const language = initialLanguageFromHint(hint);
-  const text = translate(language, BODY_KEY[command]);
   const campaign = command === "start" ? partnersStartCampaignOf(message.text) : null;
-  const panelUrl = partnerPanelUrlWithCampaign(options.panelUrl, campaign);
+  const inviteCode = command === "start" ? partnersStartInviteOf(message.text) : null;
+  const text = translate(
+    language,
+    inviteCode === null ? BODY_KEY[command] : "partners.welcome_invited",
+  );
+  const panelUrl = partnerPanelUrlWithInvite(
+    partnerPanelUrlWithCampaign(options.panelUrl, campaign),
+    inviteCode,
+  );
+  const rawFrom = message.from?.id;
+  const fromId =
+    (typeof rawFrom === "number" && Number.isSafeInteger(rawFrom) && rawFrom > 0) ||
+    (typeof rawFrom === "string" && /^[0-9]{1,19}$/.test(rawFrom))
+      ? String(rawFrom)
+      : null;
   const replyMarkup =
     panelUrl === null
       ? null
@@ -135,7 +184,16 @@ export function partnersBotReply(
             ],
           ],
         };
-  return { chatId: String(chatId), text, language, replyMarkup, command, campaign };
+  return {
+    chatId: String(chatId),
+    text,
+    language,
+    replyMarkup,
+    command,
+    campaign,
+    inviteCode,
+    fromId,
+  };
 }
 
 /** وصفُ أمرٍ في قائمةِ تيليجرامَ بلغةٍ. */
