@@ -14,6 +14,7 @@
     "apps/gateway/src/bots/rider/index.ts",
     "apps/gateway/src/container.ts",
     "apps/gateway/src/index.ts",
+    "apps/gateway/src/rate-limit/policy.ts",
     "apps/gateway/src/routes/admin-ui.ts",
     "apps/gateway/src/routes/referral.ts",
     "apps/gateway/src/routes/session-telegram.ts",
