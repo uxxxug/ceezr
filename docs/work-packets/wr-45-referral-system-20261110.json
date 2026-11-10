@@ -88,6 +88,8 @@
     "supabase/migrations/20261110120500_wr_45_referral_erasure.sql",
     "tests/support/config.ts",
     "tests/unit/admin-console-ui6.test.ts",
+    "tests/unit/check-migration-matrix.test.ts",
+    "tests/unit/rate-limit-enforced.test.ts",
     "tests/unit/referral-system.test.ts"
   ],
   "state": ["docs/SYSTEM_STATE.md"],
