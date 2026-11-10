@@ -257,6 +257,15 @@ export interface AppConfig {
    */
   readonly trackingTokenBaseUrl: string | null;
   /**
+   * أصلُ صفحةِ الهبوطِ المسموحُ له نداءُ مسارَي الإحالةِ العامَّينِ
+   * (`REFERRAL_LANDING_ORIGIN`) — `https://app.waslareev.dpdns.org` في الإنتاجِ.
+   * هو الذي يُعاد في رأسِ `Access-Control-Allow-Origin` لمسارَي الزيارةِ
+   * والتحقُّقِ من الكودِ لا `*`: الردُّ يُقرأُ من المتصفّحِ فلا يُفتحُ لأصلٍ
+   * مجهولٍ، ولا يُشتقُّ من ترويسةٍ يتحكّمُ بها الطالبُ. `null` = لا رأسَ
+   * CORS (النداءُ من أصلٍ آخرَ يُرفَضُ منَ المتصفّحِ نفسِه).
+   */
+  readonly referralLandingOrigin: string | null;
+  /**
    * سرُّ توقيعِ جلسةِ التطبيقِ المصغَّر (`F1-03`). `null` يعني أنّ مسارَ
    * `POST /v1/session/telegram` **مُعطَّلٌ صريحاً** فيردّ `503`، لا أنّه يقبل
    * بجلسةٍ بتوقيعٍ مُخمَّن: جلسةٌ بسرٍّ افتراضيٍّ أسوأُ من غيابِ الجلسة.
@@ -1057,6 +1066,20 @@ export function tryLoadConfig(
     );
   }
 
+  // أصلُ صفحةِ الهبوطِ لمساراتِ الإحالةِ العامّةِ — يُعلَنُ في البيئةِ ولا يُشتقُّ
+  // منَ الطلبِ، وبالتحقُّقِ نفسِهِ منَ الشكلِ عندَ الإقلاعِ لا عندَ أوّلِ ردٍّ.
+  const referralLandingOrigin = isBlank(source.REFERRAL_LANDING_ORIGIN)
+    ? null
+    : (source.REFERRAL_LANDING_ORIGIN as string).trim();
+  if (referralLandingOrigin !== null && !/^https:\/\/[a-z0-9.-]+$/i.test(referralLandingOrigin)) {
+    return err(
+      new InvalidEnvVarError(
+        "REFERRAL_LANDING_ORIGIN",
+        `يجب أن يكون أصل https صالحاً بلا مسار — وردت: ${referralLandingOrigin}`,
+      ),
+    );
+  }
+
   // في الإنتاج `http://` غيرُ مقبول: الرمزُ نفسُه هو كلمةُ السرّ، وإرسالُه في
   // مسارٍ غير مُشفَّر يُسلّمه لكلّ وسيطٍ على الطريق.
   if (env === "production" && trackingTokenBaseUrl !== null) {
@@ -1254,6 +1277,7 @@ export function tryLoadConfig(
     routingRateLimit,
     tracking,
     trackingTokenBaseUrl,
+    referralLandingOrigin,
     miniappSessionSecret,
     internalSignalSecret,
     gatewayInternalUrl,

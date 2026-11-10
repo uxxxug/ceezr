@@ -36,6 +36,7 @@ const PLAIN_SCREENS = {
     "offers",
     "job",
     "subscription",
+    "referrals",
     "activity",
     "vehicle",
     "documents",

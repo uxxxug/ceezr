@@ -270,6 +270,7 @@ describe("العناوينُ والوسوم — من القاموسِ في ال�
       "documents",
       "vehicle",
       "subscription",
+      "referrals",
       "support",
       "deductionTrace",
     ] as const;

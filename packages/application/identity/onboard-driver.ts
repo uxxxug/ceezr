@@ -34,6 +34,11 @@ import type { ServiceType } from "../../shared/kernel/index.ts";
 import { err, ok, type Result } from "../../shared/result/index.ts";
 import type { CityDirectory, DriverDirectory, SessionStore } from "../bots/types.ts";
 import type { PortFailureError } from "../ports/index.ts";
+import {
+  bindReferralAfterRegistration,
+  ensureDriverMarketerAfterRegistration,
+} from "../referral/hooks.ts";
+import type { ReferralStore } from "../referral/ports.ts";
 import type { OnboardingError } from "./onboard-rider.ts";
 import { authorizeViewer, type ResolveViewerDeps } from "./resolve-viewer.ts";
 
@@ -73,6 +78,12 @@ export interface DriverOnboardingDeps {
   readonly drivers: DriverDirectory;
   readonly cities: CityDirectory;
   readonly phoneProofs: DriverPhoneProofs;
+  /**
+   * منظومةُ الإحالاتِ — اختياريّةٌ: غيابُها = التسجيلُ كما كان. وحينَ تكونُ،
+   * يُثبَّتُ إسنادُ الإحالةِ الأولى بعدَ نجاحِ التسجيلِ (أفضلُ جهدٍ)، ثمَّ يُزوَّدُ
+   * السائقُ برابطِ إحالتِهِ فوراً — «كابتنٌ شريكٌ» بلا حسابٍ تسويقيٍّ منفصلٍ.
+   */
+  readonly referrals?: ReferralStore;
   readonly log?: (message: string, meta: Record<string, unknown>) => void;
 }
 
@@ -170,5 +181,17 @@ export async function onboardDriver(
     sessionId: viewer.value.sessionId,
     cityCode: city.code,
   });
+  // منظومةُ الإحالاتِ — بعدَ نجاحِ التسجيلِ لا معه: تثبيتُ الإسنادِ ثمَّ تزويدُ
+  // السائقِ برابطِ إحالتِهِ، وكلاهما أفضلُ جهدٍ لا يُفشِلُ تسجيلاً نجحَ أصلاً.
+  await bindReferralAfterRegistration(telegramUserId, "driver", "miniapp_direct", {
+    referrals: deps.referrals,
+    log: deps.log,
+  });
+  if (deps.referrals !== undefined) {
+    await ensureDriverMarketerAfterRegistration(String(registered.value.id), {
+      referrals: deps.referrals,
+      log: deps.log,
+    });
+  }
   return ok({ cityName: city.name });
 }

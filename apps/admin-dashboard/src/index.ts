@@ -135,6 +135,10 @@ export {
   renderRecoveryPage,
 } from "./pages/recovery.ts";
 export {
+  type ReferralsPageData,
+  renderReferralsPage,
+} from "./pages/referrals.ts";
+export {
   type CityGroupStatus,
   renderSettingsPage,
   type SettingRow,

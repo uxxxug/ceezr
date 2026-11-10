@@ -13,6 +13,7 @@ export type DriverEntryView =
   | { readonly kind: "job" }
   | { readonly kind: "activity" }
   | { readonly kind: "subscription" }
+  | { readonly kind: "referrals" }
   | { readonly kind: "vehicle" }
   | { readonly kind: "documents" }
   | { readonly kind: "support" }

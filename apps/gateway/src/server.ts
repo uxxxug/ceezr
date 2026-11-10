@@ -92,6 +92,7 @@ import {
 } from "./routes/payment-webhook.ts";
 import { createPolicyRoutes, type PolicyRouteDependencies } from "./routes/policy.ts";
 import { createQuoteRoutes, type QuoteRouteDependencies } from "./routes/quote.ts";
+import { createReferralRoutes, type ReferralRouteDependencies } from "./routes/referral.ts";
 import { createRidesRoutes, type RidesRouteDependencies } from "./routes/rides.ts";
 import { createSafetyRoutes, type SafetyRouteDependencies } from "./routes/safety.ts";
 import {
@@ -131,6 +132,11 @@ export interface ServerDependencies {
   readonly me?: MeDependencies;
   /** تسجيلُ الراكبِ من التطبيقِ المصغَّرِ (`ADR 0213`). */
   readonly onboarding?: OnboardingRouteDependencies;
+  /**
+   * مساراتُ منظومةِ الإحالاتِ — العامُّ منها (الهبوطُ) لا يحتاجُ سرَّ جلسةٍ،
+   * والمصادَقُّ (لوحةُ المسوّقِ) يُركَّبُ معه. غيابُ الحقلِ = لا مسارَ (`404`).
+   */
+  readonly referral?: ReferralRouteDependencies;
   /**
    * مسارا الموافقاتِ (`F2-01`) — اختياريّانِ بنفسِ المنطقِ: غيابُهما هنا = لا
    * مسارَ (`404`)، وحضورُهما بلا تبعياتٍ = تعطيلٌ معلَنٌ (`503`). ولا يُركَّبانِ
@@ -336,6 +342,9 @@ export function createServer(deps: ServerDependencies): Hono {
   }
   if (deps.onboarding !== undefined) {
     app.route("/", createOnboardingRoutes(deps.onboarding));
+  }
+  if (deps.referral !== undefined) {
+    app.route("/", createReferralRoutes(deps.referral));
   }
   if (deps.consents !== undefined) {
     app.route("/", createConsentRoutes(deps.consents));

@@ -32,6 +32,8 @@ import {
   settleNegotiation,
 } from "../dispatch/rotate-negotiation-turn.ts";
 import { PortFailureError } from "../ports/index.ts";
+import { bindReferralAfterRegistration } from "../referral/hooks.ts";
+import type { ReferralStore } from "../referral/ports.ts";
 import type { ReputationReader } from "../reputation/index.ts";
 import { type TriggerSosDeps, TriggerSosError, triggerSos } from "../safety/trigger-sos.ts";
 import {
@@ -154,6 +156,12 @@ export interface RiderBotDependencies {
   readonly trackingLinks?: IssueTrackingTokenDeps;
   /** SOS اختياري في الاختبارات القديمة، ومربوط دائماً في الحاوية الحية. */
   readonly safety?: { readonly trigger: TriggerSosDeps };
+  /**
+   * منظومةُ الإحالاتِ — اختياريّةٌ: غيابُها = التسجيلُ كما كان. وحينَ تكونُ،
+   * يُثبَّتُ إسنادُ الإحالةِ الأولى بعدَ نجاحِ التسجيلِ في الحوارِ، أفضلَ جهدٍ:
+   * إخفاقُهُ لا يُفشِلُ تسجيلاً نجحَ ولا يغيّرُ ردَّ الحوارِ.
+   */
+  readonly referrals?: ReferralStore;
   /**
    * `F16-01` — قارئُ السمعةِ لأمرِ `/rating`: السائقُ يقيّمُ الراكبَ أيضاً، فالسمعةُ
    * ليست حكراً على السائقين. اختياريٌّ بنفس منطق `safety`: غيابُهُ يردُّ «أمرٌ غيرُ
@@ -1456,6 +1464,12 @@ async function handleCitySelected(
     language: state.language,
   });
   if (!registered.ok) return technicalFailure(sender, state);
+
+  // منظومةُ الإحالاتِ — بعدَ نجاحِ التسجيلِ: تثبيتُ الإسنادِ (First-Touch) من
+  // لمسةِ الرابطِ العميقِ المحفوظةِ في القاعدةِ. أفضلُ جهدٍ لا يمنعُ الردَّ.
+  await bindReferralAfterRegistration(sender.telegramUserId, "customer", "bot_rider", {
+    referrals: deps.referrals,
+  });
 
   // askService هي من تحفظ الخطوة التالية — لا حفظان متتاليان للجلسة نفسها
   return [

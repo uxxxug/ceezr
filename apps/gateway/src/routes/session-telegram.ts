@@ -36,6 +36,9 @@ import {
   coalescedBootstrapPorts,
   type SessionBootstrapSnapshotReader,
 } from "../../../../packages/application/identity/session-bootstrap.ts";
+import { recordReferralStart } from "../../../../packages/application/referral/hooks.ts";
+import type { ReferralStore } from "../../../../packages/application/referral/ports.ts";
+import { referralCodeFromPayload } from "../../../../packages/application/referral/referral-links.ts";
 import type { RateLimiter } from "../rate-limit/fixed-window.ts";
 import { clientAddress, rateLimitRejection } from "../rate-limit/guard.ts";
 import { readBounded } from "./telegram-webhook.ts";
@@ -73,6 +76,13 @@ export interface SessionTelegramDependencies {
      */
     readonly snapshot?: SessionBootstrapSnapshotReader;
   };
+  /**
+   * منظومةُ الإحالاتِ — اختياريّةٌ: غيابُها = المبادلةُ كما كانت حرفاً. وحينَ يحملُ
+   * `start_param` الموقَّعُ كودَ إحالةٍ (`ref_CODE`) تُسجَّلُ لمسةُ الإسنادِ الأولى في
+   * القاعدةِ فوراً — **في القاعدةِ لا في المتصفحِ** — فلا يضيعَ الكودُ بينَ الدومينِ
+   * والبوتِ والميني‌آبِ مهما تنقّلَ. الخطّافُ أفضلُ جهدٍ: إخفاقُه لا يُسقِطُ المبادلةَ.
+   */
+  readonly referrals?: ReferralStore;
 }
 
 /**
@@ -206,6 +216,23 @@ export function createSessionTelegramRoutes(deps: SessionTelegramDependencies): 
     // فهو هدفُ هبوطٍ موقَّعٌ من تيليجرامَ نفسِهِ (لا ضميمةٌ خام) يقرؤه التطبيقُ للتموجيهِ
     // حينَ فُتِحَ برابطِ `startapp` من بطاقةِ قروبٍ (`ADR 0286`) — تموجيهٌ لا هويةٌ ولا
     // صلاحيةً: الهويّةُ من التوقيعِ وحده.
+    //
+    // منظومةُ الإحالاتِ: الكودُ الذي في `start_param` الموقَّعِ يُسجَّلُ هنا لمسةً
+    // أولى في القاعدةِ — أحسنُ موضعٍ يعرفُ فيه الهويّةُ والكودُ معاً وموثَّقَينِ.
+    // الخطّافُ بعدَ نجاحِ المبادلةِ وقبلَ الردِّ، وأفضلُ جهدٍ: لا يُسقِطُ الجلسةَ.
+    if (deps.referrals !== undefined && result.value.proof.startParam !== undefined) {
+      const referralCode = referralCodeFromPayload(result.value.proof.startParam);
+      if (referralCode !== null) {
+        await recordReferralStart(
+          {
+            telegramUserId: result.value.proof.telegramUserId,
+            code: referralCode,
+            channel: "miniapp_direct",
+          },
+          { referrals: deps.referrals, log: deps.log },
+        );
+      }
+    }
     const embedded = await bootstrapReads(deps.bootstrap, result.value.session.accessToken);
     return c.json(
       {

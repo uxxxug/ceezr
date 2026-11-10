@@ -35,13 +35,14 @@ export type DriverFlowScreen =
   | { readonly kind: "documents"; readonly focusDocType: string | null }
   | { readonly kind: "vehicle" }
   | { readonly kind: "subscription" }
+  | { readonly kind: "referrals" }
   | { readonly kind: "support" }
   | { readonly kind: "deductionTrace" };
 
 /** ما يُفتَحُ بفعلٍ عامٍّ من جذرٍ أو تدفّق — والبقيّةُ لها أفعالُها المقيَّدة. */
 export type DriverOpenable = Extract<
   DriverFlowScreen,
-  { readonly kind: "documents" | "vehicle" | "subscription" | "support" }
+  { readonly kind: "documents" | "vehicle" | "subscription" | "referrals" | "support" }
 >;
 
 export type DriverFlowState = ScreenStackState<DriverRootTab, DriverFlowScreen>;
@@ -95,6 +96,8 @@ export function initialDriverFlow(entry: DriverEntryView): DriverFlowState {
       return push(at("offers"), { kind: "documents", focusDocType: null });
     case "subscription":
       return push(at("offers"), { kind: "subscription" });
+    case "referrals":
+      return push(at("offers"), { kind: "referrals" });
     case "support":
       return push(at("offers"), { kind: "support" });
     case "vehicle":
@@ -172,6 +175,7 @@ export interface DriverFlowHandlers {
   readonly openDocuments: (focusDocType?: string) => void;
   readonly openVehicle: () => void;
   readonly openSubscription: () => void;
+  readonly openReferrals: () => void;
   readonly openSupport: () => void;
   readonly openDeductionTrace: () => void;
 }
@@ -193,6 +197,7 @@ export function driverFlowHandlers(
       dispatch({ type: "open", screen: { kind: "documents", focusDocType: focusDocType ?? null } }),
     openVehicle: () => dispatch({ type: "open", screen: { kind: "vehicle" } }),
     openSubscription: () => dispatch({ type: "open", screen: { kind: "subscription" } }),
+    openReferrals: () => dispatch({ type: "open", screen: { kind: "referrals" } }),
     openSupport: () => dispatch({ type: "open", screen: { kind: "support" } }),
     openDeductionTrace: () => dispatch({ type: "openDeductionTrace" }),
   };
@@ -210,6 +215,7 @@ export const DRIVER_TITLE_KEY: Readonly<Record<DriverRootTab | DriverFlowScreen[
     documents: "driver.documents.title",
     vehicle: "driver.vehicle.title",
     subscription: "driver.subscription.title",
+    referrals: "driver.referrals.title",
     support: "driver.support.title",
     deductionTrace: "driver.support.deductionTrace.title",
   };

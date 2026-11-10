@@ -22,6 +22,8 @@ import { parseFullName } from "../../domain/identity/value-objects.ts";
 import { MINIAPP_LANGUAGES } from "../../shared/i18n/miniapp/index.ts";
 import { err, ok, type Result } from "../../shared/result/index.ts";
 import type { CityDirectory, CityRef, RiderDirectory } from "../bots/types.ts";
+import { bindReferralAfterRegistration } from "../referral/hooks.ts";
+import type { ReferralStore } from "../referral/ports.ts";
 import type { DriverPhoneProofs } from "./onboard-driver.ts";
 import {
   type AuthorizedViewer,
@@ -36,6 +38,12 @@ export interface OnboardingDeps {
   readonly cities: CityDirectory;
   /** إثباتُ رقمِ السائقِ من بوتِه — غيابُه يُبقي شاشةَ السائقِ بلا تسجيل (`PRD-105`). */
   readonly driverPhoneProofs?: DriverPhoneProofs;
+  /**
+   * منظومةُ الإحالاتِ — اختياريّةٌ: غيابُها = التسجيلُ كما كان. وحينَ تكونُ، يُثبَّتُ
+   * إسنادُ الإحالةِ الأولى (First-Touch) بعدَ نجاحِ التسجيلِ، أفضلَ جهدٍ: لا يُفشِلُهُ
+   * ولا يُؤخِّرُهُ ولا يظهرُ للعميلِ بأثرٍ.
+   */
+  readonly referrals?: ReferralStore;
   readonly log?: (message: string, meta: Record<string, unknown>) => void;
 }
 
@@ -156,6 +164,12 @@ export async function onboardRider(
   deps.log?.("onboarding.rider_registered", {
     sessionId: viewer.value.sessionId,
     cityCode: city.code,
+  });
+  // منظومةُ الإحالاتِ — بعدَ نجاحِ التسجيلِ لا معه: تثبيتُ الإسنادِ (First-Touch)
+  // قراءةٌ لاحقةٌ للقاعدةِ، وإخفاقُهُ لا يُفشِلُ تسجيلاً نجحَ أصلاً.
+  await bindReferralAfterRegistration(viewer.value.telegramUserId, "customer", "miniapp_direct", {
+    referrals: deps.referrals,
+    log: deps.log,
   });
   return ok({ cityName: city.name });
 }

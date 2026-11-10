@@ -144,6 +144,7 @@ import {
   type OperationalMetrics,
 } from "../../../packages/infrastructure/observability/index.ts";
 import { createSettingsRepository } from "../../../packages/infrastructure/policy/settings-repository.ts";
+import { createReferralStore } from "../../../packages/infrastructure/referral/referral-store.ts";
 import {
   createRatingFlagPort,
   createRatingPort,
@@ -1137,6 +1138,9 @@ export function buildContainer(config: AppConfig, overrides: ContainerOverrides 
     drivers,
     cities,
     settings,
+    // منظومةُ الإحالاتِ — تثبيتُ الإسنادِ عندَ تسجيلِ السائقِ في الحوارِ، وتزويدُهُ
+    // برابطِ إحالتِهِ فورَها، وتسجيلُ لمسةِ `ref_[CODE]` في `/start`.
+    referrals: createReferralStore(sql),
     subscriptions: createSubscriptionReader(sql),
     trial: createTrialRpc(sql),
     // تغييرات الاشتراك (أمر المالك 2026-08-12): الإلغاء آخرَ الدورة، والتراجع
@@ -1264,6 +1268,9 @@ export function buildContainer(config: AppConfig, overrides: ContainerOverrides 
     riders,
     cities,
     orders: orderCancellation,
+    // منظومةُ الإحالاتِ — تثبيتُ الإسنادِ عندَ تسجيلِ الراكبِ في الحوارِ، وتسجيلُ
+    // لمسةِ `ref_[CODE]` في `/start`.
+    referrals: createReferralStore(sql),
     rides,
     activeOrdersOf: createActiveOrdersLookup(sql),
     pastOrdersOf: createPastOrdersLookup(sql),
