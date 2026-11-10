@@ -107,10 +107,12 @@ describe("مصفوفةُ الهجرةِ — الحالةُ الحاضرةُ في
   // السابعُ)، `NONE` في الموجةِ ٠ لأنَّ وجهتَه `KEEP` لـMOVE تبعاً لدليلِ تسليمِ أحداثِ الرحلةِ.
   // ثمَّ من 72 إلى **73** بجدولِ `order_chat_attachments` (`WR-34` · ADR 0305)، `NONE` في
   // الموجةِ ٠ لأنَّ مرفقَ المحادثةِ أثرُ تنفيذٍ يملكُه MOVE كأختِه `order_messages`.
+  // ثمَّ من 84 إلى **85** بجدولِ `referral_marketer_recruitments` (`WR-48` · ADR 0311)، `NONE`
+  // في الموجةِ ٠ لأنَّ علاقةَ الاستقطابِ امتدادٌ لنظامِ الإحالاتِ القائمِ الباقي `KEEP`.
   // والأرقامُ السابقةُ محفوظةٌ لا ممحوّةٌ (`ح-8`).
   it("تغطّي كلَّ جدولٍ في جردِ الحدودِ بلا زيادةٍ", () => {
-    expect(WASLA_MIGRATION_MATRIX.length).toBe(84);
-    expect(new Set(WASLA_MIGRATION_MATRIX.map((e) => e.table)).size).toBe(84);
+    expect(WASLA_MIGRATION_MATRIX.length).toBe(85);
+    expect(new Set(WASLA_MIGRATION_MATRIX.map((e) => e.table)).size).toBe(85);
   });
 
   it("لا مُدخلَ يدّعي تنفيذاً اليومَ — ولا خطّةَ عمودٍ", () => {

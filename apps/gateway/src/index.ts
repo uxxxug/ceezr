@@ -764,6 +764,13 @@ const referralLinkDeps = async () => ({
   landingBaseUrl: config.miniAppUrl ?? "https://app.waslareev.dpdns.org",
   riderBotUsername: (await botUsernameProvider(config.riderBotToken)()) ?? "ODD_R_BOT",
   driverBotUsername: (await botUsernameProvider(config.driverBotToken)()) ?? "ODD_D_BOT",
+  // `WR-48`: رابطُ استقطابِ المسوّقينَ على بوتِ الشركاءِ — يُعرَضُ متى كانَ البوتُ مُعَدّاً.
+  ...(config.partnersBot == null
+    ? {}
+    : {
+        partnersBotUsername:
+          (await botUsernameProvider(config.partnersBot.token)()) ?? "OVVVOG_BOT",
+      }),
 });
 
 /**
@@ -1852,6 +1859,7 @@ const app = createServer({
           panelUrl: partnersPanelUrl,
           log,
           campaigns: partnerCampaignStore,
+          referrals: referralStore,
           rateLimits: {
             probes: limiterFor("POST", "/webhook/telegram/partners/hook", "عنوانُ العميلِ"),
             users: limiterFor("POST", "/webhook/telegram/partners/hook", "مستخدمُ تيليجرامَ"),

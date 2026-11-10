@@ -465,6 +465,7 @@ export const WASLA_MIGRATION_MATRIX: readonly MatrixEntry[] = [
   { ...noMigration("referral_audit_log") },
   { ...noMigration("referral_campaigns") },
   { ...noMigration("referral_codes") },
+  { ...noMigration("referral_marketer_recruitments") },
   { ...noMigration("referral_marketers") },
   { ...noMigration("referral_order_events") },
   { ...noMigration("referral_progress") },

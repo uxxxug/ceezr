@@ -188,6 +188,9 @@ function fakeStore(): { store: ReferralStore; visits: unknown[] } {
     marketerReferrals: async () => ok([]),
     registerIndependentMarketer: async () =>
       ok({ ok: true as const, created: true, marketerId: "m2", code: "XYZ98" }),
+    recordRecruitStart: async () =>
+      ok({ deduplicated: false, self: false, alreadyMarketer: false }),
+    marketerRecruitment: async () => ok(null),
   };
   return { store, visits };
 }

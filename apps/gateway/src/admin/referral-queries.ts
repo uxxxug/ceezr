@@ -326,3 +326,350 @@ export async function adminReassignAttribution(
   `;
   return readWrite(rows[0]?.result);
 }
+
+// ---------------------------------------------------------------------------
+// `WR-48` — استقطابُ المسوّقين: العلاقاتُ وتقدّمُ العشرةِ ومكافأةُ ١٠٠ ريالٍ
+// ---------------------------------------------------------------------------
+
+/** مرشِّحاتُ قائمةِ العلاقات — كلُّها اختياريّةٌ وتُمرَّرُ معاملاتٍ لا نصّاً. */
+export interface RecruitmentFilters {
+  /** اسمُ صاحبِ الدعوةِ أو كودُه (جزئيٌّ، بلا حساسيّةِ حالة). */
+  readonly recruiter?: string | null;
+  /** اسمُ المسوّقِ المستقطَبِ أو كودُه. */
+  readonly recruit?: string | null;
+  /** تاريخُ الإسنادِ من/إلى `YYYY-MM-DD`. */
+  readonly from?: string | null;
+  readonly to?: string | null;
+  /**
+   * الحالةُ: تقدّمٌ (`zero` · `in_progress` · `completed`) أو حالةُ علاقةٍ
+   * (`reassigned` · `removed` · `suspended`) أو حالةُ مكافأةٍ (`pending` … `rejected`).
+   */
+  readonly status?: string | null;
+}
+
+export const RECRUITMENT_STATUS_FILTERS = [
+  "zero",
+  "in_progress",
+  "completed",
+  "suspended",
+  "reassigned",
+  "removed",
+  "pending",
+  "under_review",
+  "approved",
+  "payable",
+  "paid",
+  "reversed",
+  "rejected",
+] as const;
+
+export interface RecruitmentRow {
+  readonly id: string;
+  readonly recruiterId: string;
+  readonly recruiterName: string;
+  readonly recruiterCode: string | null;
+  readonly recruitId: string;
+  readonly recruitName: string;
+  readonly recruitCode: string | null;
+  readonly recruitStatus: string;
+  readonly status: string;
+  readonly source: string;
+  readonly flags: readonly string[];
+  readonly qualifiedDrivers: number;
+  readonly qualifiedCustomers: number;
+  readonly qualifiedTotal: number;
+  readonly required: number;
+  readonly thresholdReachedAt: Date | null;
+  readonly ledgerId: string | null;
+  readonly rewardStatus: string | null;
+  readonly rewardAmount: number | null;
+  readonly rewardReason: string | null;
+  readonly attributedAt: Date;
+}
+
+const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
+
+function cleanFilter(value: string | null | undefined): string | null {
+  if (typeof value !== "string") return null;
+  const trimmed = value.trim();
+  return trimmed === "" ? null : trimmed.slice(0, 60);
+}
+
+const asDate = (value: unknown): Date => (value instanceof Date ? value : new Date(String(value)));
+
+export async function listMarketerRecruitments(
+  sql: Sql,
+  cityId: string,
+  filters: RecruitmentFilters = {},
+): Promise<readonly RecruitmentRow[]> {
+  const recruiter = cleanFilter(filters.recruiter);
+  const recruit = cleanFilter(filters.recruit);
+  const from = cleanFilter(filters.from);
+  const to = cleanFilter(filters.to);
+  const status = cleanFilter(filters.status);
+  const fromDate = from !== null && DATE_PATTERN.test(from) ? from : null;
+  const toDate = to !== null && DATE_PATTERN.test(to) ? to : null;
+  const statusFilter =
+    status !== null && (RECRUITMENT_STATUS_FILTERS as readonly string[]).includes(status)
+      ? status
+      : null;
+  const rows = await sql<
+    {
+      id: string;
+      recruiter_id: string;
+      recruiter_name: string;
+      recruiter_code: string | null;
+      recruit_id: string;
+      recruit_name: string;
+      recruit_code: string | null;
+      recruit_status: string;
+      status: string;
+      source: string;
+      flags: string[] | null;
+      counts: { drivers?: number; customers?: number; total?: number } | string | null;
+      required: number;
+      threshold_reached_at: Date | null;
+      ledger_id: string | null;
+      reward_status: string | null;
+      reward_amount: number | null;
+      reward_reason: string | null;
+      attributed_at: Date;
+    }[]
+  >`
+    with base as (
+      select r.*,
+             rm.full_name as recruiter_name, rm.id as recruiter_id,
+             (select c.code from referral_codes c
+               where c.marketer_id = rm.id and c.status = 'active'
+               order by c.created_at limit 1) as recruiter_code,
+             nm.full_name as recruit_name, nm.id as recruit_id, nm.status as recruit_status,
+             (select c.code from referral_codes c
+               where c.marketer_id = nm.id and c.status = 'active'
+               order by c.created_at limit 1) as recruit_code,
+             referral_recruit_qualified_counts(nm.id) as counts,
+             l.id as ledger_id, l.status::text as reward_status,
+             l.amount as reward_amount, l.reason as reward_reason
+        from referral_marketer_recruitments r
+        join referral_marketers rm on rm.id = r.recruiter_marketer_id
+        join referral_marketers nm on nm.id = r.recruit_marketer_id
+        left join lateral (
+          select l.* from commission_ledger l
+           where l.recruitment_id = r.id and l.kind = 'marketer_recruitment'
+           order by (l.status <> 'reversed') desc, l.created_at desc
+           limit 1
+        ) l on true
+       where r.city_id = ${cityId}::uuid
+         and (${recruiter}::text is null
+              or rm.full_name ilike '%' || ${recruiter}::text || '%'
+              or exists (select 1 from referral_codes c
+                          where c.marketer_id = rm.id and c.code ilike ${recruiter}::text || '%'))
+         and (${recruit}::text is null
+              or nm.full_name ilike '%' || ${recruit}::text || '%'
+              or exists (select 1 from referral_codes c
+                          where c.marketer_id = nm.id and c.code ilike ${recruit}::text || '%'))
+         and (${fromDate}::date is null or r.attributed_at >= ${fromDate}::date)
+         and (${toDate}::date is null or r.attributed_at < ${toDate}::date + 1)
+    )
+    select id, recruiter_id, recruiter_name, recruiter_code, recruit_id, recruit_name,
+           recruit_code, recruit_status, status::text as status, source::text as source,
+           flags, counts, required_qualified as required, threshold_reached_at,
+           ledger_id, reward_status, reward_amount, reward_reason, attributed_at
+      from base
+     where ${statusFilter}::text is null
+        or (${statusFilter}::text = 'zero' and status = 'active' and (counts->>'total')::int = 0)
+        or (${statusFilter}::text = 'in_progress' and status = 'active'
+            and (counts->>'total')::int between 1 and required_qualified - 1)
+        or (${statusFilter}::text = 'completed' and status = 'active'
+            and (counts->>'total')::int >= required_qualified)
+        or (${statusFilter}::text = 'suspended' and recruit_status <> 'active')
+        or (${statusFilter}::text in ('reassigned', 'removed') and status::text = ${statusFilter}::text)
+        or reward_status = ${statusFilter}::text
+     order by attributed_at desc
+     limit 200
+  `;
+  return rows.map((r) => {
+    const counts =
+      typeof r.counts === "string"
+        ? (JSON.parse(r.counts) as Record<string, unknown>)
+        : ((r.counts ?? {}) as Record<string, unknown>);
+    return {
+      id: String(r.id),
+      recruiterId: String(r.recruiter_id),
+      recruiterName: String(r.recruiter_name),
+      recruiterCode: r.recruiter_code === null ? null : String(r.recruiter_code),
+      recruitId: String(r.recruit_id),
+      recruitName: String(r.recruit_name),
+      recruitCode: r.recruit_code === null ? null : String(r.recruit_code),
+      recruitStatus: String(r.recruit_status),
+      status: String(r.status),
+      source: String(r.source),
+      flags: Array.isArray(r.flags) ? r.flags.map(String) : [],
+      qualifiedDrivers: Number(counts.drivers ?? 0),
+      qualifiedCustomers: Number(counts.customers ?? 0),
+      qualifiedTotal: Number(counts.total ?? 0),
+      required: Number(r.required),
+      thresholdReachedAt: r.threshold_reached_at === null ? null : asDate(r.threshold_reached_at),
+      ledgerId: r.ledger_id === null ? null : String(r.ledger_id),
+      rewardStatus: r.reward_status === null ? null : String(r.reward_status),
+      rewardAmount: r.reward_amount === null ? null : Number(r.reward_amount),
+      rewardReason: r.reward_reason === null ? null : String(r.reward_reason),
+      attributedAt: asDate(r.attributed_at),
+    };
+  });
+}
+
+export interface RecruitmentStats {
+  readonly total: number;
+  readonly active: number;
+  readonly zero: number;
+  readonly inProgress: number;
+  readonly completed: number;
+  readonly rewardsTotal: number;
+  readonly rewardsPending: number;
+  readonly rewardsApproved: number;
+  readonly rewardsPaid: number;
+}
+
+/** الإحصائيّاتُ العامّةُ للاستقطابِ في مدينةٍ — علاقاتٌ فعّالةٌ ومبالغُ الدفترِ بالنوعِ الجديدِ وحدَه. */
+export async function recruitmentStats(sql: Sql, cityId: string): Promise<RecruitmentStats> {
+  const rows = await sql<
+    {
+      total: number;
+      active: number;
+      zero: number;
+      in_progress: number;
+      completed: number;
+      rewards_total: number;
+      rewards_pending: number;
+      rewards_approved: number;
+      rewards_paid: number;
+    }[]
+  >`
+    with rel as (
+      select r.required_qualified,
+             nm.status as recruit_status,
+             (referral_recruit_qualified_counts(r.recruit_marketer_id)->>'total')::int as total
+        from referral_marketer_recruitments r
+        join referral_marketers nm on nm.id = r.recruit_marketer_id
+       where r.city_id = ${cityId}::uuid and r.status = 'active'
+    ), led as (
+      select l.status::text as status, l.amount, l.payout_id
+        from commission_ledger l
+       where l.city_id = ${cityId}::uuid and l.kind = 'marketer_recruitment'
+    )
+    select (select count(*) from rel)::int as total,
+           (select count(*) from rel where recruit_status = 'active' and total > 0)::int as active,
+           (select count(*) from rel where total = 0)::int as zero,
+           (select count(*) from rel where total between 1 and required_qualified - 1)::int as in_progress,
+           (select count(*) from rel where total >= required_qualified)::int as completed,
+           (select coalesce(sum(amount), 0) from led
+             where status not in ('reversed', 'rejected')) as rewards_total,
+           (select coalesce(sum(amount), 0) from led
+             where status in ('pending', 'under_review')) as rewards_pending,
+           (select coalesce(sum(amount), 0) from led
+             where status in ('approved', 'payable') and payout_id is null) as rewards_approved,
+           (select coalesce(sum(amount), 0) from led where status = 'paid') as rewards_paid
+  `;
+  const r = rows[0];
+  return {
+    total: Number(r?.total ?? 0),
+    active: Number(r?.active ?? 0),
+    zero: Number(r?.zero ?? 0),
+    inProgress: Number(r?.in_progress ?? 0),
+    completed: Number(r?.completed ?? 0),
+    rewardsTotal: Number(r?.rewards_total ?? 0),
+    rewardsPending: Number(r?.rewards_pending ?? 0),
+    rewardsApproved: Number(r?.rewards_approved ?? 0),
+    rewardsPaid: Number(r?.rewards_paid ?? 0),
+  };
+}
+
+export interface ReferralAuditRow {
+  readonly id: string;
+  readonly actor: string;
+  readonly action: string;
+  readonly entity: string;
+  readonly entityId: string | null;
+  readonly reason: string | null;
+  readonly createdAt: Date;
+}
+
+/** أفعالُ السجلِّ الإداريِّ الخاصّةُ بالاستقطابِ وحالةِ المسوّق. */
+export const RECRUITMENT_AUDIT_ACTIONS = [
+  "reassign_recruitment",
+  "remove_recruitment",
+  "recruitment_bonus_held",
+  "recruitment_bonus_reversed",
+  "recruitment_bonus_paid_below_threshold",
+  "suspend_marketer",
+  "reinstate_marketer",
+] as const;
+
+export async function listRecruitmentAudit(
+  sql: Sql,
+  cityId: string,
+): Promise<readonly ReferralAuditRow[]> {
+  const actions = [...RECRUITMENT_AUDIT_ACTIONS];
+  const rows = await sql<
+    {
+      id: string;
+      actor: string;
+      action: string;
+      entity: string;
+      entity_id: string | null;
+      reason: string | null;
+      created_at: Date;
+    }[]
+  >`
+    select id, actor, action, entity, entity_id, reason, created_at
+      from referral_audit_log
+     where city_id = ${cityId}::uuid and action = any(${actions}::text[])
+     order by created_at desc
+     limit 50
+  `;
+  return rows.map((r) => ({
+    id: String(r.id),
+    actor: String(r.actor),
+    action: String(r.action),
+    entity: String(r.entity),
+    entityId: r.entity_id === null ? null : String(r.entity_id),
+    reason: r.reason === null ? null : String(r.reason),
+    createdAt: asDate(r.created_at),
+  }));
+}
+
+/**
+ * تصحيحُ علاقةِ استقطابٍ: نقلُ المسوّقِ المستقطَبِ إلى صاحبِ دعوةٍ آخرَ أو فكُّ العلاقةِ
+ * (`newRecruiterId = null`). القديمُ يُوسَمُ ولا يُحذف، والمكافأةُ غيرُ المصروفةِ تُعكَس،
+ * والسببُ والمنفِّذُ والوقتُ في سجلِّ التدقيق.
+ */
+export async function adminReassignRecruitment(
+  sql: Sql,
+  recruitMarketerId: string,
+  newRecruiterId: string | null,
+  reason: string,
+  actor: string,
+): Promise<ReferralWriteOutcome> {
+  const rows = await sql<{ result: unknown }[]>`
+    select referral_reassign_recruitment(
+      ${recruitMarketerId}::uuid, ${newRecruiterId}::uuid, ${reason}::text, ${actor}::text
+    ) as result
+  `;
+  return readWrite(rows[0]?.result);
+}
+
+/** تعليقُ مسوّقٍ مشتبهٍ بهِ أو إعادتُه — التعليقُ يحوّلُ مكافآتِه غيرَ المصروفةِ إلى المراجعة. */
+export async function adminSetMarketerStatus(
+  sql: Sql,
+  marketerId: string,
+  status: "active" | "suspended",
+  reason: string,
+  actor: string,
+): Promise<ReferralWriteOutcome> {
+  const rows = await sql<{ result: unknown }[]>`
+    select referral_set_marketer_status(
+      ${marketerId}::uuid, ${status}::text, ${reason}::text, ${actor}::text
+    ) as result
+  `;
+  return readWrite(rows[0]?.result);
+}

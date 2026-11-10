@@ -54,6 +54,13 @@
 ومنذُ WR-47 (ADR 0310): `/start partner-<ig|fb|tt|tg|wa|xx>[-<حملة>]` يفتحُ اللوحةَ بـ`?src=&cmp=`
 ويُعَدُّ `bot_start`. و`POST /v1/partner/campaign-event` `{stage, src, cmp}` عامٌّ محدودٌ (30/دقيقة):
 `landing_visit` · `telegram_click` · `panel_open` · `register_start` ⇒ **201**، وغيرُها **400**، و**202** بلا مخزن.
+ومنذُ WR-48 (ADR 0311): `/start partner_<CODE>` دعوةُ مسوّقٍ لمسوّق — يُسجِّلُ الويبهوكُ زيارةً بـ`from.id`
+(`referral_visits.target = 'marketer'`) ويفتحُ اللوحةَ بـ`?inv=<CODE>`. و`POST /v1/partner/register` يقبلُ
+`inviteCode` اختياريّاً (يُسجَّلُ بهويّةِ الجلسةِ لا الجسم) ويُعيدُ `recruited`. و`GET /v1/referral/panel/recruits`
+(جلسةٌ · 401 بلا جلسة · 403 `NOT_A_MARKETER`) ⇒ `{ ok, link, code, required, reward, opened, stats, rewards, items[] }`،
+وكلُّ صفٍّ: `displayName` · `partnerCode` · `qualifiedDrivers` · `qualifiedCustomers` · `qualifiedTotal` · `required` ·
+`progress` · `recruitActive` · `rewardStatus` · `joinedAt` — بلا هاتفٍ ولا تيليجرامَ ولا مبالغ. والإدارة:
+`POST /admin/referrals/recruitment/reassign` و`POST /admin/referrals/marketers/:id/status` (CSRF · سببٌ إلزاميّ).
 
 **المصادقة:** ترويسة `x-telegram-bot-api-secret-token` تُطابَق بمقارنة زمن ثابت
 مع `TELEGRAM_WEBHOOK_SECRET`.

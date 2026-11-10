@@ -150,9 +150,14 @@ import {
   adminDecideCommission,
   adminPayCommissions,
   adminReassignAttribution,
+  adminReassignRecruitment,
+  adminSetMarketerStatus,
   listCommissionLedger,
+  listMarketerRecruitments,
+  listRecruitmentAudit,
   listReferralAttributions,
   listReferralMarketers,
+  recruitmentStats,
 } from "../admin/referral-queries.ts";
 import { createAdminSecurityHeaders } from "../admin/security-headers.ts";
 import type { RateLimiter } from "../rate-limit/fixed-window.ts";
@@ -1654,11 +1659,23 @@ export function createAdminUiRoutes(deps: AdminUiDependencies): Hono<AdminEnv> {
     const cityId = requested ?? c.get("admin").cityId;
     const options = toCityGroupStatuses(cities);
     const cityName = options.find((city) => city.id === cityId)?.nameAr ?? "—";
-    const [marketers, ledger, attributions] = await Promise.all([
-      listReferralMarketers(deps.sql, cityId),
-      listCommissionLedger(deps.sql, cityId),
-      listReferralAttributions(deps.sql, cityId),
-    ]);
+    // `WR-48`: مرشِّحاتُ قسمِ الاستقطابِ — صاحبُ الدعوةِ والمستقطَبُ والتاريخُ والحالةُ.
+    const recruitFilters = {
+      recruiter: c.req.query("rc_recruiter") ?? null,
+      recruit: c.req.query("rc_recruit") ?? null,
+      from: c.req.query("rc_from") ?? null,
+      to: c.req.query("rc_to") ?? null,
+      status: c.req.query("rc_status") ?? null,
+    };
+    const [marketers, ledger, attributions, recruitments, recruitStats, recruitAudit] =
+      await Promise.all([
+        listReferralMarketers(deps.sql, cityId),
+        listCommissionLedger(deps.sql, cityId),
+        listReferralAttributions(deps.sql, cityId),
+        listMarketerRecruitments(deps.sql, cityId, recruitFilters),
+        recruitmentStats(deps.sql, cityId),
+        listRecruitmentAudit(deps.sql, cityId),
+      ]);
 
     return page(
       c,
@@ -1671,9 +1688,85 @@ export function createAdminUiRoutes(deps: AdminUiDependencies): Hono<AdminEnv> {
         marketers,
         ledger,
         attributions,
+        recruitments,
+        recruitStats,
+        recruitAudit,
+        recruitFilters,
         csrfToken: c.get("csrfToken"),
       }),
     );
+  });
+
+  /**
+   * `WR-48`: تصحيحُ علاقةِ استقطابٍ — نقلُ المسوّقِ المستقطَبِ إلى صاحبِ دعوةٍ آخرَ أو فكُّها.
+   * لا حذفَ: القديمُ يُوسَمُ، ومكافأتُه غيرُ المصروفةِ تُعكَسُ، والسببُ والمنفِّذُ في التدقيق.
+   */
+  app.post("/referrals/recruitment/reassign", async (c) => {
+    const checked = await requireCsrf(c);
+    if (!checked.ok) return checked.response;
+
+    const recruitId = formText(checked.form, "recruit_id");
+    const recruiterRaw = formText(checked.form, "recruiter_id");
+    const reason = formText(checked.form, "reason");
+    if (recruitId === null || !UUID_PATTERN.test(recruitId)) {
+      return c.text("INVALID_MARKETER_ID", HTML_UNPROCESSABLE);
+    }
+    const recruiterId = recruiterRaw === null || recruiterRaw.trim() === "" ? null : recruiterRaw;
+    if (recruiterId !== null && !UUID_PATTERN.test(recruiterId)) {
+      return c.text("INVALID_MARKETER_ID", HTML_UNPROCESSABLE);
+    }
+    if (reason === null || reason.trim().length < 3) {
+      return c.text("REASON_REQUIRED", HTML_UNPROCESSABLE);
+    }
+    const reassigned = await adminReassignRecruitment(
+      deps.sql,
+      recruitId,
+      recruiterId,
+      reason,
+      c.get("admin").telegramId,
+    );
+    if (!reassigned.ok) {
+      log("admin.recruitment_reassign_rejected", { recruitId, reason: reassigned.error });
+      return c.redirect(
+        `/admin/referrals?code=${encodeURIComponent(reassigned.error ?? "UNKNOWN")}`,
+        SEE_OTHER,
+      );
+    }
+    log("admin.recruitment_reassigned", { recruitId, removed: recruiterId === null });
+    return c.redirect("/admin/referrals", SEE_OTHER);
+  });
+
+  /** `WR-48`: تعليقُ مسوّقٍ مشتبهٍ بهِ أو إعادتُه — مكافآتُه غيرُ المصروفةِ تنتقلُ للمراجعة. */
+  app.post("/referrals/marketers/:id/status", async (c) => {
+    const checked = await requireCsrf(c);
+    if (!checked.ok) return checked.response;
+
+    const marketerId = c.req.param("id");
+    if (!UUID_PATTERN.test(marketerId)) return c.text("INVALID_MARKETER_ID", HTML_UNPROCESSABLE);
+    const status = formText(checked.form, "status");
+    if (status !== "active" && status !== "suspended") {
+      return c.text("INVALID_STATUS", HTML_UNPROCESSABLE);
+    }
+    const reason = formText(checked.form, "reason");
+    if (reason === null || reason.trim().length < 3) {
+      return c.text("REASON_REQUIRED", HTML_UNPROCESSABLE);
+    }
+    const changed = await adminSetMarketerStatus(
+      deps.sql,
+      marketerId,
+      status,
+      reason,
+      c.get("admin").telegramId,
+    );
+    if (!changed.ok) {
+      log("admin.marketer_status_rejected", { marketerId, reason: changed.error });
+      return c.redirect(
+        `/admin/referrals?code=${encodeURIComponent(changed.error ?? "UNKNOWN")}`,
+        SEE_OTHER,
+      );
+    }
+    log("admin.marketer_status_changed", { marketerId, status });
+    return c.redirect("/admin/referrals", SEE_OTHER);
   });
 
   /** قرارٌ على بندِ دفترٍ — الرفضُ يُعلَّلُ وجوباً والبندُ المنتهيُّ يُرفضُ منَ القاعدةِ. */

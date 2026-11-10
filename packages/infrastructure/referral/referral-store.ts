@@ -10,11 +10,14 @@
 
 import type {
   BindOutcome,
+  CommissionStatus,
   DriverMarketerProvision,
   IndependentMarketerRegistration,
   IndependentRegistrationFailure,
   MarketerReferralItem,
   MarketerSummary,
+  RecruitItem,
+  RecruitmentPanel,
   ReferralChannel,
   ReferralKind,
   ReferralStore,
@@ -395,8 +398,98 @@ export function createReferralStore(sql: Sql): ReferralStore {
         created: result.created === true,
         marketerId: asString(result.marketer_id),
         code: typeof result.code === "string" && result.code !== "" ? result.code : null,
+        recruited: result.recruited === true,
       };
       return ok(registration);
+    },
+
+    recordRecruitStart: async (input) => {
+      if (!TELEGRAM_ID_PATTERN.test(input.telegramId)) return err("STORE_ERROR");
+      if (!isValidReferralCode(input.code)) return err("CODE_NOT_FOUND");
+      let result: RawJsonb | null;
+      try {
+        result = await callRpc(
+          sql,
+          `select referral_record_recruit_start($1::bigint, $2::text, $3::text) as result`,
+          [input.telegramId, input.code, input.campaignKey],
+        );
+      } catch {
+        return err("STORE_ERROR");
+      }
+      if (result === null) return err("STORE_ERROR");
+      if (result.ok === true) {
+        return ok({
+          deduplicated: result.deduplicated === true,
+          self: result.self === true,
+          alreadyMarketer: result.already_marketer === true,
+        });
+      }
+      const error = asString(result.error);
+      if (error === "CODE_NOT_FOUND" || error === "MARKETER_SUSPENDED") return err(error);
+      return err("STORE_ERROR");
+    },
+
+    marketerRecruitment: async (input) => {
+      if (!TELEGRAM_ID_PATTERN.test(input.marketerTelegramId)) return err("STORE_ERROR");
+      let result: RawJsonb | null;
+      try {
+        result = await callRpc(
+          sql,
+          `select case when x.id is null then null
+                       else referral_marketer_recruitment_panel(x.id, $2::int, $3::int) end as result
+             from (select (select id from referral_marketers
+                            where telegram_id = $1::bigint limit 1) as id) x`,
+          [input.marketerTelegramId, input.limit, input.offset],
+        );
+      } catch {
+        return err("STORE_ERROR");
+      }
+      if (result === null) return ok(null);
+      if (result.ok !== true) return err("STORE_ERROR");
+      const stats = (result.stats ?? {}) as RawJsonb;
+      const rewards = (result.rewards ?? {}) as RawJsonb;
+      const rawItems = Array.isArray(result.items) ? (result.items as readonly RawJsonb[]) : [];
+      const items: readonly RecruitItem[] = rawItems.map((item) => ({
+        displayName: asString(item.display_name),
+        partnerCode: asString(item.partner_code),
+        qualifiedDrivers: asNumber(item.qualified_drivers),
+        qualifiedCustomers: asNumber(item.qualified_customers),
+        qualifiedTotal: asNumber(item.qualified_total),
+        required: asNumber(item.required),
+        progress:
+          item.progress === "completed"
+            ? "completed"
+            : item.progress === "in_progress"
+              ? "in_progress"
+              : "none",
+        recruitActive: item.recruit_active === true,
+        rewardStatus:
+          typeof item.reward_status === "string" ? (item.reward_status as CommissionStatus) : null,
+        joinedAt: asString(item.joined_at),
+      }));
+      const panel: RecruitmentPanel = {
+        code: asString(result.code),
+        required: asNumber(result.required),
+        reward: asNumber(result.reward),
+        opened: asNumber(result.opened),
+        stats: {
+          registered: asNumber(stats.registered),
+          approved: asNumber(stats.approved),
+          started: asNumber(stats.started),
+          zeroQualified: asNumber(stats.zero_qualified),
+          inProgress: asNumber(stats.in_progress),
+          completed: asNumber(stats.completed),
+        },
+        rewards: {
+          dueCount: asNumber(rewards.due_count),
+          dueAmount: asNumber(rewards.due_amount),
+          paidCount: asNumber(rewards.paid_count),
+          paidAmount: asNumber(rewards.paid_amount),
+          currency: asString(rewards.currency) || "SAR",
+        },
+        items,
+      };
+      return ok(panel);
     },
   };
 }

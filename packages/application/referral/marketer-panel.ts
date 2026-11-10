@@ -14,10 +14,12 @@ import type { MiniAppSessionReader } from "../identity/ports.ts";
 import type {
   MarketerReferralItem,
   MarketerSummary,
+  RecruitmentPanel,
   ReferralKind,
   ReferralStore,
 } from "./ports.ts";
 import {
+  isValidReferralCode,
   type ReferralLinkBuilderDeps,
   type ReferralLinks,
   referralLinksFor,
@@ -105,6 +107,12 @@ export interface RegisterIndependentMarketerInput {
   readonly email: unknown;
   readonly phone: unknown;
   readonly termsAccepted: unknown;
+  /**
+   * `WR-48`: كودُ صاحبِ الدعوةِ إن وصلَ الشريكُ عبرَ `partner_CODE` — مسارٌ احتياطيٌّ
+   * يُسجَّلُ زيارةً بالهويّةِ الموقَّعةِ قبلَ التسجيلِ (لو فاتَ البوتَ تسجيلُها)، ولا
+   * يُثبِّتُ علاقةً بنفسِه: التثبيتُ في القاعدةِ وحدَها عندَ إنشاءِ السجلّ (First-Touch).
+   */
+  readonly inviteCode?: unknown;
 }
 
 export type IndependentMarketerErrorCode =
@@ -126,7 +134,10 @@ export async function registerIndependentMarketer(
   input: RegisterIndependentMarketerInput,
   deps: MarketerPanelDeps,
 ): Promise<
-  Result<{ readonly created: boolean; readonly code: string | null }, IndependentMarketerErrorCode>
+  Result<
+    { readonly created: boolean; readonly code: string | null; readonly recruited: boolean },
+    IndependentMarketerErrorCode
+  >
 > {
   if (input.accessToken === undefined || input.accessToken === "") return err("SESSION_REQUIRED");
   const session = await deps.sessions.read(input.accessToken, deps.now().getTime());
@@ -142,6 +153,18 @@ export async function registerIndependentMarketer(
   const phone =
     typeof input.phone === "string" && input.phone.trim() !== "" ? input.phone.trim() : null;
 
+  const inviteCode =
+    typeof input.inviteCode === "string" ? input.inviteCode.trim().toUpperCase() : "";
+  if (inviteCode !== "" && isValidReferralCode(inviteCode)) {
+    // أفضلُ جهدٍ: فشلُ الزيارةِ لا يُسقِطُ التسجيل، والقاعدةُ تُكرِّرُ الحمايةَ (ذاتيٌّ/قائم).
+    const visit = await deps.referrals.recordRecruitStart({
+      telegramId: session.value.telegramUserId,
+      code: inviteCode,
+      campaignKey: "panel",
+    });
+    if (!visit.ok) deps.log?.("referral.recruit_invite_ignored", { reason: visit.error });
+  }
+
   const registered = await deps.referrals.registerIndependentMarketer({
     telegramId: session.value.telegramUserId,
     cityId: input.cityId,
@@ -153,6 +176,39 @@ export async function registerIndependentMarketer(
     deps.log?.("referral.independent_registration_rejected", { reason: registered.error });
     return err(registered.error === "STORE_ERROR" ? "REGISTRATION_FAILED" : registered.error);
   }
-  deps.log?.("referral.independent_marketer_registered", { created: registered.value.created });
-  return ok({ created: registered.value.created, code: registered.value.code });
+  deps.log?.("referral.independent_marketer_registered", {
+    created: registered.value.created,
+    recruited: registered.value.recruited === true,
+  });
+  return ok({
+    created: registered.value.created,
+    code: registered.value.code,
+    recruited: registered.value.recruited === true,
+  });
+}
+
+/**
+ * `WR-48`: قسمُ «استقطب مسوّقين واربح» — هويّةُ صاحبِ الدعوةِ منَ الجلسةِ الموقَّعةِ،
+ * والعدّاداتُ كلُّها منَ القاعدةِ (لا عدَّ في الواجهةِ ولا قيمةَ تُقبَلُ منها).
+ */
+export async function readRecruitmentPanel(
+  accessToken: string | undefined,
+  limit: number,
+  offset: number,
+  deps: MarketerPanelDeps,
+): Promise<
+  Result<{ readonly panel: RecruitmentPanel; readonly link: string | null }, MarketerPanelErrorCode>
+> {
+  if (accessToken === undefined || accessToken === "") return err("SESSION_REQUIRED");
+  const session = await deps.sessions.read(accessToken, deps.now().getTime());
+  if (!session.ok) return err("SESSION_REJECTED");
+  const panel = await deps.referrals.marketerRecruitment({
+    marketerTelegramId: session.value.telegramUserId,
+    limit,
+    offset,
+  });
+  if (!panel.ok) return err("PANEL_NOT_AVAILABLE");
+  if (panel.value === null || panel.value.code === "") return err("NOT_A_MARKETER");
+  const links = referralLinksFor(panel.value.code, await deps.links());
+  return ok({ panel: panel.value, link: links.marketerRecruit ?? null });
 }

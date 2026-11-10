@@ -23,6 +23,7 @@ import {
   type MarketerPanelErrorCode,
   readMarketerPanel,
   readMarketerReferrals,
+  readRecruitmentPanel,
   registerIndependentMarketer,
 } from "../../../../packages/application/referral/marketer-panel.ts";
 import {
@@ -276,6 +277,23 @@ export function createReferralRoutes(deps: ReferralRouteDependencies): Hono {
     return c.json({ ok: true, kind, items: referrals.value });
   });
 
+  // `WR-48`: قسمُ «استقطب مسوّقين واربح» — رابطُ الدعوةِ والعدّاداتُ وقائمةُ التقدّم.
+  app.get("/v1/referral/panel/recruits", async (c) => {
+    if (deps.panel === undefined) {
+      return c.json({ ok: false, error: "PANEL_NOT_AVAILABLE" }, 503);
+    }
+    const limitRaw = Number.parseInt(c.req.query("limit") ?? "50", 10);
+    const offsetRaw = Number.parseInt(c.req.query("offset") ?? "0", 10);
+    const limit = Number.isFinite(limitRaw) ? Math.min(Math.max(limitRaw, 1), 200) : 50;
+    const offset = Number.isFinite(offsetRaw) ? Math.max(offsetRaw, 0) : 0;
+    const accessToken = bearerTokenFrom(c.req.header("authorization"));
+    const recruits = await readRecruitmentPanel(accessToken, limit, offset, deps.panel);
+    if (!recruits.ok) {
+      return c.json({ ok: false, error: recruits.error }, PANEL_STATUS[recruits.error]);
+    }
+    return c.json({ ok: true, link: recruits.value.link, ...recruits.value.panel });
+  });
+
   // ---------------------------------------------------------------------------
   // لوحةُ الشركاءِ — المدنُ المفعَّلةُ للاستمارةِ، وتسجيلُ مسوّقٍ مستقلٍّ.
   // ---------------------------------------------------------------------------
@@ -317,6 +335,7 @@ export function createReferralRoutes(deps: ReferralRouteDependencies): Hono {
         email: body.email,
         phone: body.phone,
         termsAccepted: body.termsAccepted,
+        inviteCode: body.inviteCode,
       },
       deps.panel,
     );
@@ -336,7 +355,12 @@ export function createReferralRoutes(deps: ReferralRouteDependencies): Hono {
       if (!recorded) deps.log?.("partner_campaign.record_failed", { stage: "register_complete" });
     }
     return c.json(
-      { ok: true, created: registered.value.created, code: registered.value.code },
+      {
+        ok: true,
+        created: registered.value.created,
+        code: registered.value.code,
+        recruited: registered.value.recruited,
+      },
       201,
     );
   });

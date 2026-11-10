@@ -47,6 +47,15 @@
     return { src: code, cmp: /^[a-z0-9_]{1,24}$/.test(cmp) ? cmp : null };
   })();
 
+  // `WR-48`: كودُ صاحبِ الدعوةِ `?inv=CODE` — يمرّرُه البوتُ بعدَ `/start partner_CODE`. كودٌ
+  // عامٌّ لا هويّة، ويُرسَلُ معَ التسجيلِ مساراً احتياطيّاً؛ القرارُ كلُّه في الخادم (First-Touch).
+  var invite = (function () {
+    var params;
+    try { params = new URLSearchParams(window.location.search); } catch (error) { return null; }
+    var raw = String(params.get("inv") || "").trim().toUpperCase();
+    return /^[ABCDEFGHJKMNPQRSTUVWXYZ23456789]{5,10}$/.test(raw) ? raw : null;
+  })();
+
   function track(stage) {
     if (campaign === null) return;
     try {
@@ -130,7 +139,9 @@
    */
   var PARTNERS_BOT_LINK =
     "https://t.me/OVVVOG_BOT?start=" +
-    (campaign === null ? "partner" : "partner-" + campaign.src + (campaign.cmp ? "-" + campaign.cmp : ""));
+    (invite !== null
+      ? "partner_" + invite
+      : campaign === null ? "partner" : "partner-" + campaign.src + (campaign.cmp ? "-" + campaign.cmp : ""));
   function showTelegramGuide() {
     var guide = card(
       '<div class="guide-icon" aria-hidden="true">' +
@@ -268,7 +279,430 @@
     );
     view.appendChild(stats);
 
+    renderRecruits();
     renderReferrals();
+  }
+
+  // ---------------------------------------------------------------------------
+  // `WR-48` — «استقطب مسوّقين واربح»: رابطٌ ثالثٌ منفصلٌ لدعوةِ مسوّقين، وعدّاداتٌ يحسبُها
+  // الخادمُ وحدَه (لا قيمةَ تُحسبُ هنا ولا تُرسَلُ منه). القائمةُ اسمٌ أوّلٌ ورمزُ شريكٍ فقط.
+  // ---------------------------------------------------------------------------
+  // QR-BEGIN — مُرمِّزُ رمزِ QR صغيرٌ مضمَّنٌ (وضعُ البايتِ · تصحيحُ M · الإصداراتُ 1–10)،
+  // على خوارزميّةِ ISO/IEC 18004 كما في تنفيذِ Nayuki المرجعيِّ. لا مكتبةَ خارجيّةَ ولا خدمةَ
+  // صورٍ (سياسةُ CSP تمنعُها، ورابطُ الدعوةِ لا يغادرُ الصفحة).
+  var QR_ECC_M = [-1, 10, 16, 26, 18, 24, 16, 18, 22, 22, 26];
+  var QR_BLOCKS_M = [-1, 1, 1, 1, 2, 2, 4, 4, 4, 5, 5];
+  function qrMul(x, y) {
+    var z = 0;
+    for (var i = 7; i >= 0; i--) {
+      z = (z << 1) ^ ((z >>> 7) * 0x11d);
+      z ^= ((y >>> i) & 1) * x;
+    }
+    return z & 0xff;
+  }
+  function qrDivisor(degree) {
+    var result = [];
+    for (var i = 0; i < degree - 1; i++) result.push(0);
+    result.push(1);
+    var root = 1;
+    for (var k = 0; k < degree; k++) {
+      for (var j = 0; j < result.length; j++) {
+        result[j] = qrMul(result[j], root);
+        if (j + 1 < result.length) result[j] ^= result[j + 1];
+      }
+      root = qrMul(root, 0x02);
+    }
+    return result;
+  }
+  function qrRemainder(data, divisor) {
+    var result = divisor.map(function () { return 0; });
+    for (var i = 0; i < data.length; i++) {
+      var factor = data[i] ^ result.shift();
+      result.push(0);
+      for (var j = 0; j < divisor.length; j++) result[j] ^= qrMul(divisor[j], factor);
+    }
+    return result;
+  }
+  function qrRawModules(ver) {
+    var result = (16 * ver + 128) * ver + 64;
+    if (ver >= 2) {
+      var n = Math.floor(ver / 7) + 2;
+      result -= (25 * n - 10) * n - 55;
+      if (ver >= 7) result -= 36;
+    }
+    return result;
+  }
+  function qrDataCodewords(ver) {
+    return Math.floor(qrRawModules(ver) / 8) - QR_ECC_M[ver] * QR_BLOCKS_M[ver];
+  }
+  function qrAlignPositions(ver) {
+    if (ver === 1) return [];
+    var n = Math.floor(ver / 7) + 2;
+    var step = Math.ceil((ver * 4 + 4) / (n * 2 - 2)) * 2;
+    var result = [6];
+    for (var pos = ver * 4 + 17 - 7; result.length < n; pos -= step) result.splice(1, 0, pos);
+    return result;
+  }
+  function qrUtf8(text) {
+    var out = [];
+    var enc = unescape(encodeURIComponent(text));
+    for (var i = 0; i < enc.length; i++) out.push(enc.charCodeAt(i));
+    return out;
+  }
+  /** يُعيدُ مصفوفةَ وحداتٍ (true = داكن) — أو `null` إن تجاوزَ النصُّ سعةَ الإصدارِ 10. */
+  function qrEncode(text) {
+    var bytes = qrUtf8(text);
+    var ver = 0;
+    for (var v = 1; v <= 10; v++) {
+      if (4 + (v < 10 ? 8 : 16) + bytes.length * 8 <= qrDataCodewords(v) * 8) { ver = v; break; }
+    }
+    if (ver === 0) return null;
+    var bits = [];
+    function put(value, len) { for (var i = len - 1; i >= 0; i--) bits.push((value >>> i) & 1); }
+    put(4, 4);
+    put(bytes.length, ver < 10 ? 8 : 16);
+    for (var b = 0; b < bytes.length; b++) put(bytes[b], 8);
+    var capacity = qrDataCodewords(ver) * 8;
+    put(0, Math.min(4, capacity - bits.length));
+    put(0, (8 - (bits.length % 8)) % 8);
+    for (var pad = 0xec; bits.length < capacity; pad ^= 0xec ^ 0x11) put(pad, 8);
+    var data = [];
+    for (var d = 0; d < bits.length; d += 8) {
+      var byte = 0;
+      for (var e = 0; e < 8; e++) byte = (byte << 1) | bits[d + e];
+      data.push(byte);
+    }
+    // تقسيمُ الكتلِ وتصحيحُ الأخطاءِ والتشبيك.
+    var numBlocks = QR_BLOCKS_M[ver];
+    var eccLen = QR_ECC_M[ver];
+    var raw = Math.floor(qrRawModules(ver) / 8);
+    var numShort = numBlocks - (raw % numBlocks);
+    var shortLen = Math.floor(raw / numBlocks);
+    var divisor = qrDivisor(eccLen);
+    var blocks = [];
+    for (var bi = 0, k = 0; bi < numBlocks; bi++) {
+      var len = shortLen - eccLen + (bi < numShort ? 0 : 1);
+      var dat = data.slice(k, k + len);
+      k += len;
+      var ecc = qrRemainder(dat, divisor);
+      if (bi < numShort) dat.push(0);
+      blocks.push(dat.concat(ecc));
+    }
+    var codewords = [];
+    for (var ci = 0; ci < blocks[0].length; ci++) {
+      for (var bj = 0; bj < blocks.length; bj++) {
+        if (ci !== shortLen - eccLen || bj >= numShort) codewords.push(blocks[bj][ci]);
+      }
+    }
+    var size = ver * 4 + 17;
+    var mods = [];
+    var fn = [];
+    for (var y0 = 0; y0 < size; y0++) {
+      mods.push(new Array(size).fill(false));
+      fn.push(new Array(size).fill(false));
+    }
+    function setF(x, y, dark) { mods[y][x] = dark; fn[y][x] = true; }
+    for (var t = 0; t < size; t++) { setF(6, t, t % 2 === 0); setF(t, 6, t % 2 === 0); }
+    var finders = [[3, 3], [size - 4, 3], [3, size - 4]];
+    for (var f = 0; f < 3; f++) {
+      for (var dy = -4; dy <= 4; dy++) {
+        for (var dx = -4; dx <= 4; dx++) {
+          var dist = Math.max(Math.abs(dx), Math.abs(dy));
+          var xx = finders[f][0] + dx;
+          var yy = finders[f][1] + dy;
+          if (xx >= 0 && xx < size && yy >= 0 && yy < size) setF(xx, yy, dist !== 2 && dist !== 4);
+        }
+      }
+    }
+    var al = qrAlignPositions(ver);
+    for (var ai = 0; ai < al.length; ai++) {
+      for (var aj = 0; aj < al.length; aj++) {
+        if ((ai === 0 && aj === 0) || (ai === 0 && aj === al.length - 1) || (ai === al.length - 1 && aj === 0)) continue;
+        for (var ay = -2; ay <= 2; ay++) {
+          for (var ax = -2; ax <= 2; ax++) setF(al[ai] + ax, al[aj] + ay, Math.max(Math.abs(ax), Math.abs(ay)) !== 1);
+        }
+      }
+    }
+    function drawFormat(mask) {
+      var dataBits = (0 << 3) | mask; // تصحيحُ M = 00
+      var rem = dataBits;
+      for (var i = 0; i < 10; i++) rem = (rem << 1) ^ ((rem >>> 9) * 0x537);
+      var fb = ((dataBits << 10) | rem) ^ 0x5412;
+      var bit = function (i) { return ((fb >>> i) & 1) !== 0; };
+      for (var a = 0; a <= 5; a++) setF(8, a, bit(a));
+      setF(8, 7, bit(6));
+      setF(8, 8, bit(7));
+      setF(7, 8, bit(8));
+      for (var c = 9; c < 15; c++) setF(14 - c, 8, bit(c));
+      for (var g = 0; g < 8; g++) setF(size - 1 - g, 8, bit(g));
+      for (var h = 8; h < 15; h++) setF(8, size - 15 + h, bit(h));
+      setF(8, size - 8, true);
+    }
+    drawFormat(0);
+    if (ver >= 7) {
+      var vr = ver;
+      for (var vi = 0; vi < 12; vi++) vr = (vr << 1) ^ ((vr >>> 11) * 0x1f25);
+      var vb = (ver << 12) | vr;
+      for (var vk = 0; vk < 18; vk++) {
+        var vbit = ((vb >>> vk) & 1) !== 0;
+        var va = size - 11 + (vk % 3);
+        var vbb = Math.floor(vk / 3);
+        setF(va, vbb, vbit);
+        setF(vbb, va, vbit);
+      }
+    }
+    var idx = 0;
+    for (var right = size - 1; right >= 1; right -= 2) {
+      if (right === 6) right = 5;
+      for (var vert = 0; vert < size; vert++) {
+        for (var j2 = 0; j2 < 2; j2++) {
+          var x = right - j2;
+          var upward = ((right + 1) & 2) === 0;
+          var y = upward ? size - 1 - vert : vert;
+          if (!fn[y][x] && idx < codewords.length * 8) {
+            mods[y][x] = ((codewords[idx >>> 3] >>> (7 - (idx & 7))) & 1) !== 0;
+            idx++;
+          }
+        }
+      }
+    }
+    function maskHit(m, x, y) {
+      switch (m) {
+        case 0: return (x + y) % 2 === 0;
+        case 1: return y % 2 === 0;
+        case 2: return x % 3 === 0;
+        case 3: return (x + y) % 3 === 0;
+        case 4: return (Math.floor(x / 3) + Math.floor(y / 2)) % 2 === 0;
+        case 5: return ((x * y) % 2) + ((x * y) % 3) === 0;
+        case 6: return (((x * y) % 2) + ((x * y) % 3)) % 2 === 0;
+        default: return (((x + y) % 2) + ((x * y) % 3)) % 2 === 0;
+      }
+    }
+    function applyMask(m) {
+      for (var my = 0; my < size; my++) {
+        for (var mx = 0; mx < size; mx++) if (!fn[my][mx] && maskHit(m, mx, my)) mods[my][mx] = !mods[my][mx];
+      }
+    }
+    // عقوبةٌ مبسَّطةٌ (المتتالياتُ · المربّعاتُ · التوازنُ) لاختيارِ أنسبِ قناعٍ — كلُّ قناعٍ صالحٌ للقراءةِ.
+    function penalty() {
+      var p = 0;
+      var dark = 0;
+      for (var py = 0; py < size; py++) {
+        var runR = 1;
+        var runC = 1;
+        for (var px = 0; px < size; px++) {
+          if (mods[py][px]) dark++;
+          if (px > 0) {
+            if (mods[py][px] === mods[py][px - 1]) { runR++; if (runR === 5) p += 3; else if (runR > 5) p++; } else runR = 1;
+            if (mods[px][py] === mods[px - 1][py]) { runC++; if (runC === 5) p += 3; else if (runC > 5) p++; } else runC = 1;
+          }
+          if (px > 0 && py > 0) {
+            var c0 = mods[py][px];
+            if (c0 === mods[py][px - 1] && c0 === mods[py - 1][px] && c0 === mods[py - 1][px - 1]) p += 3;
+          }
+        }
+      }
+      // شبهُ نمطِ المُحدِّدِ (1:1:3:1:1 بجوارِ أربعِ وحداتٍ فاتحةٍ) — يُربِكُ القارئَ فيُعاقَب.
+      var A = [true, false, true, true, true, false, true, false, false, false, false];
+      var B = A.slice().reverse();
+      for (var ly = 0; ly < size; ly++) {
+        for (var lx = 0; lx + 11 <= size; lx++) {
+          var hA = true, hB = true, vA = true, vB = true;
+          for (var q = 0; q < 11; q++) {
+            if (mods[ly][lx + q] !== A[q]) hA = false;
+            if (mods[ly][lx + q] !== B[q]) hB = false;
+            if (mods[lx + q][ly] !== A[q]) vA = false;
+            if (mods[lx + q][ly] !== B[q]) vB = false;
+          }
+          p += (hA ? 40 : 0) + (hB ? 40 : 0) + (vA ? 40 : 0) + (vB ? 40 : 0);
+        }
+      }
+      var total = size * size;
+      p += Math.floor(Math.abs(dark * 20 - total * 10) / total) * 10;
+      return p;
+    }
+    var best = 0;
+    var bestScore = Infinity;
+    for (var m = 0; m < 8; m++) {
+      applyMask(m);
+      drawFormat(m);
+      var score = penalty();
+      if (score < bestScore) { best = m; bestScore = score; }
+      applyMask(m);
+    }
+    applyMask(best);
+    drawFormat(best);
+    return mods;
+  }
+  // QR-END
+
+  var SVG_NS = "http://www.w3.org/2000/svg";
+  function qrSvg(text) {
+    var mods = qrEncode(text);
+    if (mods === null) return null;
+    var n = mods.length;
+    var quiet = 4;
+    var dim = n + quiet * 2;
+    var d = "";
+    for (var y = 0; y < n; y++) {
+      for (var x = 0; x < n; x++) if (mods[y][x]) d += "M" + (x + quiet) + " " + (y + quiet) + "h1v1h-1z";
+    }
+    var svg = document.createElementNS(SVG_NS, "svg");
+    svg.setAttribute("viewBox", "0 0 " + dim + " " + dim);
+    svg.setAttribute("class", "qr");
+    svg.setAttribute("role", "img");
+    svg.setAttribute("aria-label", "رمز QR لرابط دعوة المسوقين");
+    svg.setAttribute("shape-rendering", "crispEdges");
+    var bg = document.createElementNS(SVG_NS, "rect");
+    bg.setAttribute("width", String(dim));
+    bg.setAttribute("height", String(dim));
+    bg.setAttribute("fill", "#ffffff");
+    var path = document.createElementNS(SVG_NS, "path");
+    path.setAttribute("d", d);
+    path.setAttribute("fill", "#050b1c");
+    svg.appendChild(bg);
+    svg.appendChild(path);
+    return svg;
+  }
+
+  var REWARD_STATUS = {
+    pending: ["قيد الانتظار", "progress"],
+    under_review: ["قيد المراجعة", "progress"],
+    approved: ["معتمدة", "qualified"],
+    payable: ["قابلة للصرف", "qualified"],
+    paid: ["مدفوعة", "qualified"],
+    reversed: ["معكوسة", "zero"],
+    rejected: ["مرفوضة", "zero"],
+  };
+
+  function recruitBadge(item) {
+    if (item.rewardStatus && REWARD_STATUS[item.rewardStatus]) {
+      var st = REWARD_STATUS[item.rewardStatus];
+      return '<span class="badge ' + st[1] + '">' + esc(st[0]) + "</span>";
+    }
+    if (!item.recruitActive) return '<span class="badge zero">موقوف</span>';
+    if (item.progress === "completed") return '<span class="badge qualified">أكمل العشرة</span>';
+    if (item.progress === "in_progress") return '<span class="badge progress">قيد العشرة</span>';
+    return '<span class="badge zero">بلا مؤهَّلين</span>';
+  }
+
+  function inviteText(link, reward, required) {
+    return "انضم إلى شركاء وصلة وابدأ التسويق بعمولة: سجّل مجاناً من بوت الشركاء واحصل على رمز " +
+      "شريك وروابطك الخاصة لاستقطاب السائقين والعملاء، وتربح 10 ريالات عن كل مستخدم مؤهَّل. " +
+      "سجّل من رابطي: " + link;
+  }
+
+  function openShare(url) {
+    if (tg !== null && typeof tg.openTelegramLink === "function") {
+      try { tg.openTelegramLink(url); return; } catch (error) { /* يُكمَلُ بالنافذة */ }
+    }
+    window.open(url, "_blank", "noopener");
+  }
+
+  function renderRecruits() {
+    var wrap = card(
+      '<h2>استقطب مسوّقين واربح</h2><div class="recruit-body"><div class="loading"><p>جارٍ التحميل…</p></div></div>',
+      "recruit-card",
+    );
+    view.appendChild(wrap);
+    var body = wrap.querySelector(".recruit-body");
+    api("/v1/referral/panel/recruits?limit=50").then(function (r) {
+      if (!r.ok || !r.body || !r.body.ok) {
+        body.replaceChildren(el('<div class="empty"><p>تعذّر تحميلُ قسمِ الاستقطابِ الآن.</p></div>'));
+        return;
+      }
+      var p = r.body;
+      var required = p.required || 10;
+      var reward = p.reward || 100;
+      var frag = document.createDocumentFragment();
+      frag.appendChild(el(
+        '<p class="ledger-note recruit-lead">ادعُ مسوّقين جدداً برابطك الخاص. تحصل على <b>' +
+          esc(fmtSar(reward)) + " ريال مرة واحدة</b> عن كل مسوّق تدعوه عندما يصل إلى <b>" +
+          esc(required) + " مستخدمين مؤهَّلين</b> مختلفين (سائقين أو عملاء بأي خليط). " +
+          "ويحتفظ المسوّق الجديد بمكافأته المباشرة 10 ريالات عن كل مؤهَّل، ولا تُخصم من مكافأتك.</p>",
+      ));
+      if (p.link) {
+        var links = el('<div class="link-row"></div>');
+        links.appendChild(linkItem("رابطُ دعوةِ المسوّقين", p.link));
+        frag.appendChild(links);
+        var text = inviteText(p.link, reward, required);
+        var actions = el(
+          '<div class="recruit-actions">' +
+            '<button type="button" class="share">مشاركة في تيليجرام</button>' +
+            '<button type="button" class="copy-text">نسخ نص الدعوة</button>' +
+            '<button type="button" class="show-qr" aria-expanded="false">رمز QR</button>' +
+          "</div>",
+        );
+        actions.querySelector(".share").addEventListener("click", function () {
+          openShare("https://t.me/share/url?url=" + encodeURIComponent(p.link) +
+            "&text=" + encodeURIComponent(text.replace(" " + p.link, "")));
+        });
+        var copyText = actions.querySelector(".copy-text");
+        var copier = copyButton(text);
+        copyText.addEventListener("click", function () {
+          copier.click();
+          copyText.textContent = "تمّ نسخ النص";
+          window.setTimeout(function () { copyText.textContent = "نسخ نص الدعوة"; }, 1500);
+        });
+        frag.appendChild(actions);
+        var qrBox = el('<div class="qr-box" hidden></div>');
+        var showQr = actions.querySelector(".show-qr");
+        showQr.addEventListener("click", function () {
+          if (qrBox.childNodes.length === 0) {
+            var svg = qrSvg(p.link);
+            if (svg === null) { showQr.disabled = true; return; }
+            qrBox.appendChild(svg);
+          }
+          var open = qrBox.hasAttribute("hidden");
+          if (open) qrBox.removeAttribute("hidden"); else qrBox.setAttribute("hidden", "");
+          showQr.setAttribute("aria-expanded", open ? "true" : "false");
+        });
+        frag.appendChild(qrBox);
+        frag.appendChild(el(
+          '<details class="invite-text"><summary>نصُّ الدعوةِ الجاهز</summary><p>' + esc(text) + "</p></details>",
+        ));
+      } else {
+        frag.appendChild(el('<div class="empty"><p>رابطُ الدعوةِ غيرُ متاحٍ الآن.</p></div>'));
+      }
+      var s = p.stats || {};
+      var w = p.rewards || {};
+      frag.appendChild(el(
+        '<div class="stats recruit-stats">' +
+          statCell(p.opened || 0, "فتحوا الرابط") +
+          statCell(s.registered || 0, "سجّلوا") +
+          statCell(s.approved || 0, "معتمدون") +
+          statCell(s.started || 0, "بدأوا التسويق") +
+          statCell(s.zeroQualified || 0, "بلا مؤهَّلين") +
+          statCell(s.inProgress || 0, "قيد العشرة") +
+          statCell(s.completed || 0, "أكملوا العشرة") +
+          statCell(fmtSar(w.dueAmount || 0), "ريالٌ مستحقٌّ (" + (w.dueCount || 0) + ")") +
+          statCell(fmtSar(w.paidAmount || 0), "ريالٌ مدفوعٌ (" + (w.paidCount || 0) + ")") +
+        "</div>",
+      ));
+      var items = Array.isArray(p.items) ? p.items : [];
+      if (items.length === 0) {
+        frag.appendChild(el('<div class="empty"><p>لم يسجّل أحدٌ عبر رابط دعوتك بعد.</p></div>'));
+      } else {
+        var ul = el('<ul class="referrals recruits"></ul>');
+        for (var i = 0; i < items.length; i++) {
+          var it = items[i];
+          var total = it.qualifiedTotal || 0;
+          var req = it.required || required;
+          var pct = Math.max(0, Math.min(100, Math.round((total / req) * 100)));
+          ul.appendChild(el(
+            '<li><div class="who"><span>' + esc(it.displayName || "شريك") +
+              ' <bdi dir="ltr" class="pcode">' + esc(it.partnerCode || "") + "</bdi></span>" +
+              "<small>سائقون مؤهَّلون " + esc(it.qualifiedDrivers || 0) +
+              " · عملاء مؤهَّلون " + esc(it.qualifiedCustomers || 0) +
+              ' · <bdi dir="ltr">' + esc(Math.min(total, req)) + "/" + esc(req) + "</bdi></small>" +
+              '<progress max="100" value="' + pct + '">' + pct + "%</progress></div>" +
+              recruitBadge(it) + "</li>",
+          ));
+        }
+        frag.appendChild(ul);
+      }
+      body.replaceChildren(frag);
+    });
   }
 
   function referralBadge(item) {
@@ -411,6 +845,7 @@
           email: String(form.querySelector("#f-email").value || "").trim() || null,
           phone: String(form.querySelector("#f-phone").value || "").trim() || null,
           termsAccepted: true,
+          inviteCode: invite,
           src: campaign === null ? null : campaign.src,
           cmp: campaign === null ? null : campaign.cmp,
         }),
