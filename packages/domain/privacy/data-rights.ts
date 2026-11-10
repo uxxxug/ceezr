@@ -50,6 +50,14 @@ export const RETENTION_BASES = {
    */
   blockAndStandingSurviveErasure: "BLOCK_AND_STANDING_SURVIVE_ERASURE",
 
+  /**
+   * `WR-45`: إسنادُ الإحالةِ — «مَن أُحيلَ من مَن» — **أصلُ استحقاقٍ ماليٍّ
+   * لمسوّقٍ**: محوُه يمزِّقُ دليلَ استحقاقِ إنسانٍ لا يملكُ الفاتورةَ،
+   * ويُنزَّلُ لصاحبِهِ (كودٌ لا اسمُ مسوّقٍ). الدفترُ الماليُّ فوقَهُ بأساسِ
+   * المالِ المحاسبيِّ نفسِهِ.
+   */
+  referralIsCommissionProvenance: "REFERRAL_IS_COMMISSION_PROVENANCE",
+
   // ــ أسسُ حسابِ السائقِ (`SD-12` · `ADR 0125`) — تُزادُ ولا تُبدِّلُ. ــ
 
   /**

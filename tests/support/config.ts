@@ -34,6 +34,9 @@ export function testConfig(overrides: Partial<AppConfig> = {}): AppConfig {
   return {
     env: "test",
     port: 3999,
+    // منظومةُ الإحالاتِ — لا أصلَ هبوطٍ في الاختباراتِ: مسارا الهبوطِ يُختبرانِ
+    // بلا رأسِ CORS كما يُختبرانِ في التشغيلِ حين يغيبُ الإعدادُ.
+    referralLandingOrigin: null,
     supabaseUrl: "https://local.test.supabase.co",
     databaseUrl: process.env.TEST_DATABASE_URL ?? "postgres://invalid",
     supabaseServiceKey: "local-test",

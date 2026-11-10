@@ -109,8 +109,8 @@ describe("مصفوفةُ الهجرةِ — الحالةُ الحاضرةُ في
   // الموجةِ ٠ لأنَّ مرفقَ المحادثةِ أثرُ تنفيذٍ يملكُه MOVE كأختِه `order_messages`.
   // والأرقامُ السابقةُ محفوظةٌ لا ممحوّةٌ (`ح-8`).
   it("تغطّي كلَّ جدولٍ في جردِ الحدودِ بلا زيادةٍ", () => {
-    expect(WASLA_MIGRATION_MATRIX.length).toBe(73);
-    expect(new Set(WASLA_MIGRATION_MATRIX.map((e) => e.table)).size).toBe(73);
+    expect(WASLA_MIGRATION_MATRIX.length).toBe(84);
+    expect(new Set(WASLA_MIGRATION_MATRIX.map((e) => e.table)).size).toBe(84);
   });
 
   it("لا مُدخلَ يدّعي تنفيذاً اليومَ — ولا خطّةَ عمودٍ", () => {

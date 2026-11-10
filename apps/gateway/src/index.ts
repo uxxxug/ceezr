@@ -81,6 +81,7 @@ import {
 } from "../../../packages/infrastructure/messaging/order-chat-store.ts";
 import { createNegotiationAppStore } from "../../../packages/infrastructure/negotiation/negotiation-app-store.ts";
 import { grammyTelegramSender } from "../../../packages/infrastructure/notification/telegram-api-sender.ts";
+import { botUsernameProvider } from "../../../packages/infrastructure/notification/telegram-client.ts";
 import { createUserNotificationCenter } from "../../../packages/infrastructure/notification/user-notification-center.ts";
 import {
   createConfiguredMetricsExporter,
@@ -97,6 +98,7 @@ import { createSettingsRepository } from "../../../packages/infrastructure/polic
 import { PostgresDataRightsStore } from "../../../packages/infrastructure/privacy/data-rights-store.ts";
 import { createErasureChatMediaPurgeSqlStore } from "../../../packages/infrastructure/privacy/erasure-media-purge-store.ts";
 import { createQuoteJudge } from "../../../packages/infrastructure/quote/quote-store.ts";
+import { createReferralStore } from "../../../packages/infrastructure/referral/referral-store.ts";
 import { createOperatingCityStore } from "../../../packages/infrastructure/rider-city/operating-city-store.ts";
 import { createDriverCannotCompletePort } from "../../../packages/infrastructure/safety/driver-cannot-complete-store.ts";
 import {
@@ -633,6 +635,13 @@ const sessionRevocationStore =
     ? createMemorySessionRevocationStore()
     : createRedisSessionRevocationStore(rateRedis);
 
+/**
+ * منظومةُ الإحالاتِ — المخزنُ الواحدُ الذي تتشاركُهُ كلُّ الخطّافاتِ والمساراتِ:
+ * مبادلةُ الجلسةِ (`start_param`)، التسجيلُ (التطبيقُ والحواراتُ)، اكتمالُ الطلبِ،
+ * ولوحاتُ المسوّقِ. كلُّ عمليّةٍ حرجةٍ دالُّ قاعدةٍ ذرّيّةٌ واحدةٌ.
+ */
+const referralStore = createReferralStore(container.sql);
+
 const sessionTelegram =
   miniappSessionIssuer === null
     ? undefined
@@ -654,6 +663,8 @@ const sessionTelegram =
         limits: { perAddress: limiterFor("POST", "/v1/session/telegram", "عنوانُ العميلِ") },
         // `LOAD-01`: قراءتا الإقلاعِ المُضمَّنتانِ بأخذةِ اتصالٍ واحدةٍ (`session-bootstrap.ts`).
         bootstrap: { snapshot: createSessionBootstrapSnapshotReader(container.sql) },
+        // منظومةُ الإحالاتِ — كودُ `startapp` الموقَّعُ يُسجَّلُ لمسةً أولى في القاعدةِ.
+        referrals: referralStore,
         log,
       };
 
@@ -706,7 +717,51 @@ const me =
 const driverPhoneProofs = createDriverPhoneProofs(container.driverDialogSessions);
 
 // LOAD-01: نسخةٌ واحدةٌ مخزَّنةٌ لمساري التسجيل — حدُّ التقادمِ 5 ثوانٍ (`cached-city-directory.ts`).
-const onboardingCities = createCachedCityDirectory(createCityDirectory(container.sql));
+const onboardingCities = createCachedCityDirectory(
+  createCityDirectory(container.sql),
+); /** روابطُ الإحالةِ — الدومينُ الموحَّدُ من عنوانِ الميني‌آبِ نفسِه لا رقمٌ ثانٍ،
+ *  وأسماءُ البوتَينِ من `getMe` المخزَّنةِ (هويّةُ البوتِ منَ البوتِ نفسِهِ لا من
+ *  إعدادٍ يدويٍّ يتقادمُ بصمتٍ — `ADR 0286`)، وعندَ تعذُّرِها آخرُ أملٍ معروفٌ
+ *  لا رابطٌ مكسورٌ يُنسخُ. */
+const referralLinkDeps = async () => ({
+  landingBaseUrl: config.miniAppUrl ?? "https://app.waslareev.dpdns.org",
+  riderBotUsername: (await botUsernameProvider(config.riderBotToken)()) ?? "ODD_R_BOT",
+  driverBotUsername: (await botUsernameProvider(config.driverBotToken)()) ?? "ODD_D_BOT",
+});
+
+/**
+ * مساراتُ منظومةِ الإحالاتِ — تُركَّبُ دائماً: العامُّ منها (هبوطُ الصفحةِ) لا
+ * يحتاجُ سرَّ جلسةٍ، ولوحةُ المسوّقِ تُركَّبُ معَ سرِّ الجلسةِ متى وُجدَ.
+ */
+const referralRoutes = {
+  referral: {
+    referrals: referralStore,
+    cities: onboardingCities,
+    // أصلُ صفحةِ الهبوطِ منَ البيئةِ — لا رقمٌ في الشيفرةِ ولا اشتقاقٌ منَ الطلبِ.
+    landingOrigin: config.referralLandingOrigin ?? undefined,
+    // حدودُ المساراتِ العامَّةِ منَ السِجلِّ المغلقِ — التركيبُ نصُّه دليلٌ
+    // يقرأُهُ حاجزُ `check-rate-limit-coverage.ts` (SEC-07 · ADR 0139).
+    limits: {
+      visitPerAddress: limiterFor("POST", "/v1/referral/visit", "عنوانُ العميلِ"),
+      resolvePerAddress: limiterFor("GET", "/v1/referral/resolve", "عنوانُ العميلِ"),
+      citiesPerAddress: limiterFor("GET", "/v1/partner/cities", "عنوانُ العميلِ"),
+    },
+    ...(config.miniappSessionSecret === null
+      ? {}
+      : {
+          panel: {
+            sessions: createRevocableSessionReader(
+              createMiniAppSessionReader(config.miniappSessionSecret),
+              sessionRevocationStore,
+            ),
+            referrals: referralStore,
+            links: referralLinkDeps,
+            now: () => new Date(),
+          },
+        }),
+    log,
+  },
+};
 const onboarding =
   me === undefined
     ? undefined
@@ -716,6 +771,7 @@ const onboarding =
           riders: createRiderDirectory(container.sql),
           cities: onboardingCities,
           driverPhoneProofs,
+          referrals: referralStore,
           log,
         },
         // `PRD-105` — تسجيلُ السائقِ: الرقمُ من إثباتِ بوتِه في جلستِه، والكتابةُ بمنفذِ الحوارِ نفسِه.
@@ -724,6 +780,7 @@ const onboarding =
           drivers: createDriverDirectory(container.sql),
           cities: onboardingCities,
           phoneProofs: driverPhoneProofs,
+          referrals: referralStore,
           log,
         },
         log,
@@ -1465,6 +1522,8 @@ const driverJob =
           now: () => new Date(),
           store: new PostgresDriverJobStore(container.sql),
           riderNotice: container.riderTripNotice,
+          // منظومةُ الإحالاتِ — احتسابُ الطلبِ المكتملِ للطرفَينِ المُحالَينِ.
+          referrals: referralStore,
         },
         // `PD-020` · الشقُّ `ج` — فعلُ «تعذّرَ الإكمالُ»: بلاغُ سلامةٍ يُحفَظُ في
         // بيتِ السلامةِ ويدخلُ من بابِ المَهمّةِ، فمَنفذُهُ مَنفذُ السلامةِ لا
@@ -1750,6 +1809,7 @@ const app = createServer({
   ...(sessionRefresh === undefined ? {} : { sessionRefresh }),
   ...(me === undefined ? {} : { me }),
   ...(onboarding === undefined ? {} : { onboarding }),
+  ...referralRoutes,
   ...(consents === undefined ? {} : { consents }),
   ...(places === undefined ? {} : { places }),
   ...(emergencyContact === undefined ? {} : { emergencyContact }),

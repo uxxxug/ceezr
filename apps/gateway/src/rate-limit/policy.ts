@@ -567,6 +567,135 @@ export const ROUTE_POLICIES: readonly RoutePolicy[] = [
 
   {
     method: "GET",
+    path: "/admin/referrals",
+    file: "apps/gateway/src/routes/admin-ui.ts",
+    exposure: "مُصادَقٌ بجلسةِ مسؤولٍ",
+    limits: [],
+    exemption: null,
+  },
+
+  {
+    method: "POST",
+    path: "/admin/referrals/ledger/:id/decide",
+    file: "apps/gateway/src/routes/admin-ui.ts",
+    exposure: "مُصادَقٌ بجلسةِ مسؤولٍ",
+    limits: [],
+    exemption: null,
+  },
+
+  {
+    method: "POST",
+    path: "/admin/referrals/marketers/:id/pay",
+    file: "apps/gateway/src/routes/admin-ui.ts",
+    exposure: "مُصادَقٌ بجلسةِ مسؤولٍ",
+    limits: [],
+    exemption: null,
+  },
+
+  {
+    method: "POST",
+    path: "/admin/referrals/marketers/:id/convert",
+    file: "apps/gateway/src/routes/admin-ui.ts",
+    exposure: "مُصادَقٌ بجلسةِ مسؤولٍ",
+    limits: [],
+    exemption: null,
+  },
+
+  {
+    method: "POST",
+    path: "/admin/referrals/attribution/reassign",
+    file: "apps/gateway/src/routes/admin-ui.ts",
+    exposure: "مُصادَقٌ بجلسةِ مسؤولٍ",
+    limits: [],
+    exemption: null,
+  },
+
+  {
+    method: "POST",
+    path: "/v1/referral/visit",
+    file: "apps/gateway/src/routes/referral.ts",
+    exposure: "قبلَ المصادقةِ",
+    limits: [
+      {
+        limit: 30,
+        windowSeconds: 60,
+        keyDimension: "عنوانُ العميلِ",
+        wiredIn:
+          'apps/gateway/src/index.ts:limiterFor("POST", "/v1/referral/visit", "عنوانُ العميلِ")',
+        rationale:
+          "الزيارةُ كتابةُ قاعدةٍ منَ مجهولٍ: صفحةُ الهبوطِ العامةُ تستدعيها مرةً في كلِّ فتحٍ، فالحدُّ يمنعُ تحويلَها إلى مدفعِ إغراقٍ على جدولِ الزياراتِ. ثلاثونَ في الدقيقةِ فوقَ أيِّ تصفُّحٍ صادقٍ وتحتَ همْرِ السكربتاتِ (SEC-07 · ADR 0139).",
+      },
+    ],
+    exemption: null,
+  },
+
+  {
+    method: "GET",
+    path: "/v1/referral/resolve",
+    file: "apps/gateway/src/routes/referral.ts",
+    exposure: "قبلَ المصادقةِ",
+    limits: [
+      {
+        limit: 60,
+        windowSeconds: 60,
+        keyDimension: "عنوانُ العميلِ",
+        wiredIn:
+          'apps/gateway/src/index.ts:limiterFor("GET", "/v1/referral/resolve", "عنوانُ العميلِ")',
+        rationale:
+          "قاموسُ أكوادٍ لا هويّةَ للمنادي فيه: التحقُّقُ من كودٍ قبلَ عرضِ صفحةِ الهبوطِ، فالعدُّ بالعنوانِ يُبطِئُ تعدادَ الأكوادِ الموزَّعَ. ستُّونَ في الدقيقةِ فوقَ تصفُّحٍ صادقٍ لا يفحصُ كوداً واحداً مراراً (SEC-07 · ADR 0139).",
+      },
+    ],
+    exemption: null,
+  },
+
+  {
+    method: "GET",
+    path: "/v1/partner/cities",
+    file: "apps/gateway/src/routes/referral.ts",
+    exposure: "قبلَ المصادقةِ",
+    limits: [
+      {
+        limit: 30,
+        windowSeconds: 60,
+        keyDimension: "عنوانُ العميلِ",
+        wiredIn:
+          'apps/gateway/src/index.ts:limiterFor("GET", "/v1/partner/cities", "عنوانُ العميلِ")',
+        rationale:
+          "قراءةٌ خفيفةٌ منَ مجهولٍ لاستمارةِ المسوّقِ المستقلِّ — لا تُتركُ صامتةً لأنَّها بابٌ مكشوفٌ لا مصادقةَ فيه (SEC-07 · ADR 0139).",
+      },
+    ],
+    exemption: null,
+  },
+
+  {
+    method: "GET",
+    path: "/v1/referral/panel",
+    file: "apps/gateway/src/routes/referral.ts",
+    exposure: "مُصادَقٌ بجلسةٍ",
+    limits: [],
+    exemption: null,
+  },
+
+  {
+    method: "GET",
+    path: "/v1/referral/panel/referrals",
+    file: "apps/gateway/src/routes/referral.ts",
+    exposure: "مُصادَقٌ بجلسةٍ",
+    limits: [],
+    exemption: null,
+  },
+
+  {
+    method: "POST",
+    path: "/v1/partner/register",
+    file: "apps/gateway/src/routes/referral.ts",
+    exposure: "مُصادَقٌ بجلسةٍ",
+    limits: [],
+    exemption: null,
+  },
+
+  {
+    method: "GET",
     path: "/v1/consents",
     file: "apps/gateway/src/routes/consents.ts",
     exposure: "مُصادَقٌ بجلسةٍ",
@@ -1758,8 +1887,8 @@ export const ROUTE_POLICIES: readonly RoutePolicy[] = [
  * 155 → 156 و10 → 11 في 2026-11-09 (WR-44): `GET /v1/map/tile` — صورُ بلاطٍ
  *   عامّةٌ قبلَ المصادقةِ، محدودةٌ بعنوانِ العميلِ ومحصورةٌ في مربّعاتِ المدنِ.
  */
-export const ROUTE_POLICY_COUNT = 156;
-export const LIMITED_ROUTE_COUNT = 11;
+export const ROUTE_POLICY_COUNT = 167;
+export const LIMITED_ROUTE_COUNT = 14;
 /** 4 → 5 في 2026-10-18 (ADR 0287): `/internal/realtime/rider-trip-signal` بسرٍّ مشتركٍ كأختِه.
  *  5 → 6 في 2026-10-30: `/internal/realtime/chat-signal` بسرٍّ مشتركٍ كأختَيه. */
 export const EXEMPT_ROUTE_COUNT = 6;

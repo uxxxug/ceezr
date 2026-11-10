@@ -41,6 +41,7 @@ import { createMapTileRoutes } from "../../apps/gateway/src/routes/map-tiles.ts"
 import { createPaymentWebhookRoutes } from "../../apps/gateway/src/routes/payment-webhook.ts";
 import { createPolicyRoutes } from "../../apps/gateway/src/routes/policy.ts";
 import { createPublicTrackingRoutes } from "../../apps/gateway/src/routes/public-tracking.ts";
+import { createReferralRoutes } from "../../apps/gateway/src/routes/referral.ts";
 import { createSessionRefreshRoutes } from "../../apps/gateway/src/routes/session-refresh.ts";
 import { createSessionTelegramRoutes } from "../../apps/gateway/src/routes/session-telegram.ts";
 
@@ -110,6 +111,29 @@ const PROBES: readonly Probe[] = [
     request: () => get("/v1/policy?city_id=00000000-0000-0000-0000-000000000000"),
   },
   {
+    // `WR-45`: مساراتُ الإحالةِ العامَّةُ — الحاصرُ قبلَ أيِّ عملٍ فتُقاسُ بلا
+    // تبعيّاتٍ حقيقيّةٍ: ما دونَ الحدِّ خطأٌ (400/404/500) وما فوقَهُ ردٌّ (429).
+    name: "POST /v1/referral/visit",
+    app: referralGate({
+      limits: { visitPerAddress: createMemoryRateLimiter(LIMIT) },
+    }),
+    request: () => post("/v1/referral/visit"),
+  },
+  {
+    name: "GET /v1/referral/resolve",
+    app: referralGate({
+      limits: { resolvePerAddress: createMemoryRateLimiter(LIMIT) },
+    }),
+    request: () => get("/v1/referral/resolve?code=ANG001"),
+  },
+  {
+    name: "GET /v1/partner/cities",
+    app: referralGate({
+      limits: { citiesPerAddress: createMemoryRateLimiter(LIMIT) },
+    }),
+    request: () => get("/v1/partner/cities"),
+  },
+  {
     // `WR-44`: بلاطةٌ خارجَ المدنِ تُرَدُّ 404 بلا نداءٍ صادرٍ — فالحدُّ يُقاسُ بلا شبكةٍ.
     name: "GET /v1/map/tile",
     app: createMapTileRoutes({ perAddress: createMemoryRateLimiter(LIMIT) }),
@@ -149,6 +173,19 @@ function adminGate(limits: {
     }),
   );
   return app;
+}
+
+/** `WR-45`: موجِّهُ الإحالةِ بتبعيّاتٍ فارغةٍ — الحاصرُ قبلَ كلِّ عملٍ. */
+function referralGate(limits?: {
+  readonly limits?: Partial<
+    Record<"visitPerAddress" | "resolvePerAddress" | "citiesPerAddress", RateLimiter>
+  >;
+}): Hono {
+  return createReferralRoutes({
+    referrals: {} as never,
+    cities: {} as never,
+    ...(limits ?? {}),
+  });
 }
 
 function trackingApp(): ReturnType<typeof createPublicTrackingRoutes> {
@@ -235,6 +272,10 @@ function unlimitedFor(
       return createMapTileRoutes({});
     case "POST /admin/login/break-glass":
       return adminGate({});
+    case "POST /v1/referral/visit":
+    case "GET /v1/referral/resolve":
+    case "GET /v1/partner/cities":
+      return referralGate({});
     default:
       return null;
   }

@@ -44,6 +44,7 @@ import {
   type MiniAppTarget,
   miniAppUrl,
 } from "../../shared/miniapp-link/index.ts";
+import { referralCodeFromStartText } from "../referral/referral-links.ts";
 import {
   allItemsFor,
   type BotAudience,
@@ -465,6 +466,14 @@ export interface SurfacePorts {
   /** ما يجبُ أن يحدثَ عند كلِّ `/start` في أيِّ وضعٍ (ترقيةُ المسؤولِ الأوّلِ — `ADR 0212`). */
   onStart?(telegramUserId: string): Promise<void>;
   /**
+   * منظومةُ الإحالاتِ — `ref_[CODE]` في حمولةِ `/start` من رابطٍ عميقٍ: الكودُ
+   * يُستخرجُ هنا ويُمرَّرُ إلى الخطّافِ الذي يكتبُهُ في القاعدةِ فوراً. هذا ليسَ
+   * عملاً تجاريّاً يُنفَّذُ في المحادثةِ (ممنوعٌ في `ADR 0286`) بل تسجيلُ المصدرِ
+   * الذي جاءَ منهُ الدخولُ نفسُهُ — كقراءةِ الجلسةِ لا كقرارٍ فيه، ولا ردَّ في
+   * المحادثةِ يتغيّرُ. غيابُ المنفذِ = الحمولةُ تُهمَلُ كما كانت قبلَه.
+   */
+  onReferralStart?(telegramUserId: string, code: string): Promise<void>;
+  /**
    * `NEG-SELECT-01` — هل صاحبُ الرسالةِ في محادثةِ تفاوضٍ مفتوحةٍ الآنَ؟ النصُّ الحرُّ عندئذٍ
    * رسالةٌ للطرفِ الآخرِ لا طلبُ دخولٍ إلى التطبيقِ — فيمضي إلى الحوارِ القديمِ الذي يُمرِّرُه.
    * تمريرُ نصٍّ بين طرفَينِ تفاوضٍ ليس عملاً تجاريّاً يُنفَّذُ خلفيّاً (`ADR 0286` يوثّقُه
@@ -558,6 +567,19 @@ export async function handleSurfaceUpdate(
     // الرقمِ من بطاقةِ الاتصالِ (`PRD-105`)، والتطبيقُ يوجّهُ غيرَ المسجَّلِ إلى سطحِ التسجيلِ.
     if (decision.command === "/start" && ports.onStart !== undefined) {
       await ports.onStart(telegramUserId);
+    }
+    // منظومةُ الإحالاتِ — حمولةُ `ref_[CODE]` في `/start` تُسجَّلُ قبلَ الردِّ لا
+    // بعده: إن انقطعَ الاتصالُ بعدَها يبقى الكودُ محفوظاً في القاعدةِ. أفضلُ جهدٍ:
+    // إخفاقُ التسجيلِ لا يغيّرُ ردَّ الدخولِ ولا يمنعُه.
+    if (
+      decision.command === "/start" &&
+      ports.onReferralStart !== undefined &&
+      update.kind === "text"
+    ) {
+      const referralCode = referralCodeFromStartText(update.text);
+      if (referralCode !== null) {
+        await ports.onReferralStart(telegramUserId, referralCode);
+      }
     }
     // `WR-32` — في `/start` وحدَه، وللراكبِ وحدَه. وتعذُّرُ القراءةِ (`null`) يُرسِلُ الرسالةَ
     // لا يحجبُها: تكرارُ رسالةِ طمأنةٍ مرّةً أهونُ من أن تفوتَ راكباً جديداً.

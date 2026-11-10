@@ -184,6 +184,30 @@ export const OBJECT_ROUTE_EXEMPTIONS: readonly ObjectRouteExemption[] = [
   {
     file: "apps/gateway/src/routes/admin-ui.ts",
     method: "post",
+    template: "/referrals/ledger/:id/decide",
+    kind: "admin-guard",
+    reason:
+      "قرارُ بندِ دفترِ عمولاتٍ سلطةُ مراجعةٍ ماليةٍ لا مِلكيّةُ المسوّقِ: لا يملكُ المسوّقُ تعديلَ دفترِه. والمصدرُ وسيطُ جلسةِ الإدارةِ على الموجّهِ كلِّه، والفاعلُ يُقرأُ منَ الجلسةِ لا منَ النموذجِ، وصفةُ الفاعلِ تُحكَمُ ثانيةً في `referral_decide_commission` (admin) وهيَ security definer معَ سجلِّ تدقيقٍ (WR-45).",
+  },
+  {
+    file: "apps/gateway/src/routes/admin-ui.ts",
+    method: "post",
+    template: "/referrals/marketers/:id/pay",
+    kind: "admin-guard",
+    reason:
+      "صرفُ عمولاتِ مسوّقٍ فعلٌ ماليٌّ إداريٌّ لا مِلكيّةُ المسوّقِ نفسِه؛ والمصدرُ وسيطُ جلسةِ الإدارةِ على الموجّهِ كلِّه، والفاعلُ يُقرأُ منَ الجلسةِ، وصفةُ الفاعلِ تُحكَمُ ثانيةً في `referral_pay_commissions` (admin) وهيَ security definer معَ سجلِّ تدقيقٍ (WR-45).",
+  },
+  {
+    file: "apps/gateway/src/routes/admin-ui.ts",
+    method: "post",
+    template: "/referrals/marketers/:id/convert",
+    kind: "admin-guard",
+    reason:
+      "تحويلُ رصيدِ مسوّقٍ إلى اشتراكاتٍ فعلٌ محاسبيٌّ إداريٌّ لا مِلكيّةُ المسوّقِ؛ والمصدرُ وسيطُ جلسةِ الإدارةِ على الموجّهِ كلِّه، والفاعلُ يُقرأُ منَ الجلسةِ، وصفةُ الفاعلِ تُحكَمُ ثانيةً في `referral_convert_commission_to_credit` (admin) وهيَ security definer معَ سجلِّ تدقيقٍ (WR-45).",
+  },
+  {
+    file: "apps/gateway/src/routes/admin-ui.ts",
+    method: "post",
     template: "/ratings/:id/flag",
     kind: "admin-guard",
     reason:

@@ -63,6 +63,7 @@ import {
   renderPaymentsPage,
   renderRatingsPage,
   renderRecoveryPage,
+  renderReferralsPage,
   renderSettingsPage,
   renderShell,
   verificationNotice,
@@ -144,6 +145,15 @@ import {
   updateCityGroupIds,
   updateSetting,
 } from "../admin/queries.ts";
+import {
+  adminConvertToCredit,
+  adminDecideCommission,
+  adminPayCommissions,
+  adminReassignAttribution,
+  listCommissionLedger,
+  listReferralAttributions,
+  listReferralMarketers,
+} from "../admin/referral-queries.ts";
 import { createAdminSecurityHeaders } from "../admin/security-headers.ts";
 import type { RateLimiter } from "../rate-limit/fixed-window.ts";
 import { clientAddress, rateLimitRejection } from "../rate-limit/guard.ts";
@@ -1632,6 +1642,159 @@ export function createAdminUiRoutes(deps: AdminUiDependencies): Hono<AdminEnv> {
         driverSubscriptionEnabled: process.env.ENABLE_DRIVER_SUBSCRIPTION === "true",
       }),
     );
+  });
+
+  // -------------------------------------------------------------------------
+  // الإحالات والتسويق — المسوّقونَ ودفترُ العمولاتِ والإسناداتُ وقراراتُها
+  // -------------------------------------------------------------------------
+
+  app.get("/referrals", async (c) => {
+    const cities = await listCities(deps.sql);
+    const requested = cityParam(c.req.query("city"));
+    const cityId = requested ?? c.get("admin").cityId;
+    const options = toCityGroupStatuses(cities);
+    const cityName = options.find((city) => city.id === cityId)?.nameAr ?? "—";
+    const [marketers, ledger, attributions] = await Promise.all([
+      listReferralMarketers(deps.sql, cityId),
+      listCommissionLedger(deps.sql, cityId),
+      listReferralAttributions(deps.sql, cityId),
+    ]);
+
+    return page(
+      c,
+      "الإحالات والتسويق",
+      "/admin/referrals",
+      renderReferralsPage({
+        cityOptions: options.map((city) => ({ id: city.id, code: city.code, nameAr: city.nameAr })),
+        cityId,
+        cityName,
+        marketers,
+        ledger,
+        attributions,
+        csrfToken: c.get("csrfToken"),
+      }),
+    );
+  });
+
+  /** قرارٌ على بندِ دفترٍ — الرفضُ يُعلَّلُ وجوباً والبندُ المنتهيُّ يُرفضُ منَ القاعدةِ. */
+  app.post("/referrals/ledger/:id/decide", async (c) => {
+    const checked = await requireCsrf(c);
+    if (!checked.ok) return checked.response;
+
+    const ledgerId = c.req.param("id");
+    if (!UUID_PATTERN.test(ledgerId)) return c.text("INVALID_LEDGER_ID", HTML_UNPROCESSABLE);
+
+    const decision = formText(checked.form, "decision");
+    if (decision !== "approved" && decision !== "rejected" && decision !== "under_review") {
+      return c.text("INVALID_DECISION", HTML_UNPROCESSABLE);
+    }
+    const reason = formText(checked.form, "reason");
+    if (decision === "rejected" && (reason === null || reason.trim().length < 3)) {
+      return c.text("REASON_REQUIRED", HTML_UNPROCESSABLE);
+    }
+
+    const decided = await adminDecideCommission(
+      deps.sql,
+      ledgerId,
+      decision,
+      c.get("admin").telegramId,
+      reason,
+    );
+    if (!decided.ok) {
+      log("admin.referral_decide_rejected", { ledgerId, reason: decided.error });
+      return c.redirect(
+        `/admin/referrals?code=${encodeURIComponent(decided.error ?? "UNKNOWN")}`,
+        SEE_OTHER,
+      );
+    }
+    log("admin.referral_decided", { ledgerId, decision });
+    return c.redirect("/admin/referrals", SEE_OTHER);
+  });
+
+  /** صرفٌ نقديٌّ يدويٌّ لكلِّ المعتمدِ المستحقِّ — لا نظامَ دفعٍ: التحويلُ يُوثَّقُ بمرجعِهِ. */
+  app.post("/referrals/marketers/:id/pay", async (c) => {
+    const checked = await requireCsrf(c);
+    if (!checked.ok) return checked.response;
+
+    const marketerId = c.req.param("id");
+    if (!UUID_PATTERN.test(marketerId)) return c.text("INVALID_MARKETER_ID", HTML_UNPROCESSABLE);
+
+    const paid = await adminPayCommissions(
+      deps.sql,
+      marketerId,
+      "manual_transfer",
+      formText(checked.form, "notes") ?? "",
+      c.get("admin").telegramId,
+    );
+    if (!paid.ok) {
+      log("admin.referral_pay_rejected", { marketerId, reason: paid.error });
+      return c.redirect(
+        `/admin/referrals?code=${encodeURIComponent(paid.error ?? "UNKNOWN")}`,
+        SEE_OTHER,
+      );
+    }
+    log("admin.referral_paid", { marketerId, entries: paid.entries, amount: paid.amount });
+    return c.redirect("/admin/referrals", SEE_OTHER);
+  });
+
+  /** استبدالُ مكافآتِ السائقِ الشريكِ برصيدِ اشتراكٍ — مسارُ السائقِ وحدَهُ. */
+  app.post("/referrals/marketers/:id/convert", async (c) => {
+    const checked = await requireCsrf(c);
+    if (!checked.ok) return checked.response;
+
+    const marketerId = c.req.param("id");
+    if (!UUID_PATTERN.test(marketerId)) return c.text("INVALID_MARKETER_ID", HTML_UNPROCESSABLE);
+
+    const converted = await adminConvertToCredit(deps.sql, marketerId, c.get("admin").telegramId);
+    if (!converted.ok) {
+      log("admin.referral_convert_rejected", { marketerId, reason: converted.error });
+      return c.redirect(
+        `/admin/referrals?code=${encodeURIComponent(converted.error ?? "UNKNOWN")}`,
+        SEE_OTHER,
+      );
+    }
+    log("admin.referral_converted", {
+      marketerId,
+      entries: converted.entries,
+      amount: converted.amount,
+    });
+    return c.redirect("/admin/referrals", SEE_OTHER);
+  });
+
+  /** تصحيحُ إسنادٍ — يعكسُ استحقاقاتِ القديمِ ويُنشئُ إسناداً جديداً بتدقيقٍ كاملٍ. */
+  app.post("/referrals/attribution/reassign", async (c) => {
+    const checked = await requireCsrf(c);
+    if (!checked.ok) return checked.response;
+
+    const userId = formText(checked.form, "user_id");
+    const marketerId = formText(checked.form, "marketer_id");
+    const reason = formText(checked.form, "reason");
+    if (userId === null || !UUID_PATTERN.test(userId)) {
+      return c.text("INVALID_USER_ID", HTML_UNPROCESSABLE);
+    }
+    if (marketerId === null || !UUID_PATTERN.test(marketerId)) {
+      return c.text("INVALID_MARKETER_ID", HTML_UNPROCESSABLE);
+    }
+    if (reason === null || reason.trim().length < 3) {
+      return c.text("REASON_REQUIRED", HTML_UNPROCESSABLE);
+    }
+
+    const reassigned = await adminReassignAttribution(
+      deps.sql,
+      userId,
+      marketerId,
+      reason,
+      c.get("admin").telegramId,
+    );
+    if (!reassigned.ok) {
+      log("admin.referral_reassign_rejected", { userId, marketerId, reason: reassigned.error });
+      return c.redirect(
+        `/admin/referrals?code=${encodeURIComponent(reassigned.error ?? "UNKNOWN")}`,
+        SEE_OTHER,
+      );
+    }
+    log("admin.referral_reassigned", { userId, marketerId });
+    return c.redirect("/admin/referrals", SEE_OTHER);
   });
 
   // -------------------------------------------------------------------------

@@ -45,6 +45,8 @@ import type {
 } from "../../domain/driver/driver-job.ts";
 import { err, ok, type Result } from "../../shared/result/index.ts";
 import type { MiniAppSessionReader } from "../identity/ports.ts";
+import { recordCompletedOrderForReferrals } from "../referral/hooks.ts";
+import type { ReferralStore } from "../referral/ports.ts";
 import {
   type DriverJobStore,
   type DriverJobStoreError,
@@ -90,6 +92,12 @@ export interface DriverJobDeps {
   readonly now: () => Date;
   /** `RIDE-NOTICE-01` — إخطارُ الراكبِ بالطَّورِ على بوتِه؛ غيابُه يُسكِتُ الإخطارَ وحدَه. */
   readonly riderNotice?: RiderTripNoticeDeps;
+  /**
+   * منظومةُ الإحالاتِ — اختياريّةٌ: غيابُها = الإكمالُ كما كان. وحينَ تكونُ،
+   * يُحتسبُ الطلبُ المكتملُ للطرفَينِ المُحالَينِ بعدَ نجاحِ الإكمالِ، أفضلَ
+   * جهدٍ: إخفاقُ الاحتسابِ لا يُفشِلُ إكمالاً نجحَ ولا يغيّرُ ردَّه.
+   */
+  readonly referrals?: ReferralStore;
 }
 
 function rejection(code: DriverJobPublicErrorCode): DriverJobRejection {
@@ -224,6 +232,10 @@ export async function completeDriverRide(
     session.value,
   );
   if (!completed.ok) return err(publicCodeFrom(completed.error));
+  // منظومةُ الإحالاتِ — بعدَ نجاحِ الإكمالِ: احتسابُ الطلبِ للعميلِ المُحالِ
+  // (راكبِه) والسائقِ المُحالِ (منفِّذِه) في القاعدةِ وحدَها، بإثباتٍ لكلِّ
+  // (إسنادٍ، طلبٍ) فلا تكرارَ ولا تسرُّبَ. أفضلُ جهدٍ لا يمنعُ الردَّ.
+  await recordCompletedOrderForReferrals(orderId, { referrals: deps.referrals });
   return ok(completed.value);
 }
 

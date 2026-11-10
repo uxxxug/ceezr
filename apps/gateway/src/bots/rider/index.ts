@@ -25,6 +25,7 @@ import {
   type RiderBotDependencies,
 } from "../../../../../packages/application/bots/rider-dialog.ts";
 import { type BotReply, INITIAL_STATE } from "../../../../../packages/application/bots/types.ts";
+import { recordReferralStart } from "../../../../../packages/application/referral/hooks.ts";
 import type { TelegramSender } from "../driver/index.ts";
 import type { LanguageHydration } from "../shared/language-middleware.ts";
 import {
@@ -86,6 +87,15 @@ export function createRiderBot(
       if (!found.ok) return null;
       if (found.value === null) return [];
       return deps.activeOrdersOf(found.value.id).catch(() => null);
+    },
+    // منظومةُ الإحالاتِ — `ref_[CODE]` في حمولةِ `/start`: تسجيلُ اللمسةِ الأولى في
+    // القاعدةِ فوراً. أفضلُ جهدٍ: إخفاقُه لا يغيّرُ ردَّ الدخولِ.
+    onReferralStart: async (telegramUserId, code) => {
+      if (deps.referrals === undefined) return;
+      await recordReferralStart(
+        { telegramUserId, code, channel: "bot_rider" },
+        { referrals: deps.referrals, log },
+      );
     },
   };
   const prepare = async (raw: RawTelegramUpdate): Promise<PreparedUpdate> => {

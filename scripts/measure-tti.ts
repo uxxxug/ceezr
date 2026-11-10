@@ -138,6 +138,7 @@ function testConfig(overrides: Partial<AppConfig> = {}): AppConfig {
   return {
     env: "test",
     port: 3999,
+    referralLandingOrigin: null,
     supabaseUrl: "https://local.test.supabase.co",
     databaseUrl: process.env.TEST_DATABASE_URL ?? "postgres://invalid",
     supabaseServiceKey: "local-test",

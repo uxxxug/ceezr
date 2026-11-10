@@ -207,6 +207,81 @@ export const TABLE_ERASURE: Readonly<Record<string, ErasureRule>> = {
    * سجلُّ التدقيقِ **لا يُمَسُّ**: هوَ عينُ الدليلِ على أنَّ الحذفَ نفسَه جرى.
    * ومحوُ أثرِ المحوِ يُبطِلُ الحقَّ الذي يُنفَّذُ ههنا لا يُتِمُّه.
    */
+  /**
+   * `WR-45`: زياراتُ روابطِ الإحالةِ — بمعرّفِ تيليجرامَ لا يُعرَفُ صاحبُها
+   * منَ الرابطِ وحده: تُجهَّلُ (يُمحى المعرّفُ والبصمةُ) ويبقى الحدثُ
+   * التحليليُّ، فالعدُّ يبقى صادقاً والإنسانُ يغيب.
+   */
+  referral_visits: {
+    disposition: D.anonymize,
+    subjects: [S.rider, S.driver],
+    linkedBy: "referral_visits.telegram_id",
+    basis: "الزيارةُ حدثٌ تحليليٌّ لا مِلكٌ حصريٌّ: يُمحى معرّفُ صاحبِها وتبقى واقعةُ العدِّ.",
+    exportSection: "referralVisits",
+    deferredTo: null,
+  },
+
+  /**
+   * `WR-45`: سجلُّ المسوّقِ — هُويّةُ تيليجرامَ والاسمُ والبريدُ والهاتفُ
+   * بياناتٌ شخصيّةٌ تُمحى، والصفُّ يبقى (الدفترُ الماليُّ restrict عليه)
+   * مجهولَ الاسمِ. مسوّقٌ مستقلٌّ بلا حسابٍ في المنصةِ يُمحى سجلُّهُ بطلبِهِ
+   * عبرَ الدعمِ بنفسِ القاعدةِ.
+   */
+  referral_marketers: {
+    disposition: D.anonymize,
+    subjects: [S.driver],
+    linkedBy: "referral_marketers.driver_id → drivers.user_id",
+    basis: "الصفُّ أساسُ استحقاقٍ ماليٍّ فلا يُمحى، وهُويّةُ صاحبِهِ تُمحى منه.",
+    exportSection: "referralMarketer",
+    deferredTo: null,
+  },
+
+  /**
+   * `WR-45`: إسنادُ «مَن أُحيلَ من مَن» — دليلُ أصلِ العمولةِ فلا يُمحى،
+   * ويُنزَّلُ لصاحبِهِ (كودٌ لا اسمُ مسوّقٍ).
+   */
+  referral_attributions: {
+    disposition: D.retainLegalBasis,
+    subjects: [S.rider, S.driver],
+    linkedBy: "referral_attributions.user_id",
+    basis: "الإسنادُ أصلُ استحقاقِ العمولةِ — يُنزَّلُ ولا يُمحى.",
+    exportSection: "referralAttribution",
+    deferredTo: null,
+  },
+
+  /**
+   * `WR-45`: دفترُ عمولاتِ الإحالةِ — سجلٌّ ماليٌّ يُنزَّلُ كما هو.
+   */
+  commission_ledger: {
+    disposition: D.retainLegalBasis,
+    subjects: [S.driver],
+    linkedBy: "commission_ledger.marketer_id → referral_marketers.driver_id",
+    basis: "قيدٌ ماليٌّ — ستُّ سنينَ بحدٍّ أدنى داخلَ المملكةِ.",
+    exportSection: "referralCommissions",
+    deferredTo: null,
+  },
+
+  /**
+   * `WR-45`: دفعاتُ صرفِ العمولاتِ — إيصالٌ ماليٌّ منَ الإدارةِ.
+   */
+  commission_payouts: {
+    disposition: D.retainLegalBasis,
+    subjects: [S.driver],
+    linkedBy: "commission_payouts.marketer_id → referral_marketers.driver_id",
+    basis: "إيصالُ صرفٍ ماليٌّ — يُنزَّلُ ولا يُمحى.",
+    exportSection: "referralPayouts",
+    deferredTo: null,
+  },
+
+  // WR-45: بلا معرّفِ إنسانٍ — مراجعُ داخليةٌ (إسنادٌ · كودٌ · حملةٌ · عدّادٌ ·
+  // أحداثُ طلبٍ · تدقيقٌ بفاعلٍ نصّيٍّ)، فلا تنزيلَ لها ولا محو.
+  referral_codes: reference(),
+  referral_campaigns: reference(),
+  referral_progress: reference(),
+  referral_order_events: reference(),
+  referral_subscription_events: reference(),
+  referral_audit_log: reference(),
+
   audit_log: {
     disposition: D.retainLegalBasis,
     subjects: [S.rider, S.driver, S.admin],

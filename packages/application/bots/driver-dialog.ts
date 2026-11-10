@@ -79,6 +79,11 @@ import type {
   PortFailureError,
   SettingsRepository,
 } from "../ports/index.ts";
+import {
+  bindReferralAfterRegistration,
+  ensureDriverMarketerAfterRegistration,
+} from "../referral/hooks.ts";
+import type { ReferralStore } from "../referral/ports.ts";
 import type { ReputationReader } from "../reputation/index.ts";
 import { isSafetyDecisionReason } from "../safety/ports.ts";
 import {
@@ -161,6 +166,12 @@ export interface DriverBotDependencies {
   readonly dispatch: DispatchRpcPort;
   readonly offers: OfferDecisionPort;
   readonly clock: Clock;
+  /**
+   * منظومةُ الإحالاتِ — اختياريّةٌ: غيابُها = التسجيلُ كما كان. وحينَ تكونُ،
+   * يُثبَّتُ إسنادُ الإحالةِ الأولى بعدَ نجاحِ التسجيلِ في الحوارِ (أفضلُ جهدٍ)،
+   * ثمَّ يُزوَّدُ السائقُ برابطِ إحالتِهِ فوراً — «كابتنٌ شريكٌ».
+   */
+  readonly referrals?: ReferralStore;
   /**
    * حدود تقييم إصلاحة GPS النافذة. اختياريّ لا لأنّ غيابه مقبولٌ في الإنتاج —
    * الحاوية تُمرّره دائماً واختبارُ ربطٍ يُثبت ذلك — بل لأنّ اختبارات الحوار
@@ -2403,6 +2414,17 @@ async function completeRegistration(
     deps.bootstrapAdmin.telegramId === sender.telegramUserId
   ) {
     await deps.bootstrapAdmin.grant(sender.telegramUserId);
+  }
+
+  // منظومةُ الإحالاتِ — بعدَ نجاحِ التسجيلِ: تثبيتُ الإسنادِ (First-Touch) ثمَّ
+  // تزويدُ السائقِ برابطِ إحالتِهِ. كلاهما أفضلُ جهدٍ لا يُفشِلُ تسجيلاً نجحَ.
+  await bindReferralAfterRegistration(sender.telegramUserId, "driver", "bot_driver", {
+    referrals: deps.referrals,
+  });
+  if (deps.referrals !== undefined) {
+    await ensureDriverMarketerAfterRegistration(String(registered.value.id), {
+      referrals: deps.referrals,
+    });
   }
 
   /**

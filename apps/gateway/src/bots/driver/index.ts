@@ -26,6 +26,7 @@ import {
 } from "../../../../../packages/application/bots/miniapp-surface.ts";
 import { oneShotDriverLookup } from "../../../../../packages/application/bots/one-shot-driver-lookup.ts";
 import { type BotReply, INITIAL_STATE } from "../../../../../packages/application/bots/types.ts";
+import { recordReferralStart } from "../../../../../packages/application/referral/hooks.ts";
 import type { TelegramSender as TelegramSenderType } from "../../../../../packages/infrastructure/notification/telegram-api-sender.ts";
 import { isCallbackDataValid } from "../shared/keyboards.ts";
 import type { LanguageHydration } from "../shared/language-middleware.ts";
@@ -95,6 +96,15 @@ export function createDriverBot(
       if (deps.bootstrapAdmin !== undefined && deps.bootstrapAdmin.telegramId === telegramUserId) {
         await deps.bootstrapAdmin.grant(telegramUserId).catch(() => undefined);
       }
+    },
+    // منظومةُ الإحالاتِ — `ref_[CODE]` في حمولةِ `/start`: تسجيلُ اللمسةِ الأولى في
+    // القاعدةِ فوراً. أفضلُ جهدٍ: إخفاقُه لا يغيّرُ ردَّ الدخولِ.
+    onReferralStart: async (telegramUserId, code) => {
+      if (deps.referrals === undefined) return;
+      await recordReferralStart(
+        { telegramUserId, code, channel: "bot_driver" },
+        { referrals: deps.referrals, log },
+      );
     },
   };
   const prepare = async (raw: RawTelegramUpdate): Promise<PreparedUpdate> => {

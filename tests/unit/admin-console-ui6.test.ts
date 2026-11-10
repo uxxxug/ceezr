@@ -121,8 +121,8 @@ describe("UI-6 · الهيكل", () => {
     expect(STYLE).not.toMatch(/text-align:\s*(left|right)/);
   });
 
-  it("التنقّلُ لم يتغيّر: ثلاثة عشر قسماً بالمسارات نفسها", () => {
-    expect(NAV_ITEMS.length).toBe(13);
+  it("التنقّلُ لم يتغيّر: أربعة عشر قسماً بالمسارات نفسها", () => {
+    expect(NAV_ITEMS.length).toBe(14);
   });
 });
 

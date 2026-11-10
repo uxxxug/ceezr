@@ -168,6 +168,22 @@ export const WASLA_EGRESS_REGISTRY: readonly EgressPeer[] = [
     removed: false,
   },
 
+  {
+    id: "wasla-landing-deep-links",
+    purpose:
+      "روابطُ الهبوطِ الموحَّدةُ لمنظومةِ الإحالاتِ (`/start?ref=CODE`) التي تعرضُها لوحاتُ المسوّقينَ — حرفٌ يُنسخُ ويُشارَكُ في رسالةٍ، لا نداءَ شبكةٍ من الشيفرةِ",
+    peerClass: "CHANNEL",
+    system: "NONE",
+    source: { kind: "literal", hosts: ["app.waslareev.dpdns.org"] },
+    callSite: "apps/gateway/src/index.ts",
+    runtimeGate: {
+      kind: "not-applicable",
+      reason:
+        "مضيفُ الصفحةِ الساكنةِ لا يُنادى من الشيفرةِ: الرابطُ يُعرَضُ للمسوّقِ فينسخُهُ ويشاركُهُ، وفتحُهُ فعلُ المستخدمِ في متصفّحِهِ، والصفحةُ نفسُها لا تُرسِلُ شيئاً إلا زيارةً تحليليّةً إلى بوابةِ المنصةِ المعلنةِ أصلًا",
+    },
+    removed: false,
+  },
+
   // ── تكاملٌ تجاريٌّ مباشرٌ: دَينٌ مُعلَنٌ ينتظرُ `W-7` ─────────────────────
   {
     id: "moyasar-payments",

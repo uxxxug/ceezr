@@ -117,6 +117,7 @@ import { readDriverActiveJob } from "./job/job-api.ts";
 import { LocationBroadcast } from "./location/LocationBroadcast.tsx";
 import { OfferDetailScreen } from "./offers/OfferDetailScreen.tsx";
 import { OffersScreen } from "./offers/OffersScreen.tsx";
+import { ReferralsScreen } from "./referrals/ReferralsScreen.tsx";
 import { SubscriptionScreen } from "./subscription/SubscriptionScreen.tsx";
 import { DriverRideSummaryScreen } from "./summary/DriverRideSummaryScreen.tsx";
 import { DriverSupportScreen } from "./support/SupportScreen.tsx";
@@ -256,6 +257,7 @@ export function DriverSurface({ language, onLanguageChanged, entry }: LanguageSu
             onOpenDocuments={() => go.openDocuments()}
             onOpenVehicle={go.openVehicle}
             onOpenSubscription={go.openSubscription}
+            onOpenReferrals={go.openReferrals}
           />
         );
     }
@@ -299,6 +301,9 @@ export function DriverSurface({ language, onLanguageChanged, entry }: LanguageSu
       case "subscription":
         // D11: الاشتراكُ والفاتورة.
         return <SubscriptionScreen language={language} showTitle={false} />;
+      case "referrals":
+        // D12: إحالاتي وتسويقي — رمزُ الإحالةِ وروابطُهُ وأرقامُهُ.
+        return <ReferralsScreen language={language} showTitle={false} />;
       case "support":
         // D13: دعمُ السائق، ومنه كشفُ الخصوم.
         // **لا `orderId` من اللوحِ أو الحساب**: شكوى «راكبٌ مسيءٌ» تُفتَحُ من رحلةٍ بعينِها.
