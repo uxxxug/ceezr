@@ -376,3 +376,42 @@ describe("WR-47 · نفسُ الأصلِ في الصفحتين", () => {
     expect(partnerJs).not.toContain('linkItem("رابطُ الميني‌آبِ للعملاء", links.miniappCustomer)');
   });
 });
+
+describe("شاشةُ «اربح معنا» في ميني‌آبِ السائقِ بلا رابطٍ مكرَّرٍ لبوتِ العميل", () => {
+  it("toReferralPanel يعرضُ ثلاثةَ روابطَ ويُسقِطُ ?startapp= المكرَّر", async () => {
+    const { toReferralPanel } = await import(
+      "../../apps/miniapp/src/surfaces/driver/referrals/referrals-view.ts"
+    );
+    const breakdown = { total: 0, qualified: 0, inProgress: 0, noCompletedOrders: 0 };
+    const model = toReferralPanel({
+      ok: true,
+      summary: {
+        ok: true,
+        code: "AB2KZ",
+        marketerKind: "driver",
+        visits: { total: 0, uniqueVisitors: 0, withoutRegistration: 0 },
+        registrations: 0,
+        drivers: breakdown,
+        customers: breakdown,
+        paidDrivers: 0,
+        ledger: {
+          pending: 0,
+          underReview: 0,
+          approved: 0,
+          paid: 0,
+          reversed: 0,
+          rejected: 0,
+          currency: "SAR",
+        },
+      },
+      links: {
+        unified: "https://app.waslareev.dpdns.org/start?ref=AB2KZ",
+        customerDirect: "https://t.me/ODD_R_BOT?start=ref_AB2KZ",
+        driverDirect: "https://t.me/ODD_D_BOT?start=ref_AB2KZ",
+        miniappCustomer: "https://t.me/ODD_R_BOT?startapp=ref_AB2KZ",
+      },
+    });
+    expect(model.links.map((l) => l.key)).toEqual(["unified", "customerDirect", "driverDirect"]);
+    expect(model.links.some((l) => l.url.includes("startapp="))).toBe(false);
+  });
+});

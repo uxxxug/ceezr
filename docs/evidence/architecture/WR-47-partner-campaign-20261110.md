@@ -27,3 +27,9 @@
 - لوحةُ الشريكِ كانت تعرضُ «الرابطَ المباشرَ للعملاءِ» (`https://t.me/ODD_R_BOT?start=ref_CODE`) و«رابطَ الميني‌آبِ للعملاءِ» (`https://t.me/ODD_R_BOT?startapp=ref_CODE`)، وكلاهما يفتحُ بوتَ العميلِ نفسَه.
 - بقيَ الأوّلُ وحُذفَ الثاني من اللوحةِ وحدَها؛ `links.miniappCustomer` باقٍ في الـAPI لشاشةِ السائق.
 - `tests/unit/partner-campaign.test.ts`: 19/19، ولقطةُ اللوحةِ (بياناتٌ مُحاكاةٌ) تُظهرُ ثلاثةَ روابط.
+
+## ٥) تتمّة ٢: الشاشةُ نفسُها في ميني‌آبِ السائق (أمرُ المالكِ 2026-11-10)
+
+- `toReferralPanel` في `apps/miniapp/src/surfaces/driver/referrals/referrals-view.ts` كان يُرجِعُ أربعةَ روابطَ منها `miniappCustomer` (`?startapp=`)؛ صارَ يُرجِعُ ثلاثة.
+- مفتاحُ `driver.referrals.links.miniappCustomer` حُذفَ من `ar.json` و`en.json` و`ur.json`؛ والحقلُ باقٍ في عقدِ الـAPI.
+- اختبارٌ في `tests/unit/partner-campaign.test.ts` يُثبّتُ المفاتيحَ الثلاثةَ وغيابَ `startapp=`.
