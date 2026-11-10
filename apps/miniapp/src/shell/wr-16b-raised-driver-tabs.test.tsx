@@ -10,7 +10,7 @@ import { readFileSync } from "node:fs";
 import { renderToStaticMarkup } from "react-dom/server";
 import { RootTabBar, rootTabBarClass } from "./ScreenFrame.tsx";
 
-const DRIVER_LABELS = { offers: "العروض", job: "مهمتي", earnings: "حصيلتي", account: "حسابي" };
+const DRIVER_LABELS = { offers: "العروض", job: "مهمتي", earn: "اربح معنا", account: "حسابي" };
 
 describe("WR-16B — صنفُ الشريط", () => {
   it("السائقُ مرفوعٌ والراكبُ على حاله", () => {

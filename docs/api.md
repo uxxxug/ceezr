@@ -46,6 +46,12 @@
 
 `:bot` من `driver` أو `rider` حصراً؛ غيرهما **404** `UNKNOWN_BOT`.
 
+**بوتُ الشركاء (WR-46 · ADR 0309):** `POST /webhook/telegram/partners/hook` مسارٌ مستقلٌّ
+بسرٍّ مستقلٍّ (`PARTNERS_WEBHOOK_SECRET`)، فسرُّ البوتَينِ عليه **401**. والردُّ نداءُ
+`sendMessage` في جسمِ الإقرار (`/start` · `/help` · `/partner`) بزرِّ `web_app` إلى `/partner`،
+أو `{ ok: true }` لما سواها، و`{ ok: true, duplicate: true }` لتكرارِ `update_id`، و**429** فوقَ الحدّ.
+والمسارُ غائبٌ (404) إن لم يُضبطِ الرمزُ والسرّ.
+
 **المصادقة:** ترويسة `x-telegram-bot-api-secret-token` تُطابَق بمقارنة زمن ثابت
 مع `TELEGRAM_WEBHOOK_SECRET`.
 

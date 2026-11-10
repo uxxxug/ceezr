@@ -12,7 +12,7 @@
 
 export const ROOT_TABS = {
   rider: ["home", "rides", "support", "account"],
-  driver: ["offers", "job", "earnings", "account"],
+  driver: ["offers", "job", "earn", "account"],
 } as const;
 
 export type RootRole = keyof typeof ROOT_TABS;

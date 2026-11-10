@@ -89,13 +89,45 @@
     view.replaceChildren(card("<p>" + esc(text) + "</p>", "error-card"));
   }
 
+  /**
+   * `WR-46` — الدخولُ من المتصفّحِ أو بلا جلسةِ تيليجرامَ صالحةٍ: صفحةُ إرشادٍ أنيقةٌ بزرٍّ واحدٍ
+   * يفتحُ بوتَ الشركاءِ، بلا نصٍّ تقنيٍّ (السببُ يُسجَّلُ في الخادمِ عند رفضِ المبادلةِ). ولا
+   * تجاوزَ للمصادقةِ: لا لوحةَ ولا نداءَ لها بلا جلسةٍ موقَّعةٍ.
+   */
+  var PARTNERS_BOT_LINK = "https://t.me/OVVVOG_BOT?start=partner";
+  function showTelegramGuide() {
+    var guide = card(
+      '<div class="guide-icon" aria-hidden="true">' +
+        '<svg viewBox="0 0 24 24" width="34" height="34"><path fill="currentColor" d="M21.9 4.3 18.7 19.4c-.2 1-.9 1.3-1.8.8l-4.9-3.6-2.4 2.3c-.3.3-.5.5-1 .5l.3-5 9.1-8.2c.4-.4-.1-.6-.6-.2L6.2 13 1.4 11.5c-1-.3-1-1 .2-1.5L20.5 2.8c.9-.3 1.6.2 1.4 1.5Z"/></svg>' +
+        "</div>" +
+        "<h2>بوابة شركاء وصلة</h2>" +
+        '<p class="guide-lead">لوحة الشركاء تُفتح من داخل تيليجرام لحماية حسابك والتحقق من هويتك.</p>' +
+        '<ol class="guide-steps">' +
+        "<li>اضغط الزر أدناه لفتح بوت «شركاء وصلة».</li>" +
+        "<li>اضغط «ابدأ» ثم «فتح لوحة الشركاء».</li>" +
+        "<li>تابع روابطك وإنجازاتك ومكافآتك من لوحة واحدة.</li>" +
+        "</ol>" +
+        '<a class="primary guide-cta" href="' + PARTNERS_BOT_LINK + '" rel="noopener">افتح بوابة الشركاء في Telegram</a>',
+      "guide-card",
+    );
+    var cta = guide.querySelector(".guide-cta");
+    if (cta !== null && tg !== null && typeof tg.openTelegramLink === "function" && tg.initData) {
+      // داخلَ تيليجرامَ: الرابطُ يُفتحُ في التطبيقِ نفسِه لا في متصفّحٍ خارجيٍّ.
+      cta.addEventListener("click", function (event) {
+        event.preventDefault();
+        try { tg.openTelegramLink(PARTNERS_BOT_LINK); } catch (error) { window.location.href = PARTNERS_BOT_LINK; }
+      });
+    }
+    view.replaceChildren(guide);
+  }
+
   // ---------------------------------------------------------------------------
   // الجلسةُ: مبادلةُ initData الموقَّعِ
   // ---------------------------------------------------------------------------
   function exchangeSession() {
     var initData = tg !== null ? tg.initData || "" : "";
     if (initData === "") {
-      showError("افتح هذه اللوحة من داخل تيليجرام — التحقّق من الهويّة يتمّ عبر تيليجرام نفسه.");
+      showTelegramGuide();
       return Promise.resolve(false);
     }
     return window
@@ -116,8 +148,11 @@
         }
         if (r.body && r.body.error === "INIT_DATA_EXPIRED") {
           showError("انتهت صلاحية الجلسة — أغلق اللوحة وافتحها من جديد.");
+        } else if (r.status >= 500) {
+          showError("تعذّر الوصول إلى الخدمة الآن — أعد المحاولة بعد قليل.");
         } else {
-          showError("تعذّر التحقّق من هويتك الآن. أغلق اللوحة وافتحها من جديد.");
+          // توقيعٌ لا يعودُ إلى بوتاتِ وصلة أو بياناتٌ غيرُ صالحةٍ: الإرشادُ إلى البوتِ لا رسالةٌ تقنيّة.
+          showTelegramGuide();
         }
         return false;
       })

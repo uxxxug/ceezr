@@ -274,7 +274,9 @@ export type ViewerSessionRejectionReason =
   | "UNSUPPORTED_VERSION"
   | "EXPIRED"
   | "NOT_CONFIGURED"
-  | "REVOKED";
+  | "REVOKED"
+  /** جلسةٌ صحيحةُ التوقيعِ من بوتٍ سطحُه غيرُ هذا المسارِ (بوتُ الشركاءِ خارجَ لوحتِه · `WR-46`). */
+  | "WRONG_AUDIENCE";
 
 export interface ViewerSessionRejection {
   readonly code: "SESSION_REJECTED";

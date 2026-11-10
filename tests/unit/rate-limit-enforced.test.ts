@@ -245,8 +245,13 @@ describe("تحديدُ المعدَّلِ مقيسٌ على الردِّ لا م
     const measured = new Set(PROBES.map((probe) => probe.name));
     // الويبهوكُ التلغرامي ومسارُ الموقعِ مقيسانِ في ملفَّيهما القائمَينِ
     // (`tests/unit/rate-limit.test.ts` و`tests/unit/driver-location-route.test.ts`)،
-    // فيُستثنيانِ **بالتسميةِ لا بالسكوتِ**.
-    const measuredElsewhere = new Set(["POST /webhook/telegram/:bot", "POST /v1/driver/location"]);
+    // فيُستثنيانِ **بالتسميةِ لا بالسكوتِ**. وويبهوكُ بوتِ الشركاءِ (WR-46) مقيسٌ في
+    // `tests/unit/rate-limit.test.ts` («تحديدُ معدّلِ ويبهوكِ بوتِ الشركاء»).
+    const measuredElsewhere = new Set([
+      "POST /webhook/telegram/:bot",
+      "POST /webhook/telegram/partners/hook",
+      "POST /v1/driver/location",
+    ]);
     const unmeasured = limited.filter(
       (name) => !measured.has(name) && !measuredElsewhere.has(name),
     );

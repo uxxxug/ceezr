@@ -1060,7 +1060,11 @@ describe("السجلُّ الحقيقيُّ — أرقامٌ مقيسةٌ مُث
     // `wr-42-admin-order-intervention-20261104`): 229 —
     // `wr-42-admin-order-intervention.test.ts` (ثماني حالاتٍ على PostgreSQL
     // حقيقيٍّ في وظيفةِ التكاملِ).
-    expect(SKIP_REGISTRY).toHaveLength(229);
+    // زيادةٌ (WR-46 · بوتُ الشركاءِ · 2026-11-10 · حزمةُ
+    // `wr-46-partners-bot-guidance-20261110`): 230 —
+    // `partners-bot-identity.test.ts` (أربعُ حالاتٍ على PostgreSQL حقيقيٍّ
+    // في وظيفةِ التكاملِ).
+    expect(SKIP_REGISTRY).toHaveLength(230);
     // زيادةٌ (WR-39 · المحوُ الفوريُّ للوسائطِ · 2026-11-04): 227 —
     // `wr-39-erasure-media-purge.test.ts` (ستُّ حالاتٍ على PostgreSQL حقيقيٍّ
     // في وظيفةِ التكاملِ).
@@ -1093,7 +1097,8 @@ describe("السجلُّ الحقيقيُّ — أرقامٌ مقيسةٌ مُث
     // زيادةٌ (WR-34 · 2026-11-03): 1800 — حالاتُ `wr-34-chat-media.test.ts` الأربعَ عشرة.
     // زيادةٌ (WR-32 · 2026-11-03): 1812 — حالاتُ `wr-32-rider-privacy.test.ts` الاثنتا عشرةَ.
     // زيادةٌ (WR-38 · عزلُ مسارِ الدعمِ · 2026-11-04): 1817 — حالاتُ `wr-38-support-group-isolation.test.ts` الخمس.
-    expect(SKIP_REGISTRY.reduce((sum, entry) => sum + entry.skipped, 0)).toBe(1836);
+    // زيادةٌ (WR-46 · 2026-11-10): 1840 — حالاتُ `partners-bot-identity.test.ts` الأربع.
+    expect(SKIP_REGISTRY.reduce((sum, entry) => sum + entry.skipped, 0)).toBe(1840);
     // زيادةٌ (WR-42 · التدخّلُ الإداريُّ · 2026-11-04): 1834 — حالاتُ
     // `wr-42-admin-order-intervention.test.ts` الثماني، ثمَّ 1836 بعدَ ملاحظتَي
     // المراجعةِ: حالتا `NULL` و`scheduled`.

@@ -572,5 +572,16 @@
   "tracking.rider_search_expired": "⌛ The driver search for your order {order} has ended without any driver accepting it, so the order was closed and no driver will be sent. You can create a new order whenever you like.",
   "driver.pickup_reminder": "⏰ Reminder: your pickup time for order {order} is {time}. Please head to the customer on time.",
   "common.tomorrow_at": "tomorrow {time}",
-  "common.date_at": "{date} {time}"
+  "common.date_at": "{date} {time}",
+  "partners.welcome": "Welcome to WASLA Partners!\nJoin the WASLA Partners network, bring in drivers and customers, share your personal links, and track your achievements and rewards from one panel.\nStart your marketing journey with us.",
+  "partners.help": "WASLA Partners — how it works:\n• Open the \"Partners panel\" from the button below or the menu button.\n• Register as an independent marketer — no driver or customer account needed.\n• Share the driver link with people who want to drive, and the customer link with people who need rides and delivery.\n• Track your referrals, achievements and rewards in the panel.\n\nCommands: /start · /partner · /help",
+  "partners.partner": "Your Partners panel is ready — tap the button to open it inside Telegram.",
+  "partners.other": "Tap \"Open Partners panel\" to follow your links and achievements, or send /help.",
+  "partners.open_button": "Open Partners panel",
+  "partners.menu_button": "Partners panel",
+  "partners.command.start": "Start and welcome",
+  "partners.command.help": "Help and how it works",
+  "partners.command.partner": "Open the Partners panel",
+  "partners.profile.description": "WASLA Partners: join the WASLA Partners network, bring in drivers and customers, share your personal links, and track your achievements and rewards from one panel.",
+  "partners.profile.short": "WASLA Partners network — your links, achievements and rewards in one panel."
 }

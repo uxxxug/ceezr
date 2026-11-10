@@ -53,8 +53,17 @@ import {
 } from "../../../../../../packages/shared/i18n/miniapp/core.ts";
 import { EmptyState } from "../../../system/EmptyState.tsx";
 import { isSurfaceVisible } from "../../../system/surface-visibility.ts";
+import { GuideTour } from "../../../system/ui/GuideTour.tsx";
+import { bumpGuideCount, claimGuideSession } from "../../../system/ui/guide-progress.ts";
 import { Glyph, IconChevron } from "../../../system/ui/icons.tsx";
 import { UiTimer } from "../../../system/ui/index.tsx";
+import { useGuideProgress } from "../../../system/ui/use-guide-progress.ts";
+import {
+  AVAILABILITY_STEPS,
+  availabilityReminderDue,
+  DRIVER_GUIDE,
+  tourLabels,
+} from "../guide/driver-guides.ts";
 import { offerTimerProps } from "./offer-timer.ts";
 import {
   type ApiDriverNegotiationCard,
@@ -282,6 +291,28 @@ export function OffersScreen({
   const [availabilityState, setAvailabilityState] = useState<ActionState>({ kind: "idle" });
   const [rows, setRows] = useState<Readonly<Record<string, ActionState>>>({});
   const [refresh, setRefresh] = useState<BoardRefreshState>({ kind: "idle" });
+  /**
+   * `WR-46`: تذكيرُ «متوفر» — تلقائيٌّ ثلاثَ مرّاتٍ على الأكثرِ في جلساتٍ جديدة، ويدويٌّ من «؟».
+   * لا يُغيِّرُ الحالَ بنفسِه: يُشيرُ إلى الزرِّ والسائقُ يضغطُه.
+   */
+  const { progress: guideProgress, update: updateGuide } = useGuideProgress();
+  const [reminder, setReminder] = useState(false);
+  const reminderEvaluated = useRef(false);
+  const boardAvailable = state.kind === "ready" ? toOffersBoard(state.board).isAvailable : null;
+  useEffect(() => {
+    if (reminderEvaluated.current || guideProgress === null || boardAvailable === null) return;
+    reminderEvaluated.current = true;
+    const newSession = claimGuideSession(DRIVER_GUIDE.availability);
+    if (
+      availabilityReminderDue({ progress: guideProgress, isAvailable: boardAvailable, newSession })
+    ) {
+      setReminder(true);
+      updateGuide((p) => bumpGuideCount(p, DRIVER_GUIDE.availability));
+    }
+  }, [guideProgress, boardAvailable, updateGuide]);
+  useEffect(() => {
+    if (boardAvailable === true) setReminder(false);
+  }, [boardAvailable]);
 
   // مرجعٌ للحالةِ الحاليّةِ — يُقرأُ في تحديثِ الـ realtimeِ دونَ أن يُدخِلَ الحالةَ
   // في تبعيّاتِ الدالّةِ المُستدعاةِ (التي تُسبِّبُ إعادةَ رسمٍ غيرَ ضروريٍّ).
@@ -551,6 +582,7 @@ export function OffersScreen({
         <button
           type="button"
           className="dof__availability-toggle"
+          data-tour="availability"
           disabled={availabilityState.kind === "busy"}
           onClick={() => void handleAvailability(!board.isAvailable)}
         >
@@ -564,6 +596,17 @@ export function OffersScreen({
           {t(availabilityState.key)}
         </p>
       ) : null}
+      {board.isAvailable ? null : (
+        <button type="button" className="gtour__help" onClick={() => setReminder(true)}>
+          {t("driver.guide.availability.help")}
+        </button>
+      )}
+      <GuideTour
+        open={reminder && !board.isAvailable}
+        steps={AVAILABILITY_STEPS(t)}
+        labels={tourLabels(t)}
+        onClose={() => setReminder(false)}
+      />
 
       {board.blockLines.length === 0 ? null : (
         <ul className="dof__blocks" aria-label={t("driver.documents.blocksLabel")}>

@@ -9,6 +9,10 @@
 import http from "node:http";
 import { Server as IoServer } from "socket.io";
 import {
+  PARTNERS_BOT_AUDIENCE,
+  partnerPanelUrl,
+} from "../../../packages/application/bots/partners-bot.ts";
+import {
   ReadUrlSignerAdapter,
   UnconfiguredAssetReader,
 } from "../../../packages/application/driver/vehicle-asset-reader.ts";
@@ -186,6 +190,7 @@ import {
   type TelegramUpdateDrainer,
   wakeDrainerOnEnqueue,
 } from "./background/telegram-update-drainer.ts";
+import { grammyPartnersProfileApi, registerPartnersBotProfile } from "./bots/partners/index.ts";
 import { grammyCommandRegistrar, registerBotCommands } from "./bots/shared/register-commands.ts";
 import { buildContainer } from "./container.ts";
 import { type EmbeddedWorkerHandle, startEmbeddedWorker } from "./embedded-worker.ts";
@@ -642,6 +647,9 @@ const sessionRevocationStore =
  */
 const referralStore = createReferralStore(container.sql);
 
+/** عنوانُ لوحةِ الشركاءِ القائمةِ (`<أصلُ الميني‌آبِ>/partner`) — زرُّ بوتِ الشركاءِ وزرُّ قائمتِه. */
+const partnersPanelUrl = partnerPanelUrl(config.miniAppUrl);
+
 const sessionTelegram =
   miniappSessionIssuer === null
     ? undefined
@@ -651,6 +659,11 @@ const sessionTelegram =
             bots: [
               { name: "driver", token: config.driverBotToken },
               { name: "rider", token: config.riderBotToken },
+              // `WR-46`: بوتُ الشركاءِ موقِّعٌ ثالثٌ — يُوسَمُ بهِ مصدرُ الجلسةِ (`bot: "partners"`)،
+              // وقارئُ الجلسةِ يرفضُها خارجَ لوحةِ الشركاءِ (`WRONG_AUDIENCE`).
+              ...(config.partnersBot == null
+                ? []
+                : [{ name: PARTNERS_BOT_AUDIENCE, token: config.partnersBot.token }]),
             ],
           }),
           issuer: miniappSessionIssuer,
@@ -750,8 +763,9 @@ const referralRoutes = {
       ? {}
       : {
           panel: {
+            // لوحةُ الشركاءِ وحدَها تقبلُ جلسةَ بوتِ الشركاءِ (`WR-46`)؛ وسائرُ المساراتِ ترفضُها.
             sessions: createRevocableSessionReader(
-              createMiniAppSessionReader(config.miniappSessionSecret),
+              createMiniAppSessionReader(config.miniappSessionSecret, { allowPartners: true }),
               sessionRevocationStore,
             ),
             referrals: referralStore,
@@ -1804,6 +1818,19 @@ const app = createServer({
       users: limiterFor("POST", "/webhook/telegram/:bot", "مستخدمُ تيليجرامَ"),
     },
   },
+  ...(config.partnersBot == null
+    ? {}
+    : {
+        partnersWebhook: {
+          webhookSecret: config.partnersBot.webhookSecret,
+          panelUrl: partnersPanelUrl,
+          log,
+          rateLimits: {
+            probes: limiterFor("POST", "/webhook/telegram/partners/hook", "عنوانُ العميلِ"),
+            users: limiterFor("POST", "/webhook/telegram/partners/hook", "مستخدمُ تيليجرامَ"),
+          },
+        },
+      }),
   ...(paymentWebhook === undefined ? {} : { paymentWebhook }),
   ...(sessionTelegram === undefined ? {} : { sessionTelegram }),
   ...(sessionRefresh === undefined ? {} : { sessionRefresh }),
@@ -2138,6 +2165,22 @@ for (const [audience, token] of [
     .catch((cause: unknown) => {
       const detail = cause instanceof Error ? cause.message : String(cause);
       log("bot_commands.register_failed", { audience, detail });
+    });
+}
+
+/**
+ * ملفُّ بوتِ الشركاءِ (`WR-46`) — غيرُ حاجزٍ كقائمةِ البوتَينِ أعلاه، ولا يلمسُ ويبهوكاً.
+ * ولا يُسجَّلُ في السجلِّ إلّا ما كُتِبَ وسببُ الفشلِ — لا الرمزُ.
+ */
+if (config.partnersBot != null && partnersPanelUrl !== null) {
+  void registerPartnersBotProfile(
+    grammyPartnersProfileApi(config.partnersBot.token),
+    partnersPanelUrl,
+  )
+    .then((outcome) => log("partners_bot.profile_registered", { written: outcome.written.length }))
+    .catch((cause: unknown) => {
+      const detail = cause instanceof Error ? cause.message : String(cause);
+      log("partners_bot.profile_register_failed", { detail });
     });
 }
 
