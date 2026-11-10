@@ -88,12 +88,8 @@
     "tests/unit/admin-console-ui6.test.ts",
     "tests/unit/referral-system.test.ts"
   ],
-  "state": [
-    "docs/SYSTEM_STATE.md"
-  ],
-  "roadmap": [
-    "ROADMAP.md"
-  ],
+  "state": ["docs/SYSTEM_STATE.md"],
+  "roadmap": ["ROADMAP.md"],
   "affected_docs": [
     "docs/SYSTEM_STATE.md",
     "docs/adr/0308-referral-system-server-side-attribution.md",
