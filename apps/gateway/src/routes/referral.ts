@@ -49,9 +49,9 @@ export interface ReferralRouteDependencies {
    * عدٍّ، والسِجلُّ (`rate-limit/policy.ts`) يصرّحُ بالقيمةِ المُركَّبةِ.
    */
   readonly limits?: {
-    readonly visitPerAddress: RateLimiter;
-    readonly resolvePerAddress: RateLimiter;
-    readonly citiesPerAddress: RateLimiter;
+    readonly visitPerAddress?: RateLimiter;
+    readonly resolvePerAddress?: RateLimiter;
+    readonly citiesPerAddress?: RateLimiter;
   };
   readonly log?: ((message: string, meta: Record<string, unknown>) => void) | undefined;
 }
@@ -106,7 +106,7 @@ export function createReferralRoutes(deps: ReferralRouteDependencies): Hono {
     // بالعنوانِ يُبطِئُ التعدادَ الموزَّعَ للأكوادِ (SEC-07 · ADR 0139).
     const exceededResolve = rateLimitRejection(
       c,
-      await deps.limits?.resolvePerAddress.hit(
+      await deps.limits?.resolvePerAddress?.hit(
         `referral-resolve:${clientAddress(c.req.header("x-forwarded-for"))}`,
       ),
     );
@@ -145,7 +145,7 @@ export function createReferralRoutes(deps: ReferralRouteDependencies): Hono {
     // (SEC-07 · ADR 0139).
     const exceededVisit = rateLimitRejection(
       c,
-      await deps.limits?.visitPerAddress.hit(
+      await deps.limits?.visitPerAddress?.hit(
         `referral-visit:${clientAddress(c.req.header("x-forwarded-for"))}`,
       ),
     );
@@ -222,7 +222,7 @@ export function createReferralRoutes(deps: ReferralRouteDependencies): Hono {
     // قراءةٌ خفيفةٌ من مجهولٍ — تُعدُّ بالعنوانِ لا تُتركُ صامتةً (SEC-07).
     const exceededCities = rateLimitRejection(
       c,
-      await deps.limits?.citiesPerAddress.hit(
+      await deps.limits?.citiesPerAddress?.hit(
         `partner-cities:${clientAddress(c.req.header("x-forwarded-for"))}`,
       ),
     );

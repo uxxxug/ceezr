@@ -176,15 +176,15 @@ function adminGate(limits: {
 }
 
 /** `WR-45`: موجِّهُ الإحالةِ بتبعيّاتٍ فارغةٍ — الحاصرُ قبلَ كلِّ عملٍ. */
-function referralGate(limits: {
-  readonly limits: Partial<
+function referralGate(limits?: {
+  readonly limits?: Partial<
     Record<"visitPerAddress" | "resolvePerAddress" | "citiesPerAddress", RateLimiter>
   >;
 }): Hono {
   return createReferralRoutes({
     referrals: {} as never,
     cities: {} as never,
-    ...limits,
+    ...(limits ?? {}),
   });
 }
 
