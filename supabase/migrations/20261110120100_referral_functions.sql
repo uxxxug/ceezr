@@ -1175,3 +1175,27 @@ begin
   );
 end;
 $$;
+
+-- ------------------------------------------------------------------------------
+-- سحبُ التنفيذِ منَ الأدوارِ العامةِ (طبقةُ سطحِ الصلاحياتِ ٢): PostgreSQL يمنحُ
+-- PUBLIC تنفيذَ كلِّ دالةٍ جديدةٍ صامتةً، وكلَّ دالّةٍ من دوالّنا لا يناديها
+-- إلّا البوّابةُ بجلسةٍ موقَّعةٍ أو مسؤولٌ محقَّقٌ — فلا مكانَ لتنفيذٍ مجهولٍ.
+-- والسحبُ هنا إعلانٌ مطابِقٌ للقاعدةِ لا دليلٌ على الجدارِ (`SEC-07`).
+-- ------------------------------------------------------------------------------
+revoke all on function referral_bind_user(bigint,uuid,text,referral_channel,text) from public, anon, authenticated;
+revoke all on function referral_convert_commission_to_credit(uuid,text) from public, anon, authenticated;
+revoke all on function referral_count_order_for_user(uuid,uuid,text,text) from public, anon, authenticated;
+revoke all on function referral_decide_commission(uuid,text,text,text) from public, anon, authenticated;
+revoke all on function referral_ensure_driver_marketer(uuid) from public, anon, authenticated;
+revoke all on function referral_generate_code() from public, anon, authenticated;
+revoke all on function referral_marketer_referrals(uuid,text,integer,integer) from public, anon, authenticated;
+revoke all on function referral_marketer_summary(uuid) from public, anon, authenticated;
+revoke all on function referral_pay_commissions(uuid,uuid[],text,text,text) from public, anon, authenticated;
+revoke all on function referral_reassign_attribution(uuid,uuid,text,text) from public, anon, authenticated;
+revoke all on function referral_record_completed_order(uuid) from public, anon, authenticated;
+revoke all on function referral_record_start(bigint,text,referral_channel,text) from public, anon, authenticated;
+revoke all on function referral_record_subscription_payment(uuid,uuid,uuid,numeric,text) from public, anon, authenticated;
+revoke all on function referral_record_visit(text,referral_channel,text,text,bigint,text) from public, anon, authenticated;
+revoke all on function referral_register_independent_marketer(bigint,uuid,text,text,text) from public, anon, authenticated;
+revoke all on function referral_resolve_code(text) from public, anon, authenticated;
+revoke all on function referral_setting(uuid,text,numeric) from public, anon, authenticated;

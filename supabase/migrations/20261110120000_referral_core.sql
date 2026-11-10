@@ -315,6 +315,20 @@ alter table commission_payouts        enable row level security;
 alter table referral_campaigns        enable row level security;
 alter table referral_audit_log        enable row level security;
 
+-- وسحبُ الامتيازاتِ منَ الأدوارِ العامةِ (`anon` و`authenticated`): لا يقرأُ
+-- مجهولٌ جدولاً من جداولِ الإحالةِ — البوّابةُ وحدها تنادي القاعدةَ بجلسةٍ.
+revoke all on referral_marketers         from anon, authenticated;
+revoke all on referral_codes             from anon, authenticated;
+revoke all on referral_visits            from anon, authenticated;
+revoke all on referral_attributions      from anon, authenticated;
+revoke all on referral_progress          from anon, authenticated;
+revoke all on referral_order_events      from anon, authenticated;
+revoke all on referral_subscription_events from anon, authenticated;
+revoke all on commission_ledger          from anon, authenticated;
+revoke all on commission_payouts         from anon, authenticated;
+revoke all on referral_campaigns         from anon, authenticated;
+revoke all on referral_audit_log         from anon, authenticated;
+
 -- ----------------------------------------------------------------------------
 -- توسيعُ `entry_kind` في دفترِ محفظةِ الاشتراكِ بقيمةِ `referral_reward`
 -- (مكافأةُ إحالةٍ تُستبدلُ برصيدِ اشتراكٍ — قرارُ المالكِ 2026-11-10).

@@ -97,8 +97,9 @@
   "affected_docs": [
     "docs/SYSTEM_STATE.md",
     "docs/adr/0308-referral-system-server-side-attribution.md",
-    "docs/evidence/archive/WR-45-referral-rpc-functional-tests-20261110.txt",
     "docs/evidence/architecture/WR-45-referral-system-20261110.md",
+    "docs/evidence/archive/WR-45-referral-erasure-tests-20261110.txt",
+    "docs/evidence/archive/WR-45-referral-rpc-functional-tests-20261110.txt",
     "docs/migration/matrix.md",
     "docs/roadmap/execution/STATUS.md",
     "docs/wasla/boundary-audit.md",
