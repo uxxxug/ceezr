@@ -83,9 +83,17 @@ alter table subscription_wallet_entries validate constraint subscription_wallet_
 -- التعبئةُ الأوليّةُ: كلُّ سائقٍ قائمٍ مسوّقٌ شريكٌ برمزِ إحالةٍ — بلا استثناءٍ،
 --   فالرابطُ حقٌّ لكلِّ سائقٍ منذُ تسجيلِهِ، والقديمُ لا يُحرمُ منه.
 --   Idempotent: إعادةُ التشغيلِ لا تُكرِّرُ سجلّاً ولا رمزاً.
+--
+--   سائقٌ بلا معرّفِ تيليجرامَ (حسابٌ أُنشئَ من غيرِ البوتِ): المعرّفُ في
+--   سجلِّ المسوّقِ **إلزاميٌّ وفريدٌ**، فمَن لا معرّفَ لهُ يُعطى حارساً سالباً
+--   من سلسلةِ المحوِ نفسِها (`erased_account_telegram_seq`) — لا رقمَ اتصالٍ
+--   حقيقيّاً يُختلَقُ ولا تصادُمَ معَ إنسانٍ. وهُويّةُ المسوّقِ الشريكِ أصلُها
+--   `driver_id` لا التيليجرامَ، فلا يتغيّرُ على سلوكِ الرابطِ شيءٌ.
 -- ----------------------------------------------------------------------------
 insert into referral_marketers (city_id, kind, driver_id, telegram_id, telegram_username, full_name)
-select d.city_id, 'driver', d.id, u.telegram_id, u.telegram_username,
+select d.city_id, 'driver', d.id,
+       coalesce(u.telegram_id, -nextval('erased_account_telegram_seq')),
+       u.telegram_username,
        coalesce(nullif(btrim(u.full_name), ''), 'كابتن وَصْلَة')
   from drivers d
   join users u on u.id = d.user_id
