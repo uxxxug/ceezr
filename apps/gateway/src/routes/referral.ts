@@ -26,9 +26,9 @@ import {
 } from "../../../../packages/application/referral/marketer-panel.ts";
 import type { ReferralStore } from "../../../../packages/application/referral/ports.ts";
 import { isValidReferralCode } from "../../../../packages/application/referral/referral-links.ts";
-import { bearerTokenFrom } from "./me.ts";
 import type { RateLimiter } from "../rate-limit/fixed-window.ts";
 import { clientAddress, rateLimitRejection } from "../rate-limit/guard.ts";
+import { bearerTokenFrom } from "./me.ts";
 
 export interface ReferralRouteDependencies {
   readonly panel?: MarketerPanelDeps;
