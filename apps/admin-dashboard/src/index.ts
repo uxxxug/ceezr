@@ -72,6 +72,23 @@ export {
   type BroadcastPreview,
   renderBroadcastPage,
 } from "./pages/broadcast.ts";
+export {
+  type CustomerDetail,
+  type CustomerDetailData,
+  type CustomerOrder,
+  type CustomerProfile,
+  type CustomerRating,
+  type CustomerReferral,
+  type CustomerRow,
+  type CustomerTicket,
+  renderCustomerDetailPage,
+} from "./pages/customer-detail.ts";
+export {
+  type CustomersFilters,
+  type CustomersPageData,
+  type CustomersPageTotals,
+  renderCustomersPage,
+} from "./pages/customers.ts";
 export { type DisputeRow, type DisputesPageData, renderDisputesPage } from "./pages/disputes.ts";
 export {
   type DriverDetail,

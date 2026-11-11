@@ -136,6 +136,8 @@ export const SURFACE_INVENTORY: readonly SurfaceGroup[] = [
       "attendance.ts",
       "break-glass.ts",
       "broadcast.ts",
+      "customer-detail.ts",
+      "customers.ts",
       "disputes.ts",
       "driver-detail.ts",
       "drivers.ts",

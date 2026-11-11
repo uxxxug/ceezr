@@ -1484,4 +1484,126 @@ describeIf("لوحة الإدارة على قاعدة حقيقية", () => {
       app = previous;
     }
   });
+
+  // -------------------------------------------------------------------------
+  // WR-49 — لوحةُ العملاء (أمرُ المالكِ 2026-11-11)
+  // -------------------------------------------------------------------------
+
+  it("WR-49: صفحةُ العملاءِ تعرضُ العميلَ وتقييمَيه في الاتّجاهَينِ من القاعدةِ الحقيقيّة", async () => {
+    const cookie = await login(ADMIN_TELEGRAM);
+    const riders = await sql<{ id: string; user_id: string }[]>`
+      insert into riders (city_id, user_id)
+      select ${cityId}, id from users where telegram_id = ${OTHER_TELEGRAM}::bigint
+      returning id, user_id
+    `;
+    const rider = riders[0];
+    if (rider === undefined) throw new Error("تعذّر إنشاء الراكب");
+    const { driverId, userId: driverUserId } = await createDriver();
+    const orders = await sql<{ id: string }[]>`
+      insert into orders (city_id, rider_id, assigned_driver_id, service, status, pickup, dropoff,
+                          pickup_label, dropoff_label, completed_at)
+      values (${cityId}, ${rider.id}, ${driverId}, 'transport', 'completed',
+              st_point(39.1751, 21.5471)::geography, st_point(39.1901, 21.5601)::geography,
+              'حي الصفا', 'مطار الملك عبدالعزيز', now()),
+             (${cityId}, ${rider.id}, null, 'delivery', 'cancelled',
+              st_point(39.1751, 21.5471)::geography, st_point(39.1901, 21.5601)::geography,
+              'السوق', 'البيت', null)
+      returning id
+    `;
+    const completedId = orders[0]?.id;
+    if (completedId === undefined) throw new Error("تعذّر إنشاء الطلب");
+    // تقييمُ السائقِ للعميل (3) وتقييمُ العميلِ للسائق (5) — كلٌّ في جدولِه.
+    await sql`
+      insert into ratings (city_id, order_id, direction, rater_user_id, ratee_user_id, stars, comment, tags)
+      values (${cityId}, ${completedId}, 'driver_to_rider'::rating_direction, ${driverUserId},
+              ${rider.user_id}, 3, 'تأخّر <b>عشر</b> دقائق', array['punctuality']),
+             (${cityId}, ${completedId}, 'rider_to_driver'::rating_direction, ${rider.user_id},
+              ${driverUserId}, 5, 'سائق ممتاز', array['politeness', 'driving_safety'])
+    `;
+    await sql`
+      insert into support_tickets (city_id, rider_id, order_id, type, status, message)
+      values (${cityId}, ${rider.id}, ${completedId}, 'lost_item', 'open', 'نسيتُ حقيبتي')
+    `;
+
+    const list = await request("/admin/customers", { cookie });
+    expect(list.status).toBe(200);
+    const listHtml = await list.text();
+    expect(listHtml).toContain("<h1>العملاء</h1>");
+    expect(listHtml).toContain(`/admin/customers/${rider.id}`);
+    expect(listHtml).toContain("راكب عادي");
+    // المسؤولُ والسائقُ ليسا عميلَين: لا صفَّ في `riders` لهما.
+    expect(listHtml).not.toContain("مسؤول النظام</a>");
+    expect(listHtml).not.toContain("سائق قيد التوثيق</a>");
+    expect(listHtml).toContain("★★★☆☆");
+    expect(listHtml).toContain("★★★★★");
+
+    // فلترُ التقييمِ المنخفض (< 3.5) يُبقيه، وفلترُ «محظور» يُخفيه.
+    const low = await (await request("/admin/customers?rating=low", { cookie })).text();
+    expect(low).toContain(`/admin/customers/${rider.id}`);
+    const blocked = await (await request("/admin/customers?status=blocked", { cookie })).text();
+    expect(blocked).not.toContain(`/admin/customers/${rider.id}`);
+    const searched = await (await request("/admin/customers?q=500000002", { cookie })).text();
+    expect(searched).toContain(`/admin/customers/${rider.id}`);
+
+    const detail = await request(`/admin/customers/${rider.id}`, { cookie });
+    expect(detail.status).toBe(200);
+    const html = await detail.text();
+    expect(html).toContain("تقييم السائقين للعميل");
+    expect(html).toContain("تقييم العميل للسائقين");
+    expect(html).toContain("الالتزام بالوقت");
+    expect(html).toContain("الأدب · القيادة الآمنة");
+    expect(html).toContain("سائق ممتاز");
+    // تعليقُ السائقِ نصُّ مستخدمٍ: يُهرَّبُ ولا يُحقَن.
+    expect(html).toContain("تأخّر &lt;b&gt;عشر&lt;/b&gt; دقائق");
+    expect(html).not.toContain("<b>عشر</b>");
+    expect(html).toContain(`/admin/drivers/${driverId}`);
+    expect(html).toContain("مطار الملك عبدالعزيز");
+    expect(html).toContain("نسيتُ حقيبتي");
+    expect(html).toContain(`action="/admin/users/${rider.user_id}/blocked"`);
+    expect(html).toContain(`value="/admin/customers/${rider.id}"`);
+  });
+
+  it("WR-49: الحظرُ من صفحةِ العميلِ يعودُ إليها ويُكتَبُ في سجلِّ التدقيق", async () => {
+    const cookie = await login(ADMIN_TELEGRAM);
+    const riders = await sql<{ id: string; user_id: string }[]>`
+      insert into riders (city_id, user_id)
+      select ${cityId}, id from users where telegram_id = ${OTHER_TELEGRAM}::bigint
+      returning id, user_id
+    `;
+    const rider = riders[0];
+    if (rider === undefined) throw new Error("تعذّر إنشاء الراكب");
+    const csrf = await csrfFrom(cookie, `/admin/customers/${rider.id}`);
+    const SEE_OTHER = 303;
+    const response = await request(`/admin/users/${rider.user_id}/blocked`, {
+      method: "POST",
+      cookie,
+      body: form({ csrf, blocked: "1", back: `/admin/customers/${rider.id}` }),
+    });
+    expect(response.status).toBe(SEE_OTHER);
+    expect(response.headers.get("location")).toBe(`/admin/customers/${rider.id}`);
+    const users = await sql<{ is_blocked: boolean }[]>`
+      select is_blocked from users where id = ${rider.user_id}
+    `;
+    expect(users[0]?.is_blocked).toBe(true);
+    const audit = await sql<{ action: string }[]>`
+      select action from audit_log where entity_id = ${rider.user_id}::uuid
+    `;
+    expect(audit.length).toBeGreaterThan(0);
+    const page = await (await request(`/admin/customers/${rider.id}`, { cookie })).text();
+    expect(page).toContain("رفع الحظر");
+  });
+
+  it("WR-49: معرّفُ عميلٍ فاسدٌ 422 قبلَ القاعدة، وغائبٌ 404، وبلا جلسةٍ تحويلٌ للدخول", async () => {
+    const cookie = await login(ADMIN_TELEGRAM);
+    const UNPROCESSABLE = 422;
+    const NOT_FOUND = 404;
+    const SEE_OTHER = 303;
+    expect((await request("/admin/customers/not-a-uuid", { cookie })).status).toBe(UNPROCESSABLE);
+    expect(
+      (await request("/admin/customers/00000000-0000-4000-8000-000000000000", { cookie })).status,
+    ).toBe(NOT_FOUND);
+    const anonymous = await request("/admin/customers");
+    expect(anonymous.status).toBe(SEE_OTHER);
+    expect(anonymous.headers.get("location")).toBe("/admin/login");
+  });
 });

@@ -48,6 +48,8 @@ export const NAV_ITEMS: readonly NavItem[] = [
   // ينتقل بينهما في الحادثة الواحدة (طلبٌ متعثّر ⇐ أين سائقوه).
   { path: "/admin/live-map", label: "خريطة العمليات" },
   { path: "/admin/drivers", label: "السائقون" },
+  // WR-49 (أمرُ المالكِ 2026-11-11): العملاءُ بجوارِ السائقين — الطرفانِ والتقييمُ بينهما.
+  { path: "/admin/customers", label: "العملاء" },
   { path: "/admin/heatmap", label: "خريطة الطلب والعرض" },
   { path: "/admin/disputes", label: "النزاعات" },
   { path: "/admin/ratings", label: "التقييمات" },
