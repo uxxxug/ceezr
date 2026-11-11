@@ -13,6 +13,7 @@
     "apps/admin-dashboard/src/pages/customers.ts",
     "apps/gateway/src/admin/customer-queries.ts",
     "apps/gateway/src/routes/admin-ui.ts",
+    "packages/infrastructure/db/schema-contract.ts",
     "scripts/lib/object-authorization-contract.ts",
     "scripts/lib/ui-surface-inventory.ts",
     "tests/integration/admin-dashboard.test.ts",
