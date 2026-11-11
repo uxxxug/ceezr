@@ -1985,8 +1985,10 @@ export const ROUTE_POLICIES: readonly RoutePolicy[] = [
  * 169 → 172 في 2026-11-11 (WR-48، ADR 0311): `GET /v1/referral/panel/recruits` (مُصادَقٌ بجلسةٍ
  *   كأخويهِ)، و`POST /admin/referrals/recruitment/reassign` و`POST /admin/referrals/marketers/:id/status`
  *   (مُصادَقانِ بجلسةِ مسؤولٍ كإخوتِهما في صفحةِ الإحالات).
+ * 172 → 174 في 2026-11-11 (WR-49): `GET /admin/customers` و`GET /admin/customers/:id` — صفحتا
+ *   العملاءِ خلفَ جلسةِ المسؤولِ كبقيّةِ صفحاتِ اللوحة.
  */
-export const ROUTE_POLICY_COUNT = 172;
+export const ROUTE_POLICY_COUNT = 174;
 export const LIMITED_ROUTE_COUNT = 16;
 /** 4 → 5 في 2026-10-18 (ADR 0287): `/internal/realtime/rider-trip-signal` بسرٍّ مشتركٍ كأختِه.
  *  5 → 6 في 2026-10-30: `/internal/realtime/chat-signal` بسرٍّ مشتركٍ كأختَيه. */
