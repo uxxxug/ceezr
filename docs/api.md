@@ -129,6 +129,9 @@
 ### `/admin/*` — صفحات HTML
 
 `/login` · `/login/code` · `/login/verify` · `/logout` · `/` (اللوحة).
+
+ومنذُ WR-49: `GET /customers` (فلاتر `city` · `status=active|blocked` · `rating=low` · `q`) و`GET /customers/:id`
+(UUID وإلّا 422، وغائبٌ 404) — قراءةٌ محضة، والحظرُ منها بـ`POST /users/:id/blocked` القائمِ مع `back`.
 كل نصّ يمرّ بـ `escapeHtml` في `apps/admin-dashboard/src/layout.ts`.
 
 ---

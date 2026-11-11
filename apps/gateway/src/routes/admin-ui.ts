@@ -51,6 +51,8 @@ import {
   renderAttendancePage,
   renderBreakGlassPage,
   renderBroadcastPage,
+  renderCustomerDetailPage,
+  renderCustomersPage,
   renderDisputesPage,
   renderDriverDetailPage,
   renderDriversPage,
@@ -83,6 +85,16 @@ import {
   BREAK_GLASS_INVALID_CREDENTIALS,
   createAdminBreakGlassPort,
 } from "../admin/break-glass.ts";
+import {
+  CUSTOMER_ORDERS_LIMIT,
+  CUSTOMER_RATINGS_LIMIT,
+  CUSTOMER_STATUS_VALUES,
+  CUSTOMER_TICKETS_LIMIT,
+  CUSTOMERS_LIMIT,
+  customerDetail,
+  customersTotals,
+  listCustomers,
+} from "../admin/customer-queries.ts";
 import {
   type AdminEnv,
   clearSessionCookie,
@@ -465,6 +477,9 @@ const OVERVIEW_STALE_SECONDS = 60;
 const RECOVERY_STALE_SECONDS = 60;
 
 const VERIFICATION_VALUES = new Set(["pending", "verified", "rejected", "suspended"]);
+const CUSTOMER_STATUS_SET: ReadonlySet<string> = new Set(CUSTOMER_STATUS_VALUES);
+/** WR-49: «تقييمٌ منخفض» = متوسّطُ السائقينَ للعميلِ دونَ هذا الحدّ. */
+const CUSTOMER_LOW_RATING_BELOW = 3.5;
 /** PD-042: القراراتُ الثلاثةُ التي تقبلُها `admin_review_driver_document` لا غير. */
 const DOCUMENT_DECISIONS = new Set(["accepted", "rejected", "incomplete"]);
 /** رموزُ نتيجةِ المراجعةِ التي تُعرَضُ للمسؤولِ — ما سواها يُعرَضُ «تعذّر». */
@@ -1255,6 +1270,67 @@ export function createAdminUiRoutes(deps: AdminUiDependencies): Hono<AdminEnv> {
       }),
       undefined,
       reviewNotice ?? verifyNotice,
+    );
+  });
+
+  /**
+   * WR-49 (أمرُ المالكِ 2026-11-11): لوحةُ العملاء — قراءةٌ محضة. والحظرُ منها يمرُّ
+   * بالمسارِ العامِّ `/users/:id/blocked` نفسِه (دالّةٌ ذرّيّةٌ وسطرُ تدقيق).
+   */
+  app.get("/customers", async (c) => {
+    const cityId = cityParam(c.req.query("city"));
+    const status = oneOf(c.req.query("status"), CUSTOMER_STATUS_SET);
+    const low = c.req.query("rating") === "low";
+    const query = optionalQuery(c.req.query("q"));
+    const [cities, customers, totals] = await Promise.all([
+      listCities(deps.sql),
+      listCustomers(deps.sql, {
+        cityId,
+        status,
+        search: query,
+        lowBelow: low ? CUSTOMER_LOW_RATING_BELOW : null,
+        limit: CUSTOMERS_LIMIT,
+      }),
+      customersTotals(deps.sql, cityId),
+    ]);
+    return page(
+      c,
+      "العملاء",
+      "/admin/customers",
+      renderCustomersPage({
+        rows: customers.rows,
+        total: customers.total,
+        limit: CUSTOMERS_LIMIT,
+        cities: toCityOptions(cities),
+        filters: { cityId, status, low, query },
+        totals,
+        lowBelow: CUSTOMER_LOW_RATING_BELOW,
+        now: new Date(),
+      }),
+    );
+  });
+
+  app.get("/customers/:id", async (c) => {
+    const riderId = c.req.param("id");
+    if (!UUID_PATTERN.test(riderId)) {
+      return c.text("معرّف عميل غير صالح.", HTML_UNPROCESSABLE);
+    }
+    const detail = await customerDetail(deps.sql, riderId);
+    if (detail === null) {
+      return c.text("لا عميل بهذا المعرّف.", NOT_FOUND);
+    }
+    return page(
+      c,
+      detail.profile.fullName ?? "عميل",
+      "/admin/customers",
+      renderCustomerDetailPage({
+        ...detail,
+        now: new Date(),
+        csrfToken: c.get("csrfToken"),
+        ordersLimit: CUSTOMER_ORDERS_LIMIT,
+        ratingsLimit: CUSTOMER_RATINGS_LIMIT,
+        ticketsLimit: CUSTOMER_TICKETS_LIMIT,
+      }),
     );
   });
 

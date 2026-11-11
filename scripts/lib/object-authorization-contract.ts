@@ -96,6 +96,14 @@ export const OBJECT_ROUTE_EXEMPTIONS: readonly ObjectRouteExemption[] = [
   {
     file: "apps/gateway/src/routes/admin-ui.ts",
     method: "get",
+    template: "/customers/:id",
+    kind: "admin-guard",
+    reason:
+      "WR-49: صفحةُ العميلِ قراءةٌ إداريّةٌ محضة؛ سلطتُها من وسيطِ جلسةِ الإدارةِ المُثبَّتِ على الموجّهِ كلِّه (`createAdminGuard`) لا من رمزِ ناظرٍ في المُعالِج.",
+  },
+  {
+    file: "apps/gateway/src/routes/admin-ui.ts",
+    method: "get",
     template: "/drivers/:id/documents/:docType",
     kind: "admin-guard",
     reason:

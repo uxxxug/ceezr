@@ -275,6 +275,7 @@ export const CONTRACT_TABLES: readonly string[] = [
   "referral_progress",
   "rider_trip_event_receipts",
   "riders",
+  "saved_places",
   "subscriptions",
   "support_tickets",
   "telegram_update_jobs",
