@@ -41,7 +41,20 @@ wait_ready(){ # $1 = اسمُ الحاوية
   return 1
 }
 
-if [ "$current" != "$url" ] || [ "$storage_current" != "$url" ]; then
+# حارسُ الانحراف (حادثة 2026-11-13): أُعيدَ إنشاءُ البوّابتين يدويّاً من ملفِّ compose قديمٍ
+# لا يحملُ public.env، فأقلعتا بالنائبِ https://miniapp.invalid من gateway.env وضبطتا زرَّ القائمةِ
+# عليه — فانقطعَ التطبيقُ المصغّرُ ~44 ساعةً وpublic.env نفسُه سليم. فلا يُكتفى بمقارنةِ الملفّ:
+# تُقرأُ قيمةُ MINIAPP_URL في الحاويةِ الجاريةِ نفسِها، وأيُّ اختلافٍ يُعيدُ إنشاءَها من compose.yml.
+drift=""
+for svc in gateway-1 gateway-2; do
+  cid=$("${COMPOSE[@]}" ps -q "$svc" 2>/dev/null || true)
+  [ -n "$cid" ] || continue
+  running=$(docker inspect "$cid" --format '{{range .Config.Env}}{{println .}}{{end}}' 2>/dev/null | sed -nE 's/^MINIAPP_URL=(.*)$/\1/p' | tail -1)
+  [ "$running" = "$url" ] || drift="$drift $svc=${running:-none}"
+done
+
+if [ "$current" != "$url" ] || [ "$storage_current" != "$url" ] || [ -n "$drift" ]; then
+  if [ -n "$drift" ]; then log "container_env_drift${drift} want=$url"; fi
   log "url_changed from=${current:-none} to=$url"
   printf 'MINIAPP_URL=%s\nOBJECT_STORAGE_PUBLIC_URL=%s\n' "$url" "$url" > "$PUB.tmp"; chmod 600 "$PUB.tmp"; mv "$PUB.tmp" "$PUB"
   for svc in gateway-1 gateway-2; do
