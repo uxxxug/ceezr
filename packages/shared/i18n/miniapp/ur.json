@@ -1526,6 +1526,8 @@
   "rider.pickup.required": "درخواست سے پہلے پک اپ کی جگہ منتخب کر کے تصدیق کریں۔ ہم آپ کے دیکھے اور تصدیق کیے بغیر کوئی مقام استعمال نہیں کرتے۔",
   "rider.pickup.choose": "پک اپ کی جگہ منتخب کریں",
   "rider.place.unnamedPoint": "بغیر نام کا مقرر نقطہ",
+  "rider.place.currentLocation": "آپ کا موجودہ مقام",
+  "rider.place.more": "مقام کی تفصیل یا لنک شامل کریں (اختیاری)",
   "rider.place.point": "وہ نقطہ جس پر ڈرائیور انحصار کرے گا: {point}",
   "rider.place.source.DEVICE": "ذریعہ: ابھی آپ کے آلے کی ریڈنگ",
   "rider.place.source.MAP_PIN": "ماخذ: نقشے پر آپ کا منتخب کردہ مقام یا درج کردہ نقاط",

@@ -89,7 +89,7 @@ import { type DeviceFixResult, readFreshDeviceFix } from "../destination/device-
 import { quoteGuideStep } from "../guide-steps.ts";
 import { newIdempotencyKey } from "../search/search-view.ts";
 import { SosEntry } from "../sos/SosEntry.tsx";
-import { PrepayWarningGate } from "./PrepayWarningGate.tsx";
+import { PrepayWarningNotice } from "./PrepayWarningGate.tsx";
 import { type QuoteRideResponse, quoteRide as quoteViaApi } from "./quote-api.ts";
 import {
   destinationIsPickup,
@@ -102,7 +102,7 @@ import {
   refusalRemedy,
   serviceCards,
 } from "./quote-view.ts";
-import { judgeRequestForm, notesFieldFor, type RequestIntent } from "./request-form.ts";
+import { judgeRequestForm, notesFieldFor } from "./request-form.ts";
 
 export interface QuoteScreenProps {
   /** الوجهةُ كما صادَقَتْها `SR-03` — تُمرَّرُ ولا يُعادُ البحثُ عنها. */
@@ -163,7 +163,7 @@ export interface QuoteScreenProps {
     readonly offerMode?: QuoteOfferMode;
     /**
      * `WR-33` — إقرارُ تنبيهِ التحويلاتِ المسبقة. **إلزاميٌّ** في هذا العقد: لا تخرجُ نيّةٌ من
-     * الشاشةِ إلّا من زرِّ الإقرارِ في `PrepayWarningGate`.
+     * الشاشةِ إلّا من زرِّ الإرسالِ الموسومِ «فهمت — أرسل الطلب» تحتَ `PrepayWarningNotice`.
      */
     readonly prepayWarningAck: string;
   }) => void;
@@ -266,11 +266,6 @@ export function QuoteScreen({
   /** `WR-17` — مدخلٌ بلا خدمةٍ مختارةٍ يسألُ عنها داخلَ النموذج، لا ببطاقاتٍ بأزرارِ طلب. */
   const [pickedService, setPickedService] = useState<"transport" | "delivery" | null>(null);
   /**
-   * `WR-33` — نيّةٌ نجحَ حكمُها وتنتظرُ إقرارَ تنبيهِ التحويلاتِ المسبقة. `null` = البوّابةُ مغلقة.
-   * تبدأُ `null` في كلِّ `QuoteScreen` جديدةٍ (= كلِّ طلبٍ جديد)، فيُعرَضُ التنبيهُ لكلِّ طلب.
-   */
-  const [prepayPending, setPrepayPending] = useState<RequestIntent | null>(null);
-  /**
    * `UI-PICKUP-01` · `LOC-TRUST-01`: مكانُ الالتقاطِ **كما أكّدَه الراكبُ** — بموقعِ جهازِه
    * أو اقتراحٍ أو رابطٍ أو إحداثيّات. وكانَ `null` يعني «موقعَ الجهازِ» يُقرأُ بصمتٍ ويُعتمَدُ
    * بلا عرضٍ ولا تأكيد (PRD-008: نقطةٌ راكدةٌ قربَ معلَمٍ بعيد). الآنَ لا يُعتمَدُ مكانٌ بصمت:
@@ -296,8 +291,6 @@ export function QuoteScreen({
   const ask = useCallback(async () => {
     const ticket = ++issued.current;
     setSystem(null);
-    // `WR-33` — اقتباسٌ جديدٌ (مكانٌ تغيّر) يُبطِلُ نيّةً معلَّقةً بُنيت على المكانِ القديم.
-    setPrepayPending(null);
     if (manualPickup === null) {
       setState({ kind: "pickup_required" });
       return;
@@ -350,6 +343,9 @@ export function QuoteScreen({
         readDeviceLocation={readDeviceLocation}
         openSettings={openSettings}
         onBack={() => setPickingPickup(false)}
+        // `WR-17` — مكانُ الالتقاطِ في المشوارِ أغلبُه حيثُ الراكب: يُقرأُ الموقعُ عندَ الفتحِ الأوّل
+        // ويؤكِّدُه الراكبُ بنفسِه (لا اعتمادَ صامت). وتغييرُه لاحقًا يفتحُ الشاشةَ بلا قراءة.
+        autoLocate={service !== "delivery" && manualPickup === null}
         {...(onOpenSos === undefined ? {} : { onOpenSos })}
         onConfirmed={(point) => {
           setManualPickup(point);
@@ -483,8 +479,6 @@ export function QuoteScreen({
           setNotesTooLong,
           pickedService,
           setPickedService,
-          prepayPending,
-          setPrepayPending,
         }}
       />
     );
@@ -536,9 +530,6 @@ export interface RequestFormModel {
   readonly setNotesTooLong: (value: boolean) => void;
   readonly pickedService: "transport" | "delivery" | null;
   readonly setPickedService: (value: "transport" | "delivery") => void;
-  /** `WR-33` — النيّةُ المعلَّقةُ على إقرارِ تنبيهِ التحويلاتِ المسبقة (`null` = لا بوّابة). */
-  readonly prepayPending: RequestIntent | null;
-  readonly setPrepayPending: (value: RequestIntent | null) => void;
 }
 
 export interface RequestFormProps {
@@ -595,8 +586,6 @@ export function RequestForm({
     setNotesTooLong,
     pickedService,
     setPickedService,
-    prepayPending,
-    setPrepayPending,
   } = form;
   const setPickingPickup = (_: true) => onChangePickup();
   const cityLine = (name: { readonly ar: string; readonly en: string }) => (
@@ -644,22 +633,10 @@ export function RequestForm({
     setNotesTooLong(!verdict.ok && verdict.field === "notes");
     setOfferError(verdict.ok || verdict.field !== "offer" ? null : verdict.error);
     setPickupError(!verdict.ok && verdict.field === "pickupAt");
-    // `WR-33` — الحكمُ الناجحُ لا يُرسِلُ: يفتحُ بوّابةَ تنبيهِ التحويلاتِ المسبقة، والإرسالُ منها وحدَها.
-    if (verdict.ok) setPrepayPending(verdict.intent);
+    // `WR-33` · `WR-17` (2026-11-14) — التنبيهُ معروضٌ فوقَ الزرِّ في كلِّ طلب، والزرُّ نفسُه إقرارُه
+    // («فهمت — أرسل الطلب»): ضغطةٌ واحدةٌ تُقِرُّ وتُرسِل بدلَ «أرسل» ثمَّ «فهمت — أرسل» المكرَّرة.
+    if (verdict.ok) onRequest({ ...verdict.intent, prepayWarningAck: PREPAY_WARNING_ACK_VERSION });
   };
-  if (prepayPending !== null && onRequest !== undefined) {
-    return (
-      <div className="qt__result">
-        <PrepayWarningGate
-          language={language}
-          onConfirm={() =>
-            onRequest({ ...prepayPending, prepayWarningAck: PREPAY_WARNING_ACK_VERSION })
-          }
-          onCancel={() => setPrepayPending(null)}
-        />
-      </div>
-    );
-  }
   // `WR-44` — سهمُ الخطوةِ التالية: نقطةُ الالتقاطِ ثمَّ المبلغُ (إن لزمَ) ثمَّ زرُّ الإرسال.
   const quoteStep = quoteGuideStep({
     serviceChosen: chosen !== null,
@@ -916,7 +893,7 @@ export function RequestForm({
           {/*
            * ## طريقةُ الدفعِ **قبلَ** زرِّ الإرسالِ لا بعدَه — الخطوةُ ٩ (ADR 0169)
            *
-           * زرُّ `rider.quote.request` يفتحُ بعدَ `WR-33` بوّابةَ تنبيهِ التحويلاتِ المسبقة، ومنها وحدَها
+           * يليها تنبيهُ التحويلاتِ المسبقة (`WR-33`) ثمَّ زرُّ الإقرارِ والإرسالِ الواحد، ومنه وحدَه
            * تُسلَّمُ النيّةُ فتُنادي `SearchScreen` الإنشاءَ فورًا. فالبيانُ نفيٌ صريحٌ قبلَه: لا قبضَ ولا
            * حفظَ ولا تحديدَ مبلغٍ من المنصّة — والمبلغُ الذي يكتبُه الراكبُ عرضُه هوَ (`WR-05` · ADR 0264).
            */}
@@ -926,6 +903,7 @@ export function RequestForm({
             <p className="qt__payment-line">{t("rider.quote.payment.noCustody")}</p>
             <p className="qt__payment-line">{t("rider.quote.payment.noAmount")}</p>
           </section>
+          {onRequest !== undefined && <PrepayWarningNotice language={language} />}
           {onRequest !== undefined && (
             <GuideArrow
               active={quoteStep === "submit"}
@@ -939,7 +917,7 @@ export function RequestForm({
                 disabled={chosen === null || manualPickup === null}
                 onClick={submit}
               >
-                {t("rider.quote.request")}
+                {t("rider.quote.prepay.confirm")}
               </button>
             </GuideArrow>
           )}

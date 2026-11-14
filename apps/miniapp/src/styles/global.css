@@ -772,6 +772,35 @@ a.sys__action {
   background: var(--w-surface);
 }
 
+/* `WR-17` (2026-11-14) — الحقولُ الاختياريّةُ مطويّةٌ تحتَ سطرٍ واحدٍ يُفتَحُ بلمسة. */
+.rd__place-more {
+  border: 1px solid var(--w-line);
+  border-radius: var(--r-lg);
+  background: var(--w-surface);
+}
+
+.rd__place-more > .rd__place {
+  border: 0;
+  border-block-start: 1px solid var(--w-line);
+  border-radius: 0 0 var(--r-lg) var(--r-lg);
+}
+
+.rd__place-summary {
+  display: flex;
+  align-items: center;
+  min-block-size: 48px;
+  padding: 0.5rem 1rem;
+  color: var(--ui-brand);
+  font-size: var(--ui-size-label);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.rd__place-summary:focus-visible {
+  outline: 2px solid var(--ui-brand);
+  outline-offset: 2px;
+}
+
 .rd__field {
   display: flex;
   flex-direction: column;

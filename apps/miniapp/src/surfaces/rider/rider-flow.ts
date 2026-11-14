@@ -39,11 +39,22 @@ export interface RiderFlowState {
    * تُسأَلُ الوجهةُ في `dropoff`. في المشوارِ يبقى `null` والالتقاطُ يُسأَلُ في الاقتباسِ كما كان.
    */
   readonly pickup: ConfirmedDestination | null;
+  /**
+   * `WR-17` (2026-11-14) — شاشةُ `destination` الأولى اعتُمِدَت **تلقائيًّا** (مكانٌ محفوظٌ أو وجهةٌ
+   * سابقةٌ قُبِلَت بلا مانع). فالرجوعُ إليها لا يقفُ عليها — كانت ستعتمدُ نفسَها ثانيةً فيدورُ الراكبُ
+   * في حلقة — بل يعودُ إلى الرئيسيّةِ حيثُ اختار.
+   */
+  readonly autoConfirmed?: boolean;
 }
 
 export type RiderFlowAction =
   | { readonly type: "choose"; readonly chosen: ChosenDestination }
-  | { readonly type: "confirm"; readonly confirmed: ConfirmedDestination }
+  | {
+      readonly type: "confirm";
+      readonly confirmed: ConfirmedDestination;
+      /** `WR-17` — اعتمادٌ تلقائيٌّ لمحفوظٍ (`DestinationScreen.autoConfirmSaved`). */
+      readonly auto?: boolean;
+    }
   | { readonly type: "back" }
   /** تسليمُ النيّةِ إلى R6: يُفرَّغُ التدفّقُ كلُّه. */
   | { readonly type: "handoff" }
@@ -84,6 +95,7 @@ export function riderFlowReducer(state: RiderFlowState, action: RiderFlowAction)
           ...state,
           pickup: action.confirmed,
           confirmed: null,
+          autoConfirmed: action.auto === true,
           stack: screenStackReducer(state.stack, { type: "push", screen: "dropoff" }),
         };
       }
@@ -91,6 +103,7 @@ export function riderFlowReducer(state: RiderFlowState, action: RiderFlowAction)
       return {
         ...state,
         confirmed: action.confirmed,
+        ...(top === "destination" ? { autoConfirmed: action.auto === true } : {}),
         stack: screenStackReducer(state.stack, { type: "push", screen: "quote" }),
       };
     }
@@ -98,6 +111,15 @@ export function riderFlowReducer(state: RiderFlowState, action: RiderFlowAction)
       const top = currentScreen(state.stack);
       if (top === null) return state;
       const stack = screenStackReducer(state.stack, { type: "pop" });
+      // `WR-17` — لا وقوفَ على شاشةٍ اعتمدَت نفسَها: الرجوعُ إليها رجوعٌ إلى الرئيسيّة.
+      if (state.autoConfirmed === true && currentScreen(stack) === "destination") {
+        return {
+          stack: screenStackReducer(state.stack, { type: "reset" }),
+          chosen: null,
+          confirmed: null,
+          pickup: null,
+        };
+      }
       // الرجوعُ من الاقتباسِ يُسقِطُ الحكمَ ويُبقي الاختيارَ (فتُعادُ مصادقتُه)؛ ومن الوجهةِ يُسقِطُ الاختيار.
       if (top === "quote") return { ...state, stack, confirmed: null };
       // من الوجهةِ إلى الاستلام: يُسقَطُ الاستلامُ فيُعادُ تأكيدُه، والاختيارُ باقٍ.
@@ -176,7 +198,10 @@ export interface RiderFlowHandlers {
   /** `HomeScreen.onDestinationChosen` */
   readonly onDestinationChosen: (chosen: ChosenDestination) => void;
   /** `DestinationScreen.onConfirmed` */
-  readonly onConfirmed: (confirmed: ConfirmedDestination) => void;
+  readonly onConfirmed: (
+    confirmed: ConfirmedDestination,
+    meta?: { readonly auto: boolean },
+  ) => void;
   /** `ScreenFrame back.onBack` في R4 وR5 */
   readonly onBack: () => void;
   /** `QuoteScreen.onRequest` — يُفرِّغُ التدفّقَ ثمّ يُسلِّمُ النيّةَ إلى R6 كما هو قائم. */
@@ -189,7 +214,12 @@ export function riderFlowHandlers(
 ): RiderFlowHandlers {
   return {
     onDestinationChosen: (chosen) => dispatch({ type: "choose", chosen }),
-    onConfirmed: (confirmed) => dispatch({ type: "confirm", confirmed }),
+    onConfirmed: (confirmed, meta) =>
+      dispatch(
+        meta?.auto === true
+          ? { type: "confirm", confirmed, auto: true }
+          : { type: "confirm", confirmed },
+      ),
     onBack: () => dispatch({ type: "back" }),
     onRequest: (intent) => {
       dispatch({ type: "handoff" });

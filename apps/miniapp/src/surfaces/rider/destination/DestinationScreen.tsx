@@ -116,7 +116,14 @@ export interface DestinationScreenProps {
   readonly openLink?: (url: string) => unknown;
   /** ساعةُ الحكمِ على حداثةِ القراءة — تُحقَنُ في الاختبار. */
   readonly now?: () => number;
-  readonly onConfirmed?: (destination: ConfirmedDestination) => void;
+  /**
+   * `meta.auto` = اعتُمِدَ بلا ضغطةٍ لأنَّه مكانٌ محفوظٌ أو وجهةٌ سابقةٌ صادقَها الخادمُ الآنَ بلا مانع
+   * (`autoConfirmSaved`) — فيعرفُ المُركِّبُ أنَّ «رجوع» من الشاشةِ التاليةِ لا يقفُ ههنا.
+   */
+  readonly onConfirmed?: (
+    destination: ConfirmedDestination,
+    meta?: { readonly auto: boolean },
+  ) => void;
   readonly onBack?: () => void;
   /** مدخلُ الاستغاثةِ (`PD-020` · `ADR 0159`) — اختياريٌّ: يُرسَمُ إذا مُرِّرَ. */
   readonly onOpenSos?: () => void;
@@ -148,6 +155,19 @@ export interface DestinationScreenProps {
   readonly mapCityCode?: () => Promise<string | null>;
   /** قالبُ بلاطِ الخريطة — يُحقَنُ في الاختبارِ فلا تُطلَبُ صورٌ من الشبكة. */
   readonly tileTemplate?: string;
+  /**
+   * `WR-17` (2026-11-14) — اقرأْ موقعَ الجهازِ عندَ الفتحِ بدلَ انتظارِ «استخدم موقعي الحالي».
+   * لنقطةِ الالتقاطِ في المشوار: أغلبُ الركّابِ يُلتقَطونَ حيثُ هم. **لا اعتمادَ صامتٌ**
+   * (`LOC-TRUST-01` · `UI-PICKUP-01` · PRD-008): القراءةُ تُعرَضُ بدقّتِها وعمرِها، ومانعُ الدقّةِ
+   * يبقى، والراكبُ يؤكِّدُها بنفسِه أو يبحثُ عن غيرِها. لا أثرَ له معَ `initialPoint`.
+   */
+  readonly autoLocate?: boolean;
+  /**
+   * `WR-17` (2026-11-14) — مكانٌ محفوظٌ أو وجهةٌ سابقةٌ (`initialPoint`) **سبقَ أن أكّدَها الراكبُ**
+   * واختارَها الآنَ باسمِها: إن صادقَها الخادمُ الآنَ وقُبِلَت بلا مانعٍ اعتُمِدَت بلا ضغطةِ تأكيدٍ ثانية.
+   * ورفضٌ أو مانعٌ يُبقي الشاشةَ كما كانت بحكمِها وزرِّها — فالمصادقةُ لا تُفترَضُ.
+   */
+  readonly autoConfirmSaved?: boolean;
 }
 
 async function operatingCityCode(): Promise<string | null> {
@@ -215,6 +235,14 @@ const SUGGESTION_ORIGIN: PointOrigin = {
   capturedAtMs: null,
 };
 
+/**
+ * `WR-17` — نقطةٌ بلا اسمٍ قرأَها جهازُ الراكبِ نفسُه تُعرَضُ «موقعك الحالي» لا «نقطة محدّدة بلا
+ * اسم»؛ وهذا للعرضِ وحدَه — الاسمُ المُرسَلُ (`place.label`) يبقى `null` ما لم يكتبْه الراكب.
+ */
+function unnamedKeyFor(source: PlacePointSource): string {
+  return source === "DEVICE" ? "rider.place.currentLocation" : "rider.place.unnamedPoint";
+}
+
 function codeOf(thrown: unknown): string | null {
   if (thrown !== null && typeof thrown === "object" && "code" in thrown) {
     const code = (thrown as { code?: unknown }).code;
@@ -255,6 +283,8 @@ export function DestinationScreen({
   purpose = "destination",
   mapCityCode = operatingCityCode,
   tileTemplate,
+  autoLocate = false,
+  autoConfirmSaved = false,
 }: DestinationScreenProps) {
   const [language] = useState<MiniAppLanguage>(initialLanguage);
   const [typed, setTyped] = useState(initialQuery);
@@ -411,6 +441,14 @@ export function DestinationScreen({
     });
   }, [readDeviceLocation, resolvePoint]);
 
+  // `WR-17` — قراءةٌ واحدةٌ عندَ الفتحِ إن طُلِبَت؛ والمرجعُ يمنعُ تكرارَها مع تغيُّرِ الحاقن.
+  const autoLocatePending = useRef(autoLocate && initialPoint === undefined);
+  useEffect(() => {
+    if (!autoLocatePending.current) return;
+    autoLocatePending.current = false;
+    void pickMyLocation();
+  }, [pickMyLocation]);
+
   /** رابطٌ أو إحداثيّاتٌ ملصوقة: الرابطُ يُحفَظُ حرفاً، ونقطتُه (إن وُجِدَت) تُصادَق. */
   const applyPasted = useCallback(async () => {
     const pasted = readPastedPlace(pasteText);
@@ -468,6 +506,51 @@ export function DestinationScreen({
     [typed, resolvePoint],
   );
 
+  const blockerOf = (accepted: Extract<PickState, { kind: "accepted" }>) =>
+    confirmBlocker({
+      source: accepted.origin.source,
+      assessment: accepted.assessment,
+      acknowledged,
+      linkConflict: link !== null && linkConflictsWithPoint(link.point, accepted.summary),
+      notesTooLong: notesText.trim().length > PLACE_NOTES_MAX_LENGTH,
+    });
+  /** ما يُسلَّمُ عندَ الاعتمادِ — بالضغطِ أو تلقائيًّا لمحفوظٍ — واحدٌ لا نسختان. */
+  const confirmedOf = (
+    accepted: Extract<PickState, { kind: "accepted" }>,
+  ): ConfirmedDestination => {
+    const userLabel = labelText.trim() === "" ? null : labelText.trim();
+    const { summary, origin } = accepted;
+    return {
+      label: userLabel ?? t(unnamedKeyFor(origin.source)),
+      lat: summary.lat,
+      lng: summary.lng,
+      cityCode: accepted.cityCode,
+      place: {
+        label: userLabel,
+        source: origin.source,
+        accuracyM: origin.accuracyM,
+        capturedAt:
+          origin.capturedAtMs === null ? null : new Date(origin.capturedAtMs).toISOString(),
+        link: link === null ? null : link.raw,
+        notes: notesText.trim() === "" ? null : notesText.trim(),
+      },
+    };
+  };
+  const confirmedRef = useRef({ blockerOf, confirmedOf, onConfirmed });
+  confirmedRef.current = { blockerOf, confirmedOf, onConfirmed };
+
+  // `WR-17` — اعتمادُ المحفوظِ مرّةً واحدة: عندَ أوّلِ حكمٍ للنقطةِ القادمة، وبشرطِ قبولِها بلا مانع.
+  const autoConfirmPending = useRef(autoConfirmSaved && initialPoint !== undefined);
+  useEffect(() => {
+    if (!autoConfirmPending.current) return;
+    if (pick.kind === "none" || pick.kind === "resolving") return;
+    autoConfirmPending.current = false;
+    if (pick.kind !== "accepted" || pick.origin.source !== "SAVED") return;
+    const { blockerOf: judge, confirmedOf: build, onConfirmed: deliver } = confirmedRef.current;
+    if (judge(pick) !== null) return;
+    deliver?.(build(pick), { auto: true });
+  }, [pick]);
+
   if (system !== null) {
     // نصُّ شاشةِ النظامِ عربيٌّ اليومَ (دَينٌ مُعلَنٌ في `ROADMAP.md`)، فيُثبَّتُ
     // اتجاهُها عربيّاً: نصٌّ عربيٌّ في إطارٍ يساريٍّ يُقرأُ مقلوباً.
@@ -505,14 +588,6 @@ export function DestinationScreen({
     );
   };
 
-  const blockerOf = (accepted: Extract<PickState, { kind: "accepted" }>) =>
-    confirmBlocker({
-      source: accepted.origin.source,
-      assessment: accepted.assessment,
-      acknowledged,
-      linkConflict: link !== null && linkConflictsWithPoint(link.point, accepted.summary),
-      notesTooLong: notesText.trim().length > PLACE_NOTES_MAX_LENGTH,
-    });
   const guideBlocker = (key: string | null): "none" | "ack" | "other" =>
     key === null ? "none" : key === "rider.place.fix.ackRequired" ? "ack" : "other";
   const step = destinationGuideStep({
@@ -653,7 +728,6 @@ export function DestinationScreen({
 
     const { summary, origin, assessment } = pick;
     const userLabel = labelText.trim() === "" ? null : labelText.trim();
-    const notesValue = notesText.trim() === "" ? null : notesText.trim();
     const conflict = link !== null && linkConflictsWithPoint(link.point, summary);
     const blocker = blockerOf(pick);
     const ageSeconds =
@@ -663,7 +737,7 @@ export function DestinationScreen({
     const nearest = summary.nearest;
     return (
       <div className="rd__verdict rd__verdict--ok" role="status">
-        <p className="rd__chosen">{userLabel ?? t("rider.place.unnamedPoint")}</p>
+        <p className="rd__chosen">{userLabel ?? t(unnamedKeyFor(origin.source))}</p>
         {/* النقطةُ نفسُها — ما سيعتمدُ عليه السائقُ — قبلَ أيِّ وصف. */}
         <p className="sys__body">
           {t("rider.place.point").replace("{point}", formatPoint(summary.lat, summary.lng))}
@@ -784,23 +858,7 @@ export function DestinationScreen({
             disabled={blocker !== null}
             onClick={() => {
               if (blocker !== null) return;
-              onConfirmed?.({
-                label: userLabel ?? t("rider.place.unnamedPoint"),
-                lat: summary.lat,
-                lng: summary.lng,
-                cityCode: pick.cityCode,
-                place: {
-                  label: userLabel,
-                  source: origin.source,
-                  accuracyM: origin.accuracyM,
-                  capturedAt:
-                    origin.capturedAtMs === null
-                      ? null
-                      : new Date(origin.capturedAtMs).toISOString(),
-                  link: link === null ? null : link.raw,
-                  notes: notesValue,
-                },
-              });
+              onConfirmed?.(confirmedOf(pick));
             }}
           >
             {t(purposeText(purpose).confirm)}
@@ -856,73 +914,84 @@ export function DestinationScreen({
       </div>
     );
 
-  /** الاسمُ والملاحظاتُ والرابطُ — لكلٍّ من الالتقاطِ والوجهة (`ADR 0247`). */
+  /**
+   * الاسمُ والملاحظاتُ والرابطُ — لكلٍّ من الالتقاطِ والوجهة (`ADR 0247`). اختياريّةٌ كلُّها، فتُطوى
+   * منذ `WR-17` (2026-11-14) تحتَ سطرٍ واحدٍ يُفتَحُ بلمسة: الحقولُ نفسُها باقيةٌ في الصفحة،
+   * وزرُّ الاعتمادِ يقتربُ من النتائج. وتُفتَحُ وحدَها إن كانَ فيها ما يُقرأ (خطأٌ أو نصٌّ مكتوب).
+   */
+  const placeFieldsOpen =
+    pasteError !== null ||
+    notesText.trim().length > PLACE_NOTES_MAX_LENGTH ||
+    (link !== null && link.point === null);
   const placeFields = (
-    <div className="rd__place">
-      <label className="rd__field" htmlFor="rd-paste">
-        <span className="sys__hint">{t("rider.place.paste.prompt")}</span>
-        <input
-          id="rd-paste"
-          className="rd__input"
-          type="text"
-          inputMode="url"
-          value={pasteText}
-          onChange={(event) => {
-            setPasteText(event.target.value);
-            setPasteError(null);
-          }}
-        />
-      </label>
-      <button
-        type="button"
-        className="rd__locate"
-        disabled={pasteText.trim() === ""}
-        onClick={() => void applyPasted()}
-      >
-        {t("rider.place.paste.apply")}
-      </button>
-      {pasteError === null ? null : (
-        <p className="qt__notes-error" role="alert">
-          {t(pasteError)}
+    <details className="rd__place-more" open={placeFieldsOpen || undefined}>
+      <summary className="rd__place-summary">{t("rider.place.more")}</summary>
+      <div className="rd__place">
+        <label className="rd__field" htmlFor="rd-paste">
+          <span className="sys__hint">{t("rider.place.paste.prompt")}</span>
+          <input
+            id="rd-paste"
+            className="rd__input"
+            type="text"
+            inputMode="url"
+            value={pasteText}
+            onChange={(event) => {
+              setPasteText(event.target.value);
+              setPasteError(null);
+            }}
+          />
+        </label>
+        <button
+          type="button"
+          className="rd__locate"
+          disabled={pasteText.trim() === ""}
+          onClick={() => void applyPasted()}
+        >
+          {t("rider.place.paste.apply")}
+        </button>
+        {pasteError === null ? null : (
+          <p className="qt__notes-error" role="alert">
+            {t(pasteError)}
+          </p>
+        )}
+        {link !== null && link.point === null && pick.kind !== "accepted" ? (
+          <p className="sys__hint" role="status">
+            {t("rider.place.link.keptNoPoint")}
+          </p>
+        ) : null}
+        <label className="rd__field" htmlFor="rd-label">
+          <span className="sys__hint">{t("rider.place.label.prompt")}</span>
+          <input
+            id="rd-label"
+            className="rd__input"
+            type="text"
+            maxLength={120}
+            value={labelText}
+            onChange={(event) => {
+              labelFromPreset.current = false;
+              setLabelText(event.target.value);
+            }}
+          />
+        </label>
+        {pick.kind === "accepted" || labelText.trim() === "" ? null : (
+          <p className="sys__hint">{t("rider.place.pointRequired")}</p>
+        )}
+        <label className="rd__field" htmlFor="rd-notes">
+          <span className="sys__hint">{t("rider.place.notes.prompt")}</span>
+          <textarea
+            id="rd-notes"
+            className="qt__notes"
+            value={notesText}
+            onChange={(event) => setNotesText(event.target.value)}
+          />
+        </label>
+        <p className="qt__notes-hint">
+          {t("rider.place.notes.limit")
+            .replace("{used}", String(notesText.trim().length))
+            .replace("{max}", String(PLACE_NOTES_MAX_LENGTH))}
         </p>
-      )}
-      {link !== null && link.point === null && pick.kind !== "accepted" ? (
-        <p className="sys__hint" role="status">
-          {t("rider.place.link.keptNoPoint")}
-        </p>
-      ) : null}
-      <label className="rd__field" htmlFor="rd-label">
-        <span className="sys__hint">{t("rider.place.label.prompt")}</span>
-        <input
-          id="rd-label"
-          className="rd__input"
-          type="text"
-          maxLength={120}
-          value={labelText}
-          onChange={(event) => {
-            labelFromPreset.current = false;
-            setLabelText(event.target.value);
-          }}
-        />
-      </label>
-      {pick.kind === "accepted" || labelText.trim() === "" ? null : (
-        <p className="sys__hint">{t("rider.place.pointRequired")}</p>
-      )}
-      <label className="rd__field" htmlFor="rd-notes">
-        <span className="sys__hint">{t("rider.place.notes.prompt")}</span>
-        <textarea
-          id="rd-notes"
-          className="qt__notes"
-          value={notesText}
-          onChange={(event) => setNotesText(event.target.value)}
-        />
-      </label>
-      <p className="qt__notes-hint">
-        {t("rider.place.notes.limit")
-          .replace("{used}", String(notesText.trim().length))
-          .replace("{max}", String(PLACE_NOTES_MAX_LENGTH))}
-      </p>
-    </div>
+      </div>
+    </details>
   );
 
   return (

@@ -1526,6 +1526,8 @@
   "rider.pickup.required": "حدّد مكان الالتقاط وأكّده قبل الطلب. لن نعتمد موقعًا دون أن تراه وتؤكّده.",
   "rider.pickup.choose": "حدّد مكان الالتقاط",
   "rider.place.unnamedPoint": "نقطة محدّدة بلا اسم",
+  "rider.place.currentLocation": "موقعك الحالي",
+  "rider.place.more": "أضف وصفًا أو رابطًا للمكان (اختياري)",
   "rider.place.point": "النقطة التي سيعتمد عليها السائق: {point}",
   "rider.place.source.DEVICE": "المصدر: قراءة جهازك الآن",
   "rider.place.source.MAP_PIN": "المصدر: نقطة حددتها على الخريطة أو إحداثيات أدخلتها",

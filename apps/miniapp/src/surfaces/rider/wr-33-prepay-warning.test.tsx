@@ -1,6 +1,6 @@
 /**
- * `WR-33` — تنبيهُ التحويلاتِ الماليّةِ المسبقة في المِنِي آب: يظهرُ قبلَ الإرسالِ لكلِّ طلبٍ جديد
- * (مشوارٍ وتوصيل)، والإرسالُ لا يخرجُ إلّا من زرِّ إقرارِه، والإقرارُ يصلُ جسمَ الطلبِ إلى الخادمِ
+ * `WR-33` — تنبيهُ التحويلاتِ الماليّةِ المسبقة في المِنِي آب: يظهرُ فوقَ زرِّ الإرسالِ لكلِّ طلبٍ جديد
+ * (مشوارٍ وتوصيل)، والزرُّ نفسُه إقرارُه «فهمت — أرسل الطلب» (`WR-17` 2026-11-14: ضغطةٌ لا ضغطتان)، والإقرارُ يصلُ جسمَ الطلبِ إلى الخادمِ
  * الحقيقيِّ الذي يرفضُ ما سواه.
  *
  * لا بيئةَ DOM في المستودع: «الضغطُ» يُقاسُ بنداءِ مُعالِجِ الزرِّ من شجرةِ العُقَدِ التي يُرجِعُها
@@ -36,9 +36,7 @@ const recordFetch = async (path: string, init: Record<string, unknown>) => {
 };
 
 const { RequestForm } = await import("./quote/QuoteScreen.tsx");
-const { PrepayWarningGate, PREPAY_WARNING_LINE_KEYS } = await import(
-  "./quote/PrepayWarningGate.tsx"
-);
+const { PREPAY_WARNING_LINE_KEYS } = await import("./quote/PrepayWarningGate.tsx");
 const { requestByService } = await import("./search/request-by-service.ts");
 const { rideErrorKey, isRetryableRideError } = await import("./search/search-view.ts");
 
@@ -60,11 +58,10 @@ const PICKUP = { label: "البيت", lat: 24.5, lng: 39.58, cityCode: "MED" };
 const DESTINATION = { label: "الحرم", lat: 24.467, lng: 39.611 };
 
 interface Spy {
-  pending: (RequestIntent | null)[];
-  requests: Record<string, unknown>[];
+  requests: (RequestIntent & { prepayWarningAck?: string })[];
 }
 
-function model(spy: Spy, over: Partial<RequestFormModel> = {}): RequestFormModel {
+function model(_spy: Spy, over: Partial<RequestFormModel> = {}): RequestFormModel {
   const noop = () => {};
   return {
     notes: "صندوق كتب",
@@ -87,8 +84,6 @@ function model(spy: Spy, over: Partial<RequestFormModel> = {}): RequestFormModel
     setOfferError: noop,
     pickedService: null,
     setPickedService: noop,
-    prepayPending: null,
-    setPrepayPending: (value) => spy.pending.push(value),
     ...over,
   };
 }
@@ -103,7 +98,7 @@ function props(service: "transport" | "delivery", spy: Spy, over: Partial<Reques
     pickup: PICKUP,
     onChangePickup: () => {},
     onBack: () => {},
-    onRequest: (intent: Record<string, unknown>) => spy.requests.push(intent),
+    onRequest: (intent: RequestIntent & { prepayWarningAck?: string }) => spy.requests.push(intent),
     form: model(spy, over),
   };
 }
@@ -136,72 +131,58 @@ function find(
 
 const ARABIC_LINES = PREPAY_WARNING_LINE_KEYS.map((key) => (ar as Record<string, string>)[key]);
 
-describe("WR-33 — بوّابةُ التنبيهِ قبلَ الإرسال (مشوارٌ وتوصيل)", () => {
+describe("WR-33 — التنبيهُ فوقَ زرِّ الإرسال، والزرُّ إقرارُه (مشوارٌ وتوصيل)", () => {
   for (const service of ["transport", "delivery"] as const) {
-    it(`${service}: «اطلب» لا يُرسِل — يفتحُ البوّابةَ بالنيّة، والإرسالُ من زرِّ الإقرارِ وحدَه`, () => {
-      const spy: Spy = { pending: [], requests: [] };
+    it(`${service}: التنبيهُ بنقاطِه الأربعِ قبلَ الزرّ، والزرُّ «فهمت — أرسل الطلب» يُرسِلُ بالإقرار`, () => {
+      const spy: Spy = { requests: [] };
       const tree = RequestForm(props(service, spy) as never);
-      // قبلَ الضغط: النموذجُ بلا بوّابة، والتنبيهُ لم يُرسَم بعد.
-      const before = renderToStaticMarkup(tree as never);
-      expect(before).toContain('class="qt__submit"');
-      expect(before).not.toContain("qt__prepay");
-      const submit = find(tree, (n) => n.props.className === "qt__submit");
-      expect(submit).toBeTruthy();
-      invoke(submit?.props?.onClick);
-      // الضغطُ يُعلِّقُ النيّةَ ولا يُرسِلُها.
-      expect(spy.requests).toHaveLength(0);
-      expect(spy.pending).toHaveLength(1);
-      const pending = spy.pending[0];
-      if (pending === null || pending === undefined) throw new Error("لا نيّةَ معلَّقة");
-      expect(pending.service).toBe(service);
-      expect("prepayWarningAck" in pending).toBe(false);
-
-      // البوّابةُ مكانَ النموذج: لا زرَّ إرسالٍ ولا حقول، والتنبيهُ بنقاطِه الأربعِ بترتيبِها.
-      const gated = RequestForm(props(service, spy, { prepayPending: pending }) as never);
-      const html = renderToStaticMarkup(gated as never);
-      expect(html).not.toContain('class="qt__submit"');
-      expect(html).not.toContain("qt__request");
-      expect(html).toContain('role="alertdialog"');
+      const html = renderToStaticMarkup(tree as never);
+      // التنبيهُ كتلةٌ مستقلّةٌ بعنوانِها، ونقاطُه بترتيبِها، ثمَّ زرُّ الإقرارِ والإرسالِ بعدَها.
+      expect(html).toContain('class="qt__prepay"');
       expect(html).toContain(ar["rider.quote.prepay.title"]);
       let cursor = html.indexOf(ar["rider.quote.prepay.title"]);
+      expect(html.indexOf(ar["rider.quote.payment.title"])).toBeLessThan(cursor);
       for (const line of ARABIC_LINES) {
         const at = html.indexOf(line ?? "<missing>");
         expect(at).toBeGreaterThan(cursor);
         cursor = at;
       }
-      expect(html.indexOf(ar["rider.quote.prepay.confirm"])).toBeGreaterThan(cursor);
+      const submitAt = html.indexOf('class="qt__submit"');
+      expect(submitAt).toBeGreaterThan(cursor);
+      expect(html.indexOf(ar["rider.quote.prepay.confirm"])).toBeGreaterThan(submitAt);
 
-      // الإقرارُ يُرسِلُ النيّةَ نفسَها (المفتاحُ نفسُه) ومعها رمزُ الإصدار.
-      const gate = find(gated, (n) => n.type === PrepayWarningGate);
-      invoke(gate?.props?.onConfirm);
+      const submit = find(tree, (n) => n.props.className === "qt__submit");
+      expect(submit).toBeTruthy();
+      invoke(submit?.props?.onClick);
       expect(spy.requests).toHaveLength(1);
       expect(spy.requests[0]).toMatchObject({
         service,
-        idempotencyKey: pending.idempotencyKey,
         prepayWarningAck: PREPAY_WARNING_ACK_VERSION,
       });
-      // «رجوع» يُغلقُ البوّابةَ ولا يُرسِل.
-      invoke(gate?.props?.onCancel);
-      expect(spy.pending.at(-1)).toBeNull();
-      expect(spy.requests).toHaveLength(1);
+      expect(String(spy.requests[0]?.idempotencyKey ?? "").length).toBeGreaterThan(0);
     });
   }
 
-  it("لكلِّ طلبٍ جديدٍ بوّابةٌ مغلقةٌ من جديد، ولا عرضَ أثناءَ متابعةِ الطلبِ نفسِه", () => {
-    // الحالةُ تبدأُ `null` في كلِّ `QuoteScreen` (= كلِّ طلبٍ جديد)، وتُصفَّرُ مع كلِّ اقتباسٍ جديد.
-    expect(SCREEN).toContain("useState<RequestIntent | null>(null)");
-    expect(SCREEN).toMatch(
-      /const ask = useCallback\(async \(\) => \{[\s\S]{0,400}setPrepayPending\(null\)/,
+  it("حكمٌ فاشلٌ لا يُرسِل — والتنبيهُ لا يُغني عن تحقُّقِ الحقول", () => {
+    const spy: Spy = { requests: [] };
+    const tree = RequestForm(
+      props("transport", spy, { offerMode: "fixed", offerText: "" }) as never,
     );
-    // لا مسارَ إرسالٍ آخرَ في الشاشة: `onRequest(` يُنادى من البوّابةِ وحدَها.
+    invoke(find(tree, (n) => n.props.className === "qt__submit")?.props?.onClick);
+    expect(spy.requests).toHaveLength(0);
+  });
+
+  it("لكلِّ طلبٍ جديدٍ تنبيهٌ، ولا مسارَ إرسالٍ بلا إقرار، ولا عرضَ أثناءَ متابعةِ الطلبِ نفسِه", () => {
+    // لا مسارَ إرسالٍ آخرَ في الشاشة: `onRequest(` يُنادى من زرِّ الإقرارِ وحدَه ومعه رمزُ الإصدار.
     const calls = SCREEN.match(/\bonRequest\(/g) ?? [];
     expect(calls).toHaveLength(1);
     expect(SCREEN).toContain(
-      "onRequest({ ...prepayPending, prepayWarningAck: PREPAY_WARNING_ACK_VERSION })",
+      "onRequest({ ...verdict.intent, prepayWarningAck: PREPAY_WARNING_ACK_VERSION })",
     );
+    expect(SCREEN).toContain("<PrepayWarningNotice language={language} />");
     // المتابعةُ (`SearchScreen`) تُعيدُ الإقرارَ مع النيّةِ في كلِّ محاولةٍ — ولا ترسمُ التنبيه.
     expect(SEARCH).toContain("prepayWarningAck: intent.prepayWarningAck");
-    expect(SEARCH).not.toContain("PrepayWarningGate");
+    expect(SEARCH).not.toContain("PrepayWarning");
   });
 
   it("النصُّ في اللغاتِ الثلاث، والعربيّةُ تحملُ المعنى كاملًا بلا تخفيف", () => {
@@ -293,17 +274,16 @@ describe("WR-33 — الإقرارُ يصلُ الخادمَ الحقيقيَّ�
     return { created, post };
   }
 
-  it("مشوارٌ وتوصيلٌ من النموذجِ عبرَ البوّابة ← جسمُ الطلب ← الخادم: يُنشآنِ بالإقرار", async () => {
+  it("مشوارٌ وتوصيلٌ من زرِّ الإقرار ← جسمُ الطلب ← الخادم: يُنشآنِ بالإقرار", async () => {
     sent.length = 0;
     for (const service of ["transport", "delivery"] as const) {
-      const spy: Spy = { pending: [], requests: [] };
+      const spy: Spy = { requests: [] };
       const tree = RequestForm(props(service, spy) as never);
       invoke(find(tree, (n) => n.props.className === "qt__submit")?.props?.onClick);
-      const gated = RequestForm(
-        props(service, spy, { prepayPending: spy.pending[0] ?? null }) as never,
-      );
-      invoke(find(gated, (n) => n.type === PrepayWarningGate)?.props?.onConfirm);
-      const intent = spy.requests[0] as { notes?: string | null } & Record<string, unknown>;
+      const intent = spy.requests[0] as unknown as { notes?: string | null } & Record<
+        string,
+        unknown
+      >;
       await requestByService({ ...intent, notes: intent.notes ?? "" } as never, recordFetch);
     }
     expect(sent.map((s) => s.path)).toEqual(["/v1/rides", "/v1/deliveries"]);

@@ -409,8 +409,14 @@ export function findPaymentDisclosureViolations(
     }
     if (at > lastDisclosureAt) lastDisclosureAt = at;
   }
-  const requestAt = code.indexOf('"rider.quote.request"');
-  if (requestAt >= 0 && lastDisclosureAt > requestAt) {
+  // زرُّ الإرسالِ: `rider.quote.prepay.confirm` منذ `WR-17` (2026-11-14) — زرُّ إقرارِ `WR-33` هوَ زرُّ
+  // الإرسالِ نفسُه؛ و`rider.quote.request` للمصدرِ الأقدم. أيُّهما وُجدَ فالبيانُ قبلَه.
+  const submitKeys = ['"rider.quote.prepay.confirm"', '"rider.quote.request"'];
+  const requestAt = Math.min(
+    ...submitKeys.map((key) => code.indexOf(key)).filter((at) => at >= 0),
+    Number.POSITIVE_INFINITY,
+  );
+  if (Number.isFinite(requestAt) && lastDisclosureAt > requestAt) {
     violations.push(
       "بيانُ طريقةِ الدفعِ يُرسَمُ **بعدَ** زرِّ الطلبِ — والزرُّ نقطةُ اللاعودةِ: لا شاشةَ تأكيدٍ بعدَه بل يُنشَأُ الطلبُ فوراً. فبيانٌ بعدَه إخبارٌ بما لا يُرَدُّ.",
     );
