@@ -195,6 +195,9 @@ describe("RUN2 — حقولُ المولّد", () => {
   let base = "";
   let srv: ReturnType<typeof Bun.serve>;
   const runDir = mkdtempSync(join(tmpdir(), "run2-gen-"));
+  // البيئةُ تُستعادُ بعدَ الوصف: GATEWAY_URL المتسرّبُ إلى منفذٍ مُغلَقٍ يُسقِطُ
+  // ملفّاتٍ لاحقةً تعتمدُ القيمةَ الافتراضيّة (load-trace-httpreq) بحسبِ ترتيبِ التشغيل.
+  const envBefore = { GATEWAY_URL: process.env.GATEWAY_URL, RUN_DIR: process.env.RUN_DIR };
   beforeAll(() => {
     srv = Bun.serve({
       port: 0,
@@ -210,6 +213,10 @@ describe("RUN2 — حقولُ المولّد", () => {
   afterAll(() => {
     srv.stop(true);
     delete process.env.DISPATCH_TRACE_FILE;
+    for (const [k, v] of Object.entries(envBefore)) {
+      if (v === undefined) delete process.env[k];
+      else process.env[k] = v;
+    }
   });
 
   test("invokeMs وinflightAtInvoke تُقاسانِ، وheadersOverdueMs = null بلا مِجسّ", async () => {
