@@ -29,7 +29,10 @@
   "roadmap": ["ROADMAP.md"],
   "affected_docs": [
     "docs/roadmap/execution/STATUS.md",
-    "docs/evidence/ui/WR-17-fewer-steps-20261114.md"
+    "docs/evidence/ui/WR-17-fewer-steps-20261114.md",
+    "docs/evidence/ui/WR-17-fewer-steps-destination-collapsed-fields-20261114.png",
+    "docs/evidence/ui/WR-17-fewer-steps-pickup-auto-located-20261114.png",
+    "docs/evidence/ui/WR-17-fewer-steps-request-form-inline-warning-20261114.png"
   ],
   "decision": "خمسةُ تغييراتٍ بلا حذفِ أساس: (1) مكانٌ محفوظٌ أو وجهةٌ سابقةٌ تُعتمَدُ بعدَ مصادقتِها بلا ضغطةٍ ثانيةٍ إن قُبِلَت بلا مانع، و«رجوع» إلى الرئيسيّة؛ (2) الالتقاطُ في المشوارِ يقرأُ موقعَ الجهازِ عندَ الفتحِ الأوّلِ والراكبُ يؤكِّدُه بنفسِه (لا اعتمادَ صامت)؛ (3) الرابطُ والاسمُ والملاحظاتُ مطويّةٌ تحتَ سطرٍ اختياريّ؛ (4) تنبيهُ WR-33 فوقَ زرِّ الإرسالِ والزرُّ إقرارُه «فهمت — أرسل الطلب» بدلَ ضغطتَينِ متتاليتَينِ للنيّةِ نفسِها، والإقرارُ وحارسُ الخادمِ بلا تغيير؛ (5) نقطةُ الجهازِ بلا اسمٍ تُعرَضُ «موقعك الحالي». ومعه: إيقافُ جدولةِ نبضِ Render الميّتِ (الإنتاجُ على CasaOS) الذي يفشلُ كلَّ 5 دقائق.",
   "tests": [
