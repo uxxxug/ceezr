@@ -150,6 +150,9 @@ describe("RUN3 — http() عبرَ البوابة", () => {
   let active = 0;
   let peak = 0;
   const runDir = mkdtempSync(join(tmpdir(), "run3-gen-"));
+  // البيئةُ تُستعادُ بعدَ الوصف: GATEWAY_URL المتسرّبُ إلى منفذٍ مُغلَقٍ يُسقِطُ
+  // ملفّاتٍ لاحقةً تعتمدُ القيمةَ الافتراضيّة (load-trace-httpreq) بحسبِ ترتيبِ التشغيل.
+  const envBefore = { GATEWAY_URL: process.env.GATEWAY_URL, RUN_DIR: process.env.RUN_DIR };
   beforeAll(() => {
     srv = Bun.serve({
       port: 0,
@@ -172,6 +175,10 @@ describe("RUN3 — http() عبرَ البوابة", () => {
   afterAll(() => {
     srv.stop(true);
     delete process.env.DISPATCH_TRACE_FILE;
+    for (const [k, v] of Object.entries(envBefore)) {
+      if (v === undefined) delete process.env[k];
+      else process.env[k] = v;
+    }
   });
 
   test("بلا سعة: الحقولُ موجودة، الانتظارُ صفر، والخادمُ يرى التزامنَ كاملًا", async () => {
