@@ -778,6 +778,9 @@ export default function RiderRoot({ language, onLanguageChanged, entry }: Langua
               {...(chosen.lat === null || chosen.lng === null
                 ? {}
                 : { initialPoint: { label: chosen.label, lat: chosen.lat, lng: chosen.lng } })}
+              // `WR-17` — مكانٌ محفوظٌ أو وجهةٌ سابقةٌ أكّدَها الراكبُ من قبلُ: تُعتمَدُ بعدَ مصادقتِها
+              // بلا ضغطةِ تأكيدٍ ثانية؛ والرفضُ أو المانعُ يُبقي الشاشةَ بحكمِها.
+              autoConfirmSaved
               initialLanguage={language}
               showTitle={false}
               onOpenSos={onOpenSos}

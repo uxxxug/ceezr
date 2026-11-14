@@ -1526,6 +1526,8 @@
   "rider.pickup.required": "Choose and confirm the pickup place before requesting. We never use a location you haven't seen and confirmed.",
   "rider.pickup.choose": "Choose pickup place",
   "rider.place.unnamedPoint": "A pinned point without a name",
+  "rider.place.currentLocation": "Your current location",
+  "rider.place.more": "Add a description or link for the place (optional)",
   "rider.place.point": "The point the driver will rely on: {point}",
   "rider.place.source.DEVICE": "Source: your device's reading now",
   "rider.place.source.MAP_PIN": "Source: a point you marked on the map or coordinates you entered",

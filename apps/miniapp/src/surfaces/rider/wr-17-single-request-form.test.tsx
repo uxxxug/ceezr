@@ -78,8 +78,6 @@ function model(over: Partial<RequestFormModel> = {}): RequestFormModel {
     setNotesTooLong: noop,
     pickedService: null,
     setPickedService: noop,
-    prepayPending: null,
-    setPrepayPending: noop,
     ...over,
   };
 }
@@ -192,7 +190,8 @@ describe("WR-17 — لا شاشةَ تسعيرٍ مستقلّة", () => {
   it("حارسُ المصدر: لا عودةَ لقائمةِ بطاقاتٍ بزرِّ طلبٍ لكلٍّ منها", () => {
     expect(SCREEN).not.toContain("cards.map(");
     expect(SCREEN).not.toContain("qt__card-request");
-    expect(count(SCREEN, 't("rider.quote.request")')).toBe(1);
+    // `WR-17` 2026-11-14 — زرُّ الإرسالِ الواحدُ هوَ زرُّ إقرارِ `WR-33` نفسُه.
+    expect(count(SCREEN, 't("rider.quote.prepay.confirm")')).toBe(1);
   });
 });
 

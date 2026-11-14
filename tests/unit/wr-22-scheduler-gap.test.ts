@@ -40,7 +40,11 @@ const capture = () => {
 describe("WR-22 — لا ادّعاءَ أنّ cron كلَّ 5 دقائق تنفيذٌ كلَّ 5 دقائق", () => {
   const workflow = readFileSync(".github/workflows/gateway-keep-alive.yml", "utf8");
   test("ملفُّ الإيقاظِ يُعلِنُ أنّ جدولةَ GitHub قد تتأخّرُ ولا يَعِدُ بتوفّر", () => {
-    expect(workflow).toContain('cron: "*/5 * * * *"');
+    // WR-17 (2026-11-14): الجدولةُ موقوفةٌ (Render لا يُجيبُ والإنتاجُ على CasaOS)، والسطرُ باقٍ معلَّقًا
+    // لمن يُعيدُها — فلا جدولةَ نشطةً تفشلُ كلَّ 5 دقائق، والإعلانُ عن التأخّرِ باقٍ.
+    expect(workflow).toContain('#   - cron: "*/5 * * * *"');
+    expect(workflow).not.toMatch(/^\s*schedule:/m);
+    expect(workflow).toContain("workflow_dispatch:");
     expect(workflow).toMatch(/جدولةُ\s*\n?#?\s*GitHub قد تتأخّرُ/);
     expect(workflow).toContain("ولا ضمانَ توفّرٍ");
   });
