@@ -540,6 +540,15 @@ export const ROUTE_POLICIES: readonly RoutePolicy[] = [
 
   {
     method: "POST",
+    path: "/admin/users/:id/message",
+    file: "apps/gateway/src/routes/admin-ui.ts",
+    exposure: "مُصادَقٌ بجلسةِ مسؤولٍ",
+    limits: [],
+    exemption: null,
+  },
+
+  {
+    method: "POST",
     path: "/admin/users/:id/recovery",
     file: "apps/gateway/src/routes/admin-ui.ts",
     exposure: "مُصادَقٌ بجلسةِ مسؤولٍ",
@@ -2017,8 +2026,10 @@ export const ROUTE_POLICIES: readonly RoutePolicy[] = [
  *   العملاءِ خلفَ جلسةِ المسؤولِ كبقيّةِ صفحاتِ اللوحة.
  * 174 → 175 و16 → 17 في 2026-11-16 (محادثةُ الدعمِ المباشرةُ): `POST /webhook/telegram/support/hook` —
  *   ويبهوكُ بوتِ الدعمِ المستقلُّ بسرِّه، محدودٌ بعنوانِ المُخمِّنِ وبصاحبِ التحديثِ.
+ * 175 → 176 في 2026-11-16 (WR-50): `POST /admin/users/:id/message` — رسالةُ الدعمِ من صفحةِ السائقِ
+ *   أو العميلِ، مُصادَقةٌ بجلسةِ مسؤولٍ كأخيها `/blocked`.
  */
-export const ROUTE_POLICY_COUNT = 175;
+export const ROUTE_POLICY_COUNT = 176;
 export const LIMITED_ROUTE_COUNT = 17;
 /** 4 → 5 في 2026-10-18 (ADR 0287): `/internal/realtime/rider-trip-signal` بسرٍّ مشتركٍ كأختِه.
  *  5 → 6 في 2026-10-30: `/internal/realtime/chat-signal` بسرٍّ مشتركٍ كأختَيه. */

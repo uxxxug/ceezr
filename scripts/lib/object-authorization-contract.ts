@@ -160,6 +160,14 @@ export const OBJECT_ROUTE_EXEMPTIONS: readonly ObjectRouteExemption[] = [
   {
     file: "apps/gateway/src/routes/admin-ui.ts",
     method: "post",
+    template: "/users/:id/message",
+    kind: "admin-guard",
+    reason:
+      "رسالةُ الدعمِ من صفحةِ السائقِ أو العميلِ (WR-50) سلطةُ دعمٍ على مستخدِمٍ آخرَ لا مِلكيّةٌ؛ ومصدرُها وسيطُ جلسةِ الإدارةِ على الموجّهِ كلِّه، وصفةُ الفاعلِ (admin/support) تُحكَمُ ثانيةً في `support_chat_open` و`support_chat_staff_message` وهما `security definer`.",
+  },
+  {
+    file: "apps/gateway/src/routes/admin-ui.ts",
+    method: "post",
     template: "/users/:id/recovery",
     kind: "admin-guard",
     reason:

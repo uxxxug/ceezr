@@ -21,6 +21,7 @@ import {
   flagAbusiveRating,
   type RatingFlagPort,
 } from "../../../../packages/application/reputation/index.ts";
+import type { PanelSendResult } from "../../../../packages/application/support/live-chat.ts";
 import { revokeOrderTrackingTokens } from "../../../../packages/application/tracking/revoke-tracking-token.ts";
 import type { TrackingTokenRpcPort } from "../../../../packages/application/tracking/tracking-token-ports.ts";
 import { DEFAULT_SESSION_POLICY } from "../../../../packages/domain/tracking/session.ts";
@@ -46,6 +47,9 @@ import {
   type BroadcastPreview,
   type CityGroupStatus,
   type CityOption,
+  CONTACT_MESSAGE_LIMIT,
+  type ContactOptions,
+  contactNotice,
   documentReviewNotice,
   escapeHtml,
   renderAttendancePage,
@@ -181,6 +185,18 @@ export interface MessagePreviewPort {
   send(bot: GalleryBot, chatId: string, text: string, markup: unknown): Promise<void>;
 }
 
+/**
+ * WR-50 (ADR 0312) — «فتح محادثة» من صفحاتِ السائقينَ والعملاء. `chatLink` يبني رابطَ بوتِ الدعمِ
+ * للمستخدم، و`send` يرسلُ من المتصفّحِ عبرَ كونسولِ المحادثةِ نفسِه (صلاحيّةٌ وتدقيقٌ في القاعدة).
+ * **وغيابُه إغلاقٌ لا تجاوُز**: الصفحاتُ بلا زرٍّ ولا نموذج، والإرسالُ يعودُ بـ`UNAVAILABLE`.
+ */
+export interface AdminSupportChatPort {
+  readonly chatLink: (userId: string) => string | null;
+  readonly send:
+    | ((staffTelegramId: string, userId: string, text: string) => Promise<PanelSendResult>)
+    | null;
+}
+
 export interface AdminUiDependencies {
   readonly sql: Sql;
   readonly auth: AdminAuthPort;
@@ -258,6 +274,8 @@ export interface AdminUiDependencies {
    * المنفذُ الحقيقيُّ على `sql` والمفتاحِ المُمرَّرِ أعلاهِ.
    */
   readonly breakGlass?: AdminBreakGlassPort;
+  /** WR-50 — «فتح محادثة» ونموذجُ الإرسال. */
+  readonly supportChat?: AdminSupportChatPort;
   /**
    * حاصرُ دخولِ البابِ الموازي قبلَ المصادقةِ (`SEC-21` · ADR 0176). الاسمُ
    * المجهولُ لا صفَّ لهُ في القاعدةِ فلا يلمسُهُ إقفالُ القاعدةِ — فالهمْرُ عليه
@@ -437,6 +455,10 @@ function groupIdsAreDistinct(values: readonly (string | null)[]): boolean {
  * كل صفحة تُعيد جسمها فقط، والهيكل يُلبس هنا مرّة واحدة: عنوان الصفحة، والتنقّل،
  * ومن الداخل، ورمز CSRF — فلا تتفرّق ثماني نسخ من الترويسة تختلف يوماً.
  */
+function withContact(contact: ContactOptions | undefined): { contact?: ContactOptions } {
+  return contact === undefined ? {} : { contact };
+}
+
 function page(
   c: Context<AdminEnv>,
   title: string,
@@ -609,6 +631,19 @@ function broadcastError(code: string): string {
 }
 
 export function createAdminUiRoutes(deps: AdminUiDependencies): Hono<AdminEnv> {
+  const contactFor = (c: Context<AdminEnv>): ContactOptions | undefined => {
+    const chat = deps.supportChat;
+    if (chat === undefined) return undefined;
+    const telegramId = c.get("admin").telegramId;
+    return {
+      chatLink: chat.chatLink,
+      canSend: chat.send !== null && typeof telegramId === "string" && telegramId !== "",
+    };
+  };
+  const chatNoticeOf = (c: Context<AdminEnv>) => {
+    const code = c.req.query("chat");
+    return code === undefined ? undefined : contactNotice(code);
+  };
   const app = new Hono<AdminEnv>();
   const log = deps.log ?? ((): void => undefined);
   const broadcast = deps.broadcast ?? createBroadcastAdminPort(deps.sql);
@@ -1225,6 +1260,7 @@ export function createAdminUiRoutes(deps: AdminUiDependencies): Hono<AdminEnv> {
         cities: toCityOptions(cities),
         filters: { cityId, verification, query },
         csrfToken: c.get("csrfToken"),
+        ...withContact(contactFor(c)),
       }),
       undefined,
       verifyNotice,
@@ -1267,9 +1303,10 @@ export function createAdminUiRoutes(deps: AdminUiDependencies): Hono<AdminEnv> {
         documents: detail.documents,
         ticketsLimit: DRIVER_TICKETS_LIMIT,
         csrfToken: c.get("csrfToken"),
+        ...withContact(contactFor(c)),
       }),
       undefined,
-      reviewNotice ?? verifyNotice,
+      reviewNotice ?? verifyNotice ?? chatNoticeOf(c),
     );
   });
 
@@ -1306,6 +1343,7 @@ export function createAdminUiRoutes(deps: AdminUiDependencies): Hono<AdminEnv> {
         totals,
         lowBelow: CUSTOMER_LOW_RATING_BELOW,
         now: new Date(),
+        ...withContact(contactFor(c)),
       }),
     );
   });
@@ -1330,7 +1368,10 @@ export function createAdminUiRoutes(deps: AdminUiDependencies): Hono<AdminEnv> {
         ordersLimit: CUSTOMER_ORDERS_LIMIT,
         ratingsLimit: CUSTOMER_RATINGS_LIMIT,
         ticketsLimit: CUSTOMER_TICKETS_LIMIT,
+        ...withContact(contactFor(c)),
       }),
+      undefined,
+      chatNoticeOf(c),
     );
   });
 
@@ -2271,6 +2312,47 @@ export function createAdminUiRoutes(deps: AdminUiDependencies): Hono<AdminEnv> {
       `${backPath}${backPath.includes("?") ? "&" : "?"}verify=${encodeURIComponent(code)}`,
       SEE_OTHER,
     );
+  });
+
+  /**
+   * WR-50 — رسالةٌ من صفحةِ السائقِ أو العميلِ إلى المستخدمِ عبرَ بوتِه. الصلاحيّةُ (admin/support)
+   * والتدقيقُ (`support.chat_opened` · `support.chat_message_sent`) في دوالِّ القاعدة، والنسخةُ
+   * والردودُ في بوتِ الدعمِ للمسؤولِ نفسِه. العودةُ إلى صفحةٍ داخلَ `/admin/` وحدَها.
+   */
+  app.post("/users/:id/message", async (c) => {
+    const checked = await requireCsrf(c);
+    if (!checked.ok) return checked.response;
+    const userId = c.req.param("id");
+    const requested = formText(checked.form, "back");
+    const back =
+      requested !== null && /^\/admin\/(drivers|customers)\/[0-9a-f-]{36}$/i.test(requested)
+        ? requested
+        : "/admin/drivers";
+    const done = (code: string) =>
+      c.redirect(`${back}?chat=${encodeURIComponent(code)}`, SEE_OTHER);
+    if (!UUID_PATTERN.test(userId)) return done("TARGET_NOT_FOUND");
+    const text = formText(checked.form, "text");
+    if (text === null || text.trim() === "" || text.length > CONTACT_MESSAGE_LIMIT) {
+      return done("MESSAGE_INVALID");
+    }
+    const send = deps.supportChat?.send ?? null;
+    const staffTelegramId = c.get("admin").telegramId;
+    if (send === null || typeof staffTelegramId !== "string" || staffTelegramId === "") {
+      return done("UNAVAILABLE");
+    }
+    let outcome: PanelSendResult;
+    try {
+      outcome = await send(staffTelegramId, userId, text);
+    } catch (error) {
+      log("admin.panel_message_failed", { detail: String(error) });
+      return done("FAILED");
+    }
+    log("admin.panel_message", {
+      ok: outcome.ok,
+      ...(outcome.ok ? { delivered: outcome.delivered } : { error: outcome.error }),
+    });
+    if (!outcome.ok) return done(outcome.error);
+    return done(outcome.delivered ? "sent" : "saved");
   });
 
   app.post("/users/:id/blocked", async (c) => {

@@ -336,6 +336,12 @@ button.ghost{background:transparent;color:var(--text);border-color:var(--line)}
 button.danger{background:rgba(255,107,107,.12);color:#ffb3b3;border-color:rgba(255,107,107,.55)}
 button.danger--solid{background:var(--bad);color:var(--on-solid);border-color:var(--bad)}
 button:hover{filter:brightness(1.1)}
+a.contact-link{display:inline-flex;align-items:center;min-block-size:34px;padding-block:5px;padding-inline:14px;
+border-radius:999px;border:1px solid var(--brand);color:var(--brand);text-decoration:none;font-size:var(--fs-label);
+font-weight:600;white-space:nowrap}
+a.contact-link:hover{background:var(--brand);color:var(--on-solid)}
+.contact-panel{display:grid;gap:10px}
+.contact-panel textarea{min-block-size:90px}
 .nav{display:flex;flex-direction:column;gap:2px}
 .nav-link{display:flex;align-items:center;gap:10px;min-block-size:40px;padding-block:8px;padding-inline:12px;border-radius:10px;
 color:var(--muted);font-weight:600}

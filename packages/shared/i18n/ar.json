@@ -662,5 +662,6 @@
   "support_chat.command.find": "بحث عن عميل أو كابتن",
   "support_chat.command.drivers": "كباتن غير نشطين",
   "support_chat.command.riders": "عملاء غير نشطين",
-  "support_chat.command.end": "إنهاء المحادثة الحالية"
+  "support_chat.command.end": "إنهاء المحادثة الحالية",
+  "support_chat.panel_sent": "🖥 أُرسلت من لوحة الإدارة:\n«{text}»\n{status}\nالردود تصلك هنا، ويمكنك المتابعة بالكتابة مباشرة."
 }

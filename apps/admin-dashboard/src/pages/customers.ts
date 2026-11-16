@@ -10,6 +10,7 @@
 
 import { EMPTY_CELL, formatAge, formatDateTime, formatNumber } from "../format.ts";
 import { badge, escapeHtml, metricCard, section, table } from "../layout.ts";
+import { type ContactOptions, contactLink } from "./contact.ts";
 import { type CustomerRow, starsCell } from "./customer-detail.ts";
 import type { CityOption } from "./drivers.ts";
 
@@ -38,6 +39,8 @@ export interface CustomersPageData {
   /** حدُّ «التقييم المنخفض» المعروضُ في الفلتر. */
   readonly lowBelow: number;
   readonly now: Date;
+  /** WR-50: «فتح محادثة» — عمودٌ يظهرُ حينَ يُعَدُّ بوتُ الدعم. */
+  readonly contact?: ContactOptions;
 }
 
 const STATUS_LABEL: Readonly<Record<string, string>> = {
@@ -101,6 +104,7 @@ ${metricCard("متوسّط تقييم السائقين للعملاء", average(
 ${metricCard("متوسّط تقييم العملاء للسائقين", average(data.totals.averageGiven), "غير المُعلَّم")}
 </div>`;
 
+  const withContact = data.contact !== undefined;
   const rows = data.rows.map((row) => [
     `<div><a href="/admin/customers/${escapeHtml(row.riderId)}">${escapeHtml(
       row.fullName ?? "بلا اسم",
@@ -127,6 +131,7 @@ ${metricCard("متوسّط تقييم العملاء للسائقين", average(
           formatAge(row.lastOrderAt, data.now),
         )}</div>`,
     formatDateTime(row.registeredAt),
+    ...(withContact ? [row.isErased ? EMPTY_CELL : contactLink(data.contact, row.userId)] : []),
   ]);
 
   const note =
@@ -151,6 +156,7 @@ ${section(
       "تقييمه للسائقين",
       "آخر طلب",
       "مسجَّل منذ",
+      ...(withContact ? ["تواصل"] : []),
     ],
     rows,
     emptyText: "لا عميل يطابق هذا الفلتر.",

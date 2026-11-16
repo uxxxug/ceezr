@@ -138,6 +138,10 @@
 
 ومنذُ WR-49: `GET /customers` (فلاتر `city` · `status=active|blocked` · `rating=low` · `q`) و`GET /customers/:id`
 (UUID وإلّا 422، وغائبٌ 404) — قراءةٌ محضة، والحظرُ منها بـ`POST /users/:id/blocked` القائمِ مع `back`.
+
+ومنذُ WR-50 (ADR 0312): زرُّ «فتح محادثة» في قائمتَي السائقينَ والعملاءِ وصفحتَيهما يفتحُ بوتَ الدعمِ
+(`?start=u_<users.id>`)، و`POST /users/:id/message` (`csrf` · `back` داخلَ `/admin/drivers|customers/<uuid>` · `text` ≤ 4000)
+يرسلُ من المتصفّحِ عبرَ بوتِ المستخدمِ ويعودُ بـ`?chat=sent|saved|<رمز>`؛ الصلاحيّةُ والتدقيقُ في دوالِّ `support_chat_*`.
 كل نصّ يمرّ بـ `escapeHtml` في `apps/admin-dashboard/src/layout.ts`.
 
 ---

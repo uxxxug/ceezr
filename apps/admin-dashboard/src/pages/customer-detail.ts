@@ -11,6 +11,7 @@
 
 import { EMPTY_CELL, formatAge, formatDateTime, formatNumber, formatStars } from "../format.ts";
 import { type BadgeTone, badge, escapeHtml, metricCard, section, table } from "../layout.ts";
+import { type ContactOptions, contactSection } from "./contact.ts";
 
 /** حدّ الانحراف بين المتوسّط المخزَّن والمحسوب الذي يستحق تنبيهاً معروضاً. */
 const RATING_DRIFT_EPSILON = 0.01;
@@ -114,6 +115,8 @@ export interface CustomerDetail {
 
 export interface CustomerDetailData extends CustomerDetail {
   readonly csrfToken: string;
+  /** WR-50: «فتح محادثة» ونموذجُ الإرسال — غيابُه = الصفحةُ كما كانت. */
+  readonly contact?: ContactOptions;
   readonly now: Date;
   readonly ordersLimit: number;
   readonly ratingsLimit: number;
@@ -413,6 +416,13 @@ export function renderCustomerDetailPage(data: CustomerDetailData): string {
 
   return `<h1>${escapeHtml(name)}</h1>
 <p class="note"><a href="/admin/customers">← عودة إلى قائمة العملاء</a></p>
+${contactSection(data.contact, {
+  userId: profile.userId,
+  name: profile.fullName ?? profile.telegramId,
+  back: `/admin/customers/${profile.riderId}`,
+  csrfToken: data.csrfToken,
+  isErased: profile.isErased,
+})}
 ${section("إجراءات", actions(profile, data.csrfToken))}
 ${section(
   "التقييمات والحصيلة",
