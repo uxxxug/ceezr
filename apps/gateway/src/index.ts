@@ -24,6 +24,7 @@ import { createNegotiationApp } from "../../../packages/application/negotiation/
 import { PortFailureError } from "../../../packages/application/ports/index.ts";
 import type { OperatingCityDeps } from "../../../packages/application/rider-city/operating-city.ts";
 import type { EmergencyContactDeps } from "../../../packages/application/safety/emergency-contact.ts";
+import { liveChatDeepLink } from "../../../packages/application/support/live-chat-links.ts";
 import { requirePrepayWarningAck } from "../../../packages/application/transport/prepay-warning-guard.ts";
 import type { RideRequestCommand } from "../../../packages/application/transport/ride-request-ports.ts";
 import { createFulfillmentLifecycle } from "../../../packages/application/wasla/fulfillment-lifecycle.ts";
@@ -2000,6 +2001,22 @@ if (config.runAdminInGateway) {
     ratingFlags: container.reputation.flags,
     // مفتاحُ سرِّ البابِ الموازي (`SEC-21`) — غيابُهُ يُغلقُ البابَ موحَّدًا لا سقوطًا.
     breakGlassTotpKey: config.adminBreakGlassTotpKey,
+    // WR-50 — «فتح محادثة» من صفحاتِ السائقينَ والعملاء: رابطُ بوتِ الدعمِ والإرسالُ عبرَ الكونسولِ
+    // نفسِه. بلا بوتِ دعمٍ لا زرَّ ولا نموذج.
+    ...(config.supportBot == null
+      ? {}
+      : {
+          supportChat: {
+            chatLink: (userId: string) =>
+              liveChatDeepLink(config.supportBot?.username ?? null, { kind: "u", id: userId }),
+            send:
+              container.liveChat === null
+                ? null
+                : (staffTelegramId: string, userId: string, text: string) =>
+                    container.liveChat?.sendFromPanel(staffTelegramId, userId, text) ??
+                    Promise.resolve({ ok: false as const, error: "UNAVAILABLE" }),
+          },
+        }),
     // حاصرُ دخولِ البابِ الموازي (`SEC-21`): منَ السِجلِّ المغلقِ كما كلَّ حدٍّ،
     // ويُرقّى إلى Redis متى وُجدَ كسائرِ حدودِ ما قبلَ المصادقةِ (ADR 0139).
     breakGlassLoginPerAddress: limiterFor("POST", "/admin/login/break-glass", "عنوانُ العميلِ"),

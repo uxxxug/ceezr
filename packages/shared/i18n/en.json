@@ -662,5 +662,6 @@
   "support_chat.command.find": "Find a customer or captain",
   "support_chat.command.drivers": "Inactive captains",
   "support_chat.command.riders": "Inactive customers",
-  "support_chat.command.end": "End the current chat"
+  "support_chat.command.end": "End the current chat",
+  "support_chat.panel_sent": "🖥 Sent from the admin panel:\n“{text}”\n{status}\nReplies arrive here; you can continue by typing."
 }

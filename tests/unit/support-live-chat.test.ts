@@ -639,3 +639,40 @@ describe("إعدادُ بوتِ الدعم", () => {
     expect(tryLoadConfig({ ...base, ...full, SUPPORT_BOT_USERNAME: "bad name" }).ok).toBe(false);
   });
 });
+
+describe("الإرسالُ من صفحةِ السائقِ أو العميلِ في اللوحة (sendFromPanel)", () => {
+  it("يفتحُ المحادثةَ ويرسلُ للمستخدمِ ببوتِه، ونسخةٌ وأزرارٌ لبوتِ الدعمِ للمسؤول", async () => {
+    const h = harness();
+    const result = await h.console.sendFromPanel(STAFF, USER, "أهلاً، هل ما زلت معنا؟");
+    expect(result).toEqual({ ok: true, delivered: true, userName: "عميل سالم" });
+    const toUser = h.sent.filter((s) => s.to === "user");
+    expect(toUser).toHaveLength(1);
+    expect(toUser[0]?.chatId).toBe("3001");
+    expect(h.state.delivery.m1).toBe("sent");
+    const copy = h.sent.at(-1);
+    expect(copy?.to).toBe("staff");
+    expect(copy?.chatId).toBe(STAFF);
+    expect(copy?.text).toContain("أهلاً، هل ما زلت معنا؟");
+    const data =
+      copy?.keyboard?.kind === "inline" ? copy.keyboard.rows.flat().map((b) => b.data) : [];
+    expect(data).toContain(`lc:x:${CONV}`);
+  });
+
+  it("تعذُّرُ الإيصالِ ⇒ نجاحٌ غيرُ مُسلَّمٍ ويُعلَّمُ فاشلاً", async () => {
+    const h = harness({ userDelivery: false });
+    const result = await h.console.sendFromPanel(STAFF, USER, "مرحباً");
+    expect(result).toEqual({ ok: true, delivered: false, userName: "عميل سالم" });
+    expect(h.state.delivery.m1).toBe("failed");
+  });
+
+  it("غيرُ الموظّفِ أو نصٌّ فارغٌ ⇒ رفضٌ بلا إرسالٍ لأحد", async () => {
+    const h = harness();
+    expect(await h.console.sendFromPanel("9999", USER, "مرحباً")).toEqual({
+      ok: false,
+      error: "ACTOR_NOT_AUTHORIZED",
+    });
+    const empty = await h.console.sendFromPanel(STAFF, USER, "   ");
+    expect(empty.ok).toBe(false);
+    expect(h.sent.filter((s) => s.to === "user")).toHaveLength(0);
+  });
+});

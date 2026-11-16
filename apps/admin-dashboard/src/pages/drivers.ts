@@ -10,6 +10,7 @@
 
 import { EMPTY_CELL, formatDateTime, formatNumber, formatStars } from "../format.ts";
 import { type BadgeTone, badge, escapeHtml, section, table } from "../layout.ts";
+import { type ContactOptions, contactLink } from "./contact.ts";
 
 /**
  * FT-VERIFY-NOTICE — رموزُ نتيجةِ فعلِ التوثيقِ كما تُعرَضُ للمسؤولِ بعدَ التحويل.
@@ -82,6 +83,8 @@ export interface DriversPageData {
   readonly csrfToken: string;
   readonly total: number;
   readonly limit: number;
+  /** WR-50: «فتح محادثة» — غيابُه = الصفحةُ كما كانت. */
+  readonly contact?: ContactOptions;
 }
 
 const VERIFICATION_LABEL: Readonly<Record<string, string>> = {
@@ -136,14 +139,14 @@ function subscriptionCell(subscription: DriverSubscription | null): string {
   return `${status} <span>${plan}</span>${untilText}`;
 }
 
-function actionsCell(row: DriverRow, csrfToken: string): string {
+function actionsCell(row: DriverRow, csrfToken: string, contact?: ContactOptions): string {
   const csrf = `<input type="hidden" name="csrf" value="${escapeHtml(csrfToken)}">`;
   const nextVerification = row.verificationStatus === "verified" ? "suspended" : "verified";
   const verificationLabel = row.verificationStatus === "verified" ? "تعليق" : "توثيق";
 
   const suspends = nextVerification === "suspended";
   const name = row.fullName ?? row.telegramId;
-  return `<form class="inline" method="post"${
+  return `${contactLink(contact, row.userId)}<form class="inline" method="post"${
     suspends ? ` data-confirm="${escapeHtml(`تعليقُ توثيقِ «${name}»؟`)}"` : ""
   } action="/admin/drivers/${escapeHtml(row.driverId)}/verification">
   ${csrf}
@@ -222,7 +225,7 @@ export function renderDriversPage(data: DriversPageData): string {
         )} (${formatNumber(row.ratingCount)})</span>`,
     formatNumber(row.completedOrders),
     formatDateTime(row.registeredAt),
-    actionsCell(row, data.csrfToken),
+    actionsCell(row, data.csrfToken, data.contact),
   ]);
 
   const note =

@@ -40,7 +40,6 @@ export {
 } from "./layout.ts";
 
 export { type LoginPageData, renderLoginPage } from "./login.ts";
-
 /**
  * لوحُ الخريطة (المرحلة ١٠) — مكوّنٌ بلا مسارٍ ولا عنصرِ تنقّل بعد. تركيبُه في
  * صفحةٍ من نطاق المرحلة ١٣، وعرضُه للراكب من ١١ وللسائق من ١٢. ويُصدَّر الآن لأن
@@ -72,6 +71,11 @@ export {
   type BroadcastPreview,
   renderBroadcastPage,
 } from "./pages/broadcast.ts";
+export {
+  CONTACT_MESSAGE_LIMIT,
+  type ContactOptions,
+  contactNotice,
+} from "./pages/contact.ts";
 export {
   type CustomerDetail,
   type CustomerDetailData,

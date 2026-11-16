@@ -10,6 +10,7 @@
 
 import { EMPTY_CELL, formatAge, formatDateTime, formatNumber, formatStars } from "../format.ts";
 import { type BadgeTone, badge, escapeHtml, metricCard, section, table } from "../layout.ts";
+import { type ContactOptions, contactSection } from "./contact.ts";
 
 /**
  * إحداثيةٌ تُعرض بست منازل: الأربع الأولى تكفي لتمييز حيٍّ عن حيّ، والسادسة
@@ -128,6 +129,8 @@ export interface DriverDetailData extends DriverDetail {
   readonly now: Date;
   readonly ticketsLimit: number;
   readonly csrfToken: string;
+  /** WR-50: «فتح محادثة» ونموذجُ الإرسال — غيابُه = الصفحةُ كما كانت. */
+  readonly contact?: ContactOptions;
 }
 
 const VERIFICATION_LABEL: Readonly<Record<string, string>> = {
@@ -536,6 +539,13 @@ export function renderDriverDetailPage(data: DriverDetailData): string {
 
   return `<h1>${escapeHtml(name)}</h1>
 <p class="note"><a href="/admin/drivers">← عودة إلى قائمة السائقين</a></p>
+${contactSection(data.contact, {
+  userId: profile.userId,
+  name: profile.fullName ?? profile.telegramId,
+  back: `/admin/drivers/${profile.driverId}`,
+  csrfToken: data.csrfToken,
+  isErased: false,
+})}
 ${section("إجراءات", actions(profile, data.csrfToken))}
 ${section(
   "التقييم والحصيلة",

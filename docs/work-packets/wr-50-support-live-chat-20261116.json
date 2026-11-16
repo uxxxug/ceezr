@@ -38,7 +38,19 @@
     "scripts/lib/wasla-migration-matrix.ts",
     "tests/unit/support-live-chat.test.ts",
     "tests/unit/rate-limit-enforced.test.ts",
-    "tests/unit/check-migration-matrix.test.ts"
+    "tests/unit/check-migration-matrix.test.ts",
+    "apps/admin-dashboard/src/pages/contact.ts",
+    "apps/admin-dashboard/src/pages/drivers.ts",
+    "apps/admin-dashboard/src/pages/customers.ts",
+    "apps/admin-dashboard/src/pages/driver-detail.ts",
+    "apps/admin-dashboard/src/pages/customer-detail.ts",
+    "apps/admin-dashboard/src/layout.ts",
+    "apps/admin-dashboard/src/index.ts",
+    "apps/gateway/src/routes/admin-ui.ts",
+    "apps/gateway/src/admin/mount.ts",
+    "scripts/lib/object-authorization-contract.ts",
+    "scripts/lib/ui-surface-inventory.ts",
+    "tests/unit/admin-panel-contact.test.ts"
   ],
   "state": ["docs/SYSTEM_STATE.md"],
   "roadmap": ["ROADMAP.md"],
@@ -54,9 +66,10 @@
   ],
   "decision": "بوتُ دعمٍ مستقلٌّ للموظّفينَ (admin/support) بمسارٍ وسرٍّ مستقلَّين، وروابطُ عميقةٌ على بطاقاتِ القروبات، والترحيلُ إلى المستخدمِ عبرَ بوتِه هو، والحالةُ في ثلاثةِ جداولَ بدوالَّ محروسةٍ مدقَّقة. غيابُ الإعدادِ = السلوكُ السابقُ حرفاً.",
   "tests": [
-    "tests/unit/support-live-chat.test.ts: 22/22 (الروابط · الكونسول · ترحيلُ السطح · الويبهوك · الأزرار · الإعداد)",
+    "tests/unit/support-live-chat.test.ts: 25/25 (الروابط · الكونسول · ترحيلُ السطح · الويبهوك · الأزرار · الإعداد · الإرسالُ من اللوحة)",
     "الدوالُّ على PostgreSQL 18 + PostGIS محلّيٍّ بمخطّطِ الإنتاج: الفتحُ والاستئناف · إزالةُ التكرار · نسخُ رسائلِ التذكرة · NO_CONVERSATION · الإغلاقُ التلقائيُّ 72 ساعة · صفوفُ التدقيق · سحبُ الصلاحيّات",
-    "المخزنُ (live-chat-store) من الطرفِ إلى الطرفِ على القاعدةِ المحلّيّة"
+    "المخزنُ (live-chat-store) من الطرفِ إلى الطرفِ على القاعدةِ المحلّيّة",
+    "tests/unit/admin-panel-contact.test.ts: 12/12 (أزرارُ القوائم · قسمُ «تواصل» · مسارُ الإرسالِ بحدودِه)"
   ],
   "not_done": [
     "ترحيلُ الصورِ والملفّاتِ والصوت (نصٌّ فقط)",

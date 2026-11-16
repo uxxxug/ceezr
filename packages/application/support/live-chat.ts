@@ -374,7 +374,17 @@ export interface LiveChatConsole {
     text: string,
     updateId: number | null,
   ): Promise<"relayed" | "none" | null>;
+  /**
+   * إرسالٌ من لوحةِ الإدارةِ في المتصفّح: يفتحُ (أو يستأنفُ) المحادثةَ مع المستخدمِ ويرسلُ النصَّ
+   * إليه ببوتِه، ويضعُ المحادثةَ في بوتِ الدعمِ للموظّفِ نفسِه فتصلُه الردودُ هناك.
+   * الصلاحيّةُ تُفحَصُ في القاعدةِ كما في البوت (admin/support)، والتدقيقُ نفسُه.
+   */
+  sendFromPanel(staffTelegramId: string, userId: string, body: string): Promise<PanelSendResult>;
 }
+
+export type PanelSendResult =
+  | { readonly ok: true; readonly delivered: boolean; readonly userName: string }
+  | { readonly ok: false; readonly error: string };
 
 export function createLiveChatConsole(deps: LiveChatDependencies): LiveChatConsole {
   const now = deps.now ?? (() => new Date());
@@ -737,6 +747,36 @@ export function createLiveChatConsole(deps: LiveChatDependencies): LiveChatConso
         .catch(() => {});
       log("support_chat.user_message", { delivered, recipients: value.staffTelegramIds.length });
       return "relayed";
+    },
+
+    sendFromPanel: async (staffTelegramId, userId, body) => {
+      const text = body.trim();
+      if (text === "" || text.length > 4000) return { ok: false, error: "MESSAGE_INVALID" };
+      const opened = await deps.store.open(staffTelegramId, { kind: "u", id: userId });
+      if (!opened.ok) return { ok: false, error: opened.error };
+      const sent = await deps.store.staffMessage(staffTelegramId, text, null);
+      if (!sent.ok) return { ok: false, error: sent.error };
+      const value = sent.value;
+      if (value.userTelegramId === null || value.audience === null || value.messageId === null) {
+        return { ok: false, error: "USER_UNREACHABLE" };
+      }
+      const delivered = await deps.messenger
+        .toUser(value.audience, value.userTelegramId, userIncomingText(value.userLanguage, text))
+        .catch(() => false);
+      await deps.store.markDelivery(value.messageId, delivered ? "sent" : "failed").catch(() => {});
+      log("support_chat.panel_message", { delivered });
+      // نسخةٌ في بوتِ الدعمِ: بطاقةُ المستخدمِ وما أُرسِلَ، فيُكمِلُ الموظّفُ من هاتفِه وتصلُه الردود.
+      await say(
+        staffTelegramId,
+        `${describeOpened(opened.value, now())}\n\n${tr("support_chat.panel_sent", {
+          text: excerpt(text, 600),
+          status: tr(delivered ? "support_chat.sent_ok" : "support_chat.sent_failed", {
+            name: value.userName,
+          }),
+        })}`,
+        conversationButtons(opened.value.conversationId),
+      ).catch(() => {});
+      return { ok: true, delivered, userName: value.userName };
     },
   };
 }
