@@ -13,6 +13,7 @@ import type {
   SupportCardPublisher,
   TicketOwnerNotifier,
 } from "../../application/dispute/index.ts";
+import { liveChatDeepLink } from "../../application/support/live-chat-links.ts";
 import type { SubscriptionSnapshot, SupportResolution } from "../../domain/dispute/index.ts";
 import { DEFAULT_LANGUAGE, t } from "../../shared/i18n/index.ts";
 import { guard } from "../db/client.ts";
@@ -105,8 +106,12 @@ function orderStatusLabel(status: string | null): string {
   return ORDER_STATUS_LABELS[status] ?? status;
 }
 
-function keyboardFor(card: SupportCard, tr: (key: string) => string): unknown {
-  const rows = card.actions.map((action) => {
+function keyboardFor(
+  card: SupportCard,
+  tr: (key: string) => string,
+  liveChatBot: string | null,
+): unknown {
+  const rows: unknown[][] = card.actions.map((action) => {
     /**
      * `answer` لا زرَّ له (انظر `availableActions`): الردُّ يقتضي نصّاً والزرُّ لا
      * يحملُه. ولا يُكتَبُ فرعٌ يُسمّيهِ زرّاً — ولو وصلَ ههنا لكانَ العطبُ في
@@ -124,10 +129,17 @@ function keyboardFor(card: SupportCard, tr: (key: string) => string): unknown {
               : tr("support.answer_needs_command");
     return [{ text: label, callback_data: `sup:${action}:${card.ticket.id}` }];
   });
+  // «💬 فتح محادثة» — رابطٌ إلى بوتِ الدعمِ يفتحُ محادثةً خاصّةً مع صاحبِ التذكرةِ نفسِه.
+  const chat = liveChatDeepLink(liveChatBot, { kind: "t", id: card.ticket.id });
+  if (chat !== null) rows.unshift([{ text: tr("support.chat_button"), url: chat }]);
   return { inline_keyboard: rows };
 }
 
-export function createSupportCardPublisher(sender: SupportSender): SupportCardPublisher {
+export function createSupportCardPublisher(
+  sender: SupportSender,
+  options?: { readonly liveChatBot?: string | null },
+): SupportCardPublisher {
+  const liveChatBot = options?.liveChatBot ?? null;
   return {
     publish: (card: SupportCard) =>
       guard("publisher.supportCard", async (): Promise<string | null> => {
@@ -161,9 +173,13 @@ export function createSupportCardPublisher(sender: SupportSender): SupportCardPu
           lostAt === null
             ? withOrder
             : `${withOrder}\n${tr("support.card_lost_at", { at: formatInstant(lostAt) })}`;
-        const keyboard = keyboardFor(card, tr);
+        const keyboard = keyboardFor(card, tr, liveChatBot);
         // سبيلُ الردِّ يُقالُ على البطاقةِ نفسِها: أمرٌ لا يعرفُه الفريقُ أمرٌ لا وجودَ له.
-        const withHint = `${withLost}\n\n${tr("support.answer_hint", { ticket_short: ticket.id.slice(0, 8) })}`;
+        const hintKey =
+          liveChatDeepLink(liveChatBot, { kind: "t", id: ticket.id }) === null
+            ? "support.answer_hint"
+            : "support.answer_hint_chat";
+        const withHint = `${withLost}\n\n${tr(hintKey, { ticket_short: ticket.id.slice(0, 8) })}`;
 
         if (ticket.attachmentFileId === null) {
           return sender.sendReturningId(card.groupId, withHint, keyboard);

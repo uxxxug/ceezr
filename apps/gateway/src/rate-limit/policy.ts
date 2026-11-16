@@ -1899,6 +1899,34 @@ export const ROUTE_POLICIES: readonly RoutePolicy[] = [
   },
 
   {
+    method: "POST",
+    path: "/webhook/telegram/support/hook",
+    file: "apps/gateway/src/routes/support-webhook.ts",
+    exposure: "ويبهوكٌ موقَّعٌ",
+    limits: [
+      {
+        limit: 20,
+        windowSeconds: 60,
+        keyDimension: "عنوانُ العميلِ",
+        wiredIn:
+          'apps/gateway/src/index.ts:limiterFor("POST", "/webhook/telegram/support/hook", "عنوانُ العميلِ")',
+        rationale:
+          "بوتُ الدعمِ المستقلُّ (محادثةُ الدعمِ المباشرةُ): محاولاتُ السرِّ الخاطئِ بالحدِّ نفسِه الذي لويبهوكِ البوتاتِ الأخرى، وبمفتاحٍ منفصلٍ (`probe:support:`) فلا يُستنفَدُ حدُّ أحدِها بتخمينِ الآخر.",
+      },
+      {
+        limit: 30,
+        windowSeconds: 10,
+        keyDimension: "مستخدمُ تيليجرامَ",
+        wiredIn:
+          'apps/gateway/src/index.ts:limiterFor("POST", "/webhook/telegram/support/hook", "مستخدمُ تيليجرامَ")',
+        rationale:
+          "تحديثاتُ الموظّفِ الواحدِ لبوتِ الدعمِ: الحدُّ نفسُه الذي للبوتَينِ، بمفتاحٍ مستقلٍّ (`user:support:`) — ثلاثُ رسائلَ في الثانيةِ فوقَ ما يكتبُه موظّفٌ، وتحتَ ما يجعلُ البوتَ أداةَ إغراقٍ لمستخدم.",
+      },
+    ],
+    exemption: null,
+  },
+
+  {
     method: "GET",
     path: "/v1/policy",
     file: "apps/gateway/src/routes/policy.ts",
@@ -1987,9 +2015,11 @@ export const ROUTE_POLICIES: readonly RoutePolicy[] = [
  *   (مُصادَقانِ بجلسةِ مسؤولٍ كإخوتِهما في صفحةِ الإحالات).
  * 172 → 174 في 2026-11-11 (WR-49): `GET /admin/customers` و`GET /admin/customers/:id` — صفحتا
  *   العملاءِ خلفَ جلسةِ المسؤولِ كبقيّةِ صفحاتِ اللوحة.
+ * 174 → 175 و16 → 17 في 2026-11-16 (محادثةُ الدعمِ المباشرةُ): `POST /webhook/telegram/support/hook` —
+ *   ويبهوكُ بوتِ الدعمِ المستقلُّ بسرِّه، محدودٌ بعنوانِ المُخمِّنِ وبصاحبِ التحديثِ.
  */
-export const ROUTE_POLICY_COUNT = 174;
-export const LIMITED_ROUTE_COUNT = 16;
+export const ROUTE_POLICY_COUNT = 175;
+export const LIMITED_ROUTE_COUNT = 17;
 /** 4 → 5 في 2026-10-18 (ADR 0287): `/internal/realtime/rider-trip-signal` بسرٍّ مشتركٍ كأختِه.
  *  5 → 6 في 2026-10-30: `/internal/realtime/chat-signal` بسرٍّ مشتركٍ كأختَيه. */
 export const EXEMPT_ROUTE_COUNT = 6;

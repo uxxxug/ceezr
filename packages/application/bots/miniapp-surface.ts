@@ -485,6 +485,17 @@ export interface SurfacePorts {
    * `null` ⇒ تعذّرت القراءةُ. غيابُ المنفذِ = لا رسالةَ (سلوكُ ما قبلَ `WR-32`).
    */
   riderPrivacyNoticePending?(telegramUserId: string): Promise<boolean | null>;
+  /**
+   * محادثةُ الدعمِ المباشرةُ — نصٌّ حرٌّ من صاحبِ محادثةٍ مفتوحةٍ مع فريقِ الدعمِ يُمرَّرُ إليه
+   * (بوتُ الدعمِ). قناةُ تواصلٍ لا قرارَ فيها كتمريرِ التفاوضِ (استثناءُ `ADR 0286` نفسُه).
+   * `relayed` ⇒ مُرِّرَ (يُقَرُّ لصاحبِه)، `none` ⇒ لا محادثةَ (يمضي السطحُ كما كانَ)،
+   * `null` ⇒ تعذّرت القراءةُ. غيابُ المنفذِ = سلوكُ ما قبلَه حرفاً.
+   */
+  supportChatRelay?(
+    telegramUserId: string,
+    text: string,
+    updateId: number,
+  ): Promise<"relayed" | "none" | null>;
 }
 
 /**
@@ -541,6 +552,16 @@ export async function handleSurfaceUpdate(
         return [{ chatId, text: t(language)("common.error_try_again"), keyboard: null }];
       }
       if (negotiating) return legacy();
+    }
+    // محادثةٌ مفتوحةٌ مع فريقِ الدعمِ: النصُّ ردٌّ عليها لا طلبُ دخولٍ إلى التطبيق.
+    if (ports.supportChatRelay !== undefined && update.kind === "text") {
+      const relayed = await ports.supportChatRelay(telegramUserId, update.text, update.updateId);
+      if (relayed === null) {
+        return [{ chatId, text: t(language)("common.error_try_again"), keyboard: null }];
+      }
+      if (relayed === "relayed") {
+        return [{ chatId, text: t(language)("support_chat.user_relayed"), keyboard: null }];
+      }
     }
     // `ADR 0286` — حوارٌ جارٍ لا يُستكمَلُ في المحادثةِ: يُصفَّرُ إلى الخمولِ ويُوجَّهُ صاحبُه
     // إلى التطبيقِ. لا عملَ يتّمُّ هنا، ولا يُطوى نصُّ خطوتِه في جلسةٍ تنتظرُ جواباً ميّتاً.

@@ -15,6 +15,7 @@ import type { SupportDialogDependencies } from "../../../packages/application/bo
 import type {
   BotReply,
   DriverDirectory,
+  Keyboard,
   OfferDecisionPort,
   OrderCancellationPort,
   SessionStore,
@@ -48,6 +49,10 @@ import type {
   ReputationReader,
 } from "../../../packages/application/reputation/index.ts";
 import type { TriggerSosPort } from "../../../packages/application/safety/ports.ts";
+import {
+  createLiveChatConsole,
+  type LiveChatConsole,
+} from "../../../packages/application/support/live-chat.ts";
 import { CachedRoutingProvider } from "../../../packages/application/tracking/cached-routing-provider.ts";
 import {
   type CustomerLiveRelay,
@@ -129,6 +134,7 @@ import {
   grammyLiveLocationChannel,
   TELEGRAM_MAX_LIVE_PERIOD_SECONDS,
 } from "../../../packages/infrastructure/notification/telegram-live-location.ts";
+import { toTelegramMarkup } from "../../../packages/infrastructure/notification/telegram-markup.ts";
 import {
   createEscalationGroupPublisher,
   createTelegramRelaySender,
@@ -160,6 +166,7 @@ import {
   createTrialRpc,
 } from "../../../packages/infrastructure/subscription/subscription-adapters.ts";
 import { createSubscriptionChangeRpc } from "../../../packages/infrastructure/subscription/subscription-change-adapters.ts";
+import { createLiveChatStore } from "../../../packages/infrastructure/support/live-chat-store.ts";
 import { PostgresRiderSupportStore } from "../../../packages/infrastructure/support/rider-support-store.ts";
 import {
   createTrackingEventBus,
@@ -244,6 +251,8 @@ export interface BotWiring {
    * فلا يتغيّرُ ما تحرسُه.
    */
   readonly surface?: MiniAppSurfaceConfig;
+  /** محادثةُ الدعمِ المباشرةُ — مُرحِّلُ ردودِ المستخدمينَ. غيابُه = لا ترحيلَ. */
+  readonly liveChat?: Pick<LiveChatConsole, "relayFromUser">;
 }
 
 /** يبني معالج التحديثات الحقيقي: كل بوت إلى محوّله، وما سواه يُرفض بلا ادّعاء معالجة. */
@@ -255,6 +264,7 @@ export function createUpdateHandler(wiring: BotWiring): UpdateHandler {
     log,
     wiring.driver.language,
     wiring.surface,
+    wiring.liveChat,
   );
   const riderBot = createRiderBot(
     wiring.rider.deps,
@@ -262,6 +272,7 @@ export function createUpdateHandler(wiring: BotWiring): UpdateHandler {
     log,
     wiring.rider.language,
     wiring.surface,
+    wiring.liveChat,
   );
 
   const routes: Readonly<Record<BotKind, (raw: RawTelegramUpdate) => Promise<boolean>>> = {
@@ -333,6 +344,11 @@ export interface Container {
    * الخاصة معه — القناة نفسها لا قناة ثانية بمفتاح ثانٍ يُنسى تدويره.
    */
   readonly driverSender: TelegramSender;
+  /**
+   * محادثةُ الدعمِ المباشرةُ — كونسولُ بوتِ الدعمِ (`SUPPORT_BOT_*`) ومُرحِّلُ ردودِ المستخدمينَ
+   * من بوتَيهما. `null` حينَ لا بوتَ دعمٍ مضبوطاً: لا مسارَ ولا زرَّ، والسلوكُ القائمُ حرفاً.
+   */
+  readonly liveChat: LiveChatConsole | null;
   /**
    * `PRD-105` — مخزنُ جلسةِ حوارِ السائق مكشوفٌ لأنَّ إثباتَ الرقمِ يكتبُه البوتُ فيه ويقرؤه
    * `POST /v1/onboarding/driver`. مخزنٌ واحدٌ لا نسخةٌ ثانية: في وضعِ `redis` يكونُ مشتركاً
@@ -468,6 +484,8 @@ export interface DriverLocationWiring {
 
 export interface ContainerOverrides {
   readonly driverSender?: TelegramSender;
+  /** مُرسِلُ بوتِ الدعمِ — للاختبارات. */
+  readonly supportBotSender?: TelegramSender;
   readonly riderSender?: TelegramSender;
   /**
    * بوّابةُ دخولِ القروبِ البديلةُ (`PD-001` · `ADR 0157`). تُحقن في الاختبارِ
@@ -607,6 +625,54 @@ export function buildContainer(config: AppConfig, overrides: ContainerOverrides 
   const driverSender = overrides.driverSender ?? buildSender("driver", config.driverBotToken);
   const riderSender = overrides.riderSender ?? buildSender("rider", config.riderBotToken);
 
+  /**
+   * بوتُ الدعمِ: مُرسِلُه **بلا** زرِّ التطبيقِ (الموظّفُ لا يحتاجُ التطبيقَ في كونسولِه) لكن
+   * بالصمودِ نفسِه ودلوِه الخاصِّ برمزِه. ورسائلُ الموظّفِ تصلُ المستخدمَ **ببوتِه هو**
+   * (`driverSender`/`riderSender`): تيليجرامُ لا يسمحُ لبوتٍ أن يبتدئَ محادثةً مع من لم يفتحْها.
+   */
+  const supportBot = config.supportBot ?? null;
+  const liveChat: LiveChatConsole | null =
+    supportBot === null
+      ? null
+      : (() => {
+          const staffSender =
+            overrides.supportBotSender ??
+            withOutboundResilience(
+              config.telegramTransport === "silent"
+                ? silentTelegramSender()
+                : grammyTelegramSender(supportBot.token),
+              {
+                ...outboundResilience.options,
+                bucketKey: outboundBucketKeyOfToken(supportBot.token),
+              },
+            );
+          const send = async (
+            sender: TelegramSender,
+            chatId: string,
+            text: string,
+            keyboard: Keyboard | null,
+          ): Promise<boolean> => {
+            try {
+              await sender.sendMessage(chatId, text, toTelegramMarkup(keyboard));
+              return true;
+            } catch {
+              return false;
+            }
+          };
+          return createLiveChatConsole({
+            store: createLiveChatStore(sql),
+            messenger: {
+              toStaff: (chatId, text, keyboard) => send(staffSender, chatId, text, keyboard),
+              toUser: (audience, chatId, text) =>
+                send(audience === "driver" ? driverSender : riderSender, chatId, text, null),
+              answerCallback: async (id) => {
+                await staffSender.answerCallbackQuery?.(id);
+              },
+            },
+            log,
+          });
+        })();
+
   const onSessionFailure = (failure: {
     readonly kind: string;
     readonly detail: string;
@@ -740,7 +806,9 @@ export function buildContainer(config: AppConfig, overrides: ContainerOverrides 
   const escalationDeps = {
     orders,
     escalation: createEscalationPort(sql),
-    publisher: createEscalationGroupPublisher(asIdentifyingSender(driverSender)),
+    publisher: createEscalationGroupPublisher(asIdentifyingSender(driverSender), {
+      liveChatBot: config.supportBot?.username ?? null,
+    }),
   };
 
   /**
@@ -776,7 +844,9 @@ export function buildContainer(config: AppConfig, overrides: ContainerOverrides 
     open: { tickets: createSupportTicketPort(sql) },
     card: {
       context: ticketContext,
-      publisher: createSupportCardPublisher(supportSender),
+      publisher: createSupportCardPublisher(supportSender, {
+        liveChatBot: config.supportBot?.username ?? null,
+      }),
       recorder: createSupportCardRecorder(sql),
     },
     claims: { claims: createSupportClaimPort(sql) },
@@ -1375,6 +1445,7 @@ export function buildContainer(config: AppConfig, overrides: ContainerOverrides 
         }),
       },
       log,
+      ...(liveChat === null ? {} : { liveChat }),
       ...(config.botSurfaceMode === "miniapp"
         ? {
             surface: {
@@ -1390,6 +1461,7 @@ export function buildContainer(config: AppConfig, overrides: ContainerOverrides 
     sql,
     dispatchSql,
     driverSender,
+    liveChat,
     financial,
     trackingTokens: trackingTokens,
     /**

@@ -261,6 +261,8 @@ describe("تحديدُ المعدَّلِ مقيسٌ على الردِّ لا م
     const measuredElsewhere = new Set([
       "POST /webhook/telegram/:bot",
       "POST /webhook/telegram/partners/hook",
+      // بوتُ الدعمِ: مقيسٌ في `tests/unit/support-live-chat.test.ts` («تحديدُ معدّلِ ويبهوكِ بوتِ الدعم»).
+      "POST /webhook/telegram/support/hook",
       "POST /v1/driver/location",
     ]);
     const unmeasured = limited.filter(

@@ -318,6 +318,13 @@ export const TABLE_RETENTION: Readonly<Record<string, RetentionClass>> = {
   subscription_wallet_entries: RETENTION_CLASSES.financialSixYears,
   subscription_wallets: RETENTION_CLASSES.financialSixYears,
   subscriptions: RETENTION_CLASSES.financialSixYears,
+  /**
+   * `WR-50` (ADR 0312): محادثةُ الدعمِ المباشرةُ — كالتذاكرِ ورسائلِها:
+   * `pendingDecision` حتّى يحكُمَ `F12-10`، ولا تمسُّها أيُّ مهمّةٍ قبلَه.
+   */
+  support_conversation_messages: RETENTION_CLASSES.pendingDecision,
+  support_conversations: RETENTION_CLASSES.pendingDecision,
+  support_staff_focus: RETENTION_CLASSES.pendingDecision,
   support_tickets: RETENTION_CLASSES.pendingDecision,
   ticket_messages: RETENTION_CLASSES.pendingDecision,
   telegram_update_jobs: RETENTION_CLASSES.pendingDecision,

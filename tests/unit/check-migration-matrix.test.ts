@@ -109,10 +109,12 @@ describe("مصفوفةُ الهجرةِ — الحالةُ الحاضرةُ في
   // الموجةِ ٠ لأنَّ مرفقَ المحادثةِ أثرُ تنفيذٍ يملكُه MOVE كأختِه `order_messages`.
   // ثمَّ من 84 إلى **85** بجدولِ `referral_marketer_recruitments` (`WR-48` · ADR 0311)، `NONE`
   // في الموجةِ ٠ لأنَّ علاقةَ الاستقطابِ امتدادٌ لنظامِ الإحالاتِ القائمِ الباقي `KEEP`.
+  // ثمَّ من 85 إلى **88** بجداولِ محادثةِ الدعمِ الثلاثةِ (`WR-50` · ADR 0312)، `NONE` في
+  // الموجةِ ٠ لأنَّها امتدادٌ لمحضرِ الدعمِ القائمِ (`support_tickets`/`ticket_messages`).
   // والأرقامُ السابقةُ محفوظةٌ لا ممحوّةٌ (`ح-8`).
   it("تغطّي كلَّ جدولٍ في جردِ الحدودِ بلا زيادةٍ", () => {
-    expect(WASLA_MIGRATION_MATRIX.length).toBe(85);
-    expect(new Set(WASLA_MIGRATION_MATRIX.map((e) => e.table)).size).toBe(85);
+    expect(WASLA_MIGRATION_MATRIX.length).toBe(88);
+    expect(new Set(WASLA_MIGRATION_MATRIX.map((e) => e.table)).size).toBe(88);
   });
 
   it("لا مُدخلَ يدّعي تنفيذاً اليومَ — ولا خطّةَ عمودٍ", () => {

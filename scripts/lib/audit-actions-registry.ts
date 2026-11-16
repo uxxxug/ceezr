@@ -160,6 +160,11 @@ export const AUDITED_PRIVILEGED_ACTIONS: readonly AuditedPrivilegedAction[] = [
   // البلاغَ وقد يحظِرُ المُبلِّغَ. راجع ADR 0136.
   { fn: "claim_safety_incident", actions: ["safety.incident_claimed"] },
   { fn: "resolve_safety_incident", actions: ["safety.incident_resolved"] },
+  // محادثةُ الدعمِ المباشرةُ (2026-11-16): فتحُ المحادثةِ ورسالةُ الموظّفِ وإنهاؤها —
+  // ثلاثةُ أفعالٍ لموظّفٍ على حسابِ غيرِه، لكلٍّ أثرُه.
+  { fn: "support_chat_open", actions: ["support_chat.opened"] },
+  { fn: "support_chat_staff_message", actions: ["support_chat.message_sent"] },
+  { fn: "support_chat_close", actions: ["support_chat.closed"] },
 ];
 
 export interface AuditExemption {
@@ -181,6 +186,14 @@ export const AUDIT_EXEMPT_PRIVILEGED_FUNCTIONS: readonly AuditExemption[] = [
       "السِجلَّ بضجيجٍ يُخفي الأفعالَ الحقيقيّةَ — وسِجلٌّ لا يُقرأُ ليسَ سِجلَّاً. " +
       "وفتحُ الجلسةِ مُدقَّقٌ (admin.session_opened)، فبدايةُ النفاذِ مكتوبةٌ.",
   },
+  {
+    fn: "support_chat_user_message",
+    reason:
+      "ردُّ المستخدمِ نفسِه في محادثةِ الدعمِ — فاعلُه الراكبُ أو الكابتنُ لا موظّفٌ، " +
+      "وشرطُ الدورِ فيه (`role in ('admin','support')`) يختارُ **مَن يُبلَّغُ** بالردِّ " +
+      "لا مَن يُؤذَنُ له. والرسالةُ نفسُها محفوظةٌ في support_conversation_messages، " +
+      "وفتحُ المحادثةِ وإنهاؤها مُدقَّقانِ (support_chat.opened · support_chat.closed).",
+  },
 ];
 
 /**
@@ -195,11 +208,13 @@ export const AUDIT_EXEMPT_PRIVILEGED_FUNCTIONS: readonly AuditExemption[] = [
  * و`admin_set_document_reviewer` (منحُ المراجِعِ وسحبُه).
  * 27 → 28 في 2026-11-04 (`WR-42`): `admin_intervene_order` (التدخّلُ الإداريُّ
  * في الطلبِ العالقِ: إلغاءٌ أو إتمامٌ مع أثرٍ وتدقيقٍ وإشعارٍ للطرفَينِ).
+ * 28 → 31 في 2026-11-16 (محادثةُ الدعمِ المباشرةُ): `support_chat_open`
+ * و`support_chat_staff_message` و`support_chat_close`.
  */
-export const REQUIRED_AUDITED_FUNCTION_COUNT = 28;
+export const REQUIRED_AUDITED_FUNCTION_COUNT = 31;
 
 /** وعددُ الإعفاءاتِ كذلكَ: نموُّهُ خفيةً هوَ بعينِه ما يُخشى. */
-export const REQUIRED_EXEMPTION_COUNT = 1;
+export const REQUIRED_EXEMPTION_COUNT = 2; // 1 → 2 في 2026-11-16: `support_chat_user_message`.
 
 /** تعريفُ دالَّةٍ كما قُرِئَ من ملفِّ هجرةٍ. */
 export interface FunctionDefinitionFacts {

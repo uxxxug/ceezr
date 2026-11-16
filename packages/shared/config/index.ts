@@ -146,6 +146,17 @@ export interface AppConfig {
    */
   readonly partnersBot?: { readonly token: string; readonly webhookSecret: string } | null;
   /**
+   * بوتُ الدعمِ (`SUPPORT_BOT_TOKEN` · `SUPPORT_WEBHOOK_SECRET` · `SUPPORT_BOT_USERNAME`) — بوتٌ
+   * مستقلٌّ لفريقِ وصلةَ يفتحُ منه محادثةً مباشرةً مع أيِّ راكبٍ أو كابتنٍ (زرُّ «فتح محادثة» على
+   * بطاقاتِ القروباتِ يحملُ رابطاً إليه). اختياريٌّ: غيابُ الثلاثةِ = لا زرَّ ولا مسارَ (السلوكُ
+   * القائمُ حرفاً)، وحضورُ بعضِها دونَ بعضٍ خطأُ إعدادٍ يمنعُ الإقلاعَ.
+   */
+  readonly supportBot?: {
+    readonly token: string;
+    readonly webhookSecret: string;
+    readonly username: string;
+  } | null;
+  /**
    * هل تُشغَّل المهامّ الدورية داخل عملية البوابة نفسها.
    *
    * الأصل أن العامل خدمةٌ مستقلّة (`render.yaml` قسم `waslah-worker`)، وهو الأنظف:
@@ -976,6 +987,66 @@ export function tryLoadConfig(
       partnersBot = { token, webhookSecret: secret };
     }
   }
+  // بوتُ الدعمِ: الثلاثةُ معاً أو لا شيءَ، وسرُّه مستقلٌّ عن سرَّي البوتَينِ والشركاء.
+  let supportBot: { token: string; webhookSecret: string; username: string } | null = null;
+  {
+    const pick = (key: string): string | null =>
+      isBlank(source[key]) ? null : String(source[key]).trim();
+    const token = pick("SUPPORT_BOT_TOKEN");
+    const secret = pick("SUPPORT_WEBHOOK_SECRET");
+    const username = pick("SUPPORT_BOT_USERNAME")?.replace(/^@/, "") ?? null;
+    const present = [token, secret, username].filter((v) => v !== null).length;
+    if (present !== 0 && present !== 3) {
+      const missing =
+        token === null
+          ? "SUPPORT_BOT_TOKEN"
+          : secret === null
+            ? "SUPPORT_WEBHOOK_SECRET"
+            : "SUPPORT_BOT_USERNAME";
+      return err(
+        new InvalidEnvVarError(missing, "بوتُ الدعمِ يحتاجُ الرمزَ وسرَّ الويبهوكِ واسمَ البوتِ معاً"),
+      );
+    }
+    if (token !== null && secret !== null && username !== null) {
+      if (!/^[0-9]+:[A-Za-z0-9_-]+$/.test(token)) {
+        return err(new InvalidEnvVarError("SUPPORT_BOT_TOKEN", "صيغةُ رمزِ البوتِ غيرُ صالحة"));
+      }
+      if (
+        token === source.DRIVER_BOT_TOKEN ||
+        token === source.RIDER_BOT_TOKEN ||
+        token === source.PARTNERS_BOT_TOKEN
+      ) {
+        return err(
+          new InvalidEnvVarError("SUPPORT_BOT_TOKEN", "يجبُ أن يكونَ بوتاً مستقلّاً عن البوتاتِ الأخرى"),
+        );
+      }
+      if (!/^[A-Za-z][A-Za-z0-9_]{3,31}$/.test(username)) {
+        return err(new InvalidEnvVarError("SUPPORT_BOT_USERNAME", "اسمُ بوتٍ غيرُ صالح"));
+      }
+      if (!TELEGRAM_SECRET_CHARSET.test(secret)) {
+        return err(
+          new InvalidEnvVarError(
+            "SUPPORT_WEBHOOK_SECRET",
+            "يقبل تلغرام في secret_token المحارف A-Z a-z 0-9 _ - فقط",
+          ),
+        );
+      }
+      if (env === "production" && secret.length < MIN_WEBHOOK_SECRET_LENGTH) {
+        return err(
+          new InvalidEnvVarError(
+            "SUPPORT_WEBHOOK_SECRET",
+            `يجب ألا يقلّ عن ${MIN_WEBHOOK_SECRET_LENGTH} محرفاً في الإنتاج`,
+          ),
+        );
+      }
+      if (secret === source.TELEGRAM_WEBHOOK_SECRET || secret === source.PARTNERS_WEBHOOK_SECRET) {
+        return err(
+          new InvalidEnvVarError("SUPPORT_WEBHOOK_SECRET", "يجبُ أن يختلفَ عن أسرارِ البوتاتِ الأخرى"),
+        );
+      }
+      supportBot = { token, webhookSecret: secret, username };
+    }
+  }
   if (rawBotSurfaceMode === "miniapp" && miniAppUrl === null) {
     return err(
       new InvalidEnvVarError(
@@ -1310,6 +1381,7 @@ export function tryLoadConfig(
     miniAppUrl,
     tutorialVideos,
     partnersBot,
+    supportBot,
     // الافتراض `true` لا `false`، وهذا قلبٌ متعمّد للافتراض القديم. وجها الخطأ ليسا
     // متكافئين: خطأ `true` مع وجود خدمة `waslah-worker` يعني أن القفل الموزّع يجعل
     // إحداهما تتخطّى بحالة `skipped_locked_elsewhere` — أي لا أذى؛ وخطأ `false` بلا تلك
