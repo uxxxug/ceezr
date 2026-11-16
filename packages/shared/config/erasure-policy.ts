@@ -687,6 +687,35 @@ export const TABLE_ERASURE: Readonly<Record<string, ErasureRule>> = {
    * تذكرةُ الدعمِ فيها **نصُّ شكوى** كتبَه صاحبُها وردُّ الدعمِ عليه، وقد تكونَ
    * محلَّ نزاعٍ. فتبقى، ويُقرَأُ نصُّها مقطوعَ النسبةِ بتجهيلِ `users`.
    */
+  /**
+   * `WR-50` (ADR 0312): محادثةُ الدعمِ المباشرةُ امتدادٌ لمحضرِ الشكوى — تبقى
+   * كـ`ticket_messages` مقطوعةَ النسبةِ بتجهيلِ `users`. وتنزيلُها في
+   * `export_my_data` دَينٌ مُسمّى على `F12-10` لا وعدٌ مُنفَّذ.
+   */
+  support_conversation_messages: {
+    disposition: D.retainLegalBasis,
+    subjects: [S.rider, S.driver, S.admin],
+    linkedBy: "support_conversation_messages.conversation_id → support_conversations.user_id",
+    basis: "رسائلُ الدعمِ جزءٌ من محضرِ الشكوى — تبقى مقطوعةَ النسبةِ.",
+    exportSection: "supportTickets",
+    deferredTo: "F12-10",
+  },
+  support_conversations: {
+    disposition: D.retainLegalBasis,
+    subjects: [S.rider, S.driver, S.admin],
+    linkedBy: "support_conversations.user_id",
+    basis: "رأسُ محادثةِ الدعمِ جزءٌ من محضرِ الشكوى — يبقى مقطوعَ النسبةِ.",
+    exportSection: "supportTickets",
+    deferredTo: "F12-10",
+  },
+  support_staff_focus: {
+    disposition: D.erase,
+    subjects: [S.admin],
+    linkedBy: "support_staff_focus.staff_user_id",
+    basis: null,
+    exportSection: "adminSessions",
+    deferredTo: "F12-10",
+  },
   support_tickets: {
     disposition: D.retainLegalBasis,
     subjects: [S.rider, S.driver, S.admin],

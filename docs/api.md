@@ -46,6 +46,12 @@
 
 `:bot` من `driver` أو `rider` حصراً؛ غيرهما **404** `UNKNOWN_BOT`.
 
+**بوتُ الدعم (ADR 0312):** `POST /webhook/telegram/support/hook` مسارٌ مستقلٌّ بسرٍّ مستقلٍّ
+(`SUPPORT_WEBHOOK_SECRET`) — سرٌّ غيرُه **401**، و**429** فوقَ الحدّ، و`{ ok: true }` فوراً ثمّ
+المعالجةُ (كونسولُ الموظّفين: `/start <t|s|o|u|c>_<uuid>` · `/chats` · `/find` · `/drivers` ·
+`/riders` · `/end` ونصٌّ حرٌّ يُرسَلُ إلى المستخدمِ ببوتِه). والصلاحيةُ في القاعدةِ
+(`is_support_actor`: دورُ admin أو support). والمسارُ غائبٌ (404) إن لم يُضبطْ.
+
 **بوتُ الشركاء (WR-46 · ADR 0309):** `POST /webhook/telegram/partners/hook` مسارٌ مستقلٌّ
 بسرٍّ مستقلٍّ (`PARTNERS_WEBHOOK_SECRET`)، فسرُّ البوتَينِ عليه **401**. والردُّ نداءُ
 `sendMessage` في جسمِ الإقرار (`/start` · `/help` · `/partner`) بزرِّ `web_app` إلى `/partner`،

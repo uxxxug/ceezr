@@ -26,6 +26,7 @@ import {
 } from "../../../../../packages/application/bots/rider-dialog.ts";
 import { type BotReply, INITIAL_STATE } from "../../../../../packages/application/bots/types.ts";
 import { recordReferralStart } from "../../../../../packages/application/referral/hooks.ts";
+import type { LiveChatConsole } from "../../../../../packages/application/support/live-chat.ts";
 import type { TelegramSender } from "../driver/index.ts";
 import type { LanguageHydration } from "../shared/language-middleware.ts";
 import {
@@ -59,11 +60,19 @@ export function createRiderBot(
   log: (message: string, meta: Record<string, unknown>) => void = () => {},
   language?: LanguageHydration,
   surface?: MiniAppSurfaceConfig,
+  liveChat?: Pick<LiveChatConsole, "relayFromUser">,
 ): RiderBotAdapter {
   // الطبقةُ الخفيفةُ (`ADR 0213`) تقرأُ من تبعيّاتِ الحوارِ نفسِها — لا منفذَ جديدٌ.
   const ports: SurfacePorts = {
     sessions: deps.sessions,
     initialState: INITIAL_STATE,
+    // محادثةُ الدعمِ المباشرةُ: ردُّ صاحبِ محادثةٍ مفتوحةٍ يُمرَّرُ إلى فريقِ الدعم.
+    ...(liveChat === undefined
+      ? {}
+      : {
+          supportChatRelay: (telegramUserId: string, text: string, updateId: number) =>
+            liveChat.relayFromUser("rider", telegramUserId, text, updateId),
+        }),
     isRegistered: async (telegramUserId) => {
       const found = await deps.riders.findByTelegramId(telegramUserId);
       return found.ok ? found.value !== null : null;

@@ -770,7 +770,11 @@ export function buildWorkerContainer(
     }),
   );
   const riderOut = overrides.riderOut ?? asOutboundSender(riderTelegram);
-  const safetyPublisher = overrides.safetyPublisher ?? createSafetyCardPublisher(telegram);
+  const safetyPublisher =
+    overrides.safetyPublisher ??
+    createSafetyCardPublisher(telegram, {
+      liveChatBot: config.supportBot?.username ?? null,
+    });
 
   /**
    * `PD-021` — مُرسِلُ مآلِ البلاغِ للمُبلِّغِ. يُرسَلُ ببوتِ الراكبِ: المُبلِّغُ هو
@@ -1014,6 +1018,7 @@ export function buildWorkerContainer(
     driverOut,
     riderOut,
     identifyingDriver: overrides.identifyingDriver ?? asIdentifyingSender(telegram),
+    liveChatBot: config.supportBot?.username ?? null,
   });
   /**
    * `WR-10` — إغلاقُ بطاقاتِ القروبِ المنتهيةِ ببوتِ السائقِ الذي نشرَها، بلا لوحةٍ

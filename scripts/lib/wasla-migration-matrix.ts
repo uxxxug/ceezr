@@ -567,6 +567,9 @@ export const WASLA_MIGRATION_MATRIX: readonly MatrixEntry[] = [
       "قراءةُ الاستحقاقِ في المسارِ الساخنِ تأتي من CORE في زمنٍ **مقيسٍ** لا يُبطِّئُ التوزيعَ، ولكلِّ اشتراكٍ حيٍّ نظيرٌ بالحالةِ والدورةِ نفسِها.",
     executed: false,
   },
+  { ...noMigration("support_conversation_messages") },
+  { ...noMigration("support_conversations") },
+  { ...noMigration("support_staff_focus") },
   {
     table: "support_tickets",
     mechanism: "HANDOVER_WITH_OPAQUE_REFERENCE",

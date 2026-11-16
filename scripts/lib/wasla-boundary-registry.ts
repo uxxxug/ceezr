@@ -636,6 +636,29 @@ export const WASLA_BOUNDARY_INVENTORY: readonly BoundaryEntry[] = [
       "الاشتراكُ والاستحقاقُ مملوكانِ لـCORE؛ ويبقى لـMOVE **سؤالُ الأهليّةِ** يُجابُ من CORE لا صفٌّ يُقرَأُ محلّيّاً.",
   },
   {
+    table: "support_conversation_messages",
+    concern: "رسائلُ محادثةِ الدعمِ المباشرةِ (بوتُ الدعم)",
+    owner: "MOVE",
+    disposition: "KEEP",
+    rationale:
+      "قناةُ تواصلٍ تشغيليّةٌ بين فريقِ المنتجِ والمستخدمِ عبرَ بوتاتِ MOVE — لا حالةَ دعمٍ فيها (التذكرةُ مِلكُ CORE تبقى في `support_tickets`، والرسالةُ تُنسَخُ إلى `ticket_messages` حين تكونُ مفتوحةً).",
+  },
+  {
+    table: "support_conversations",
+    concern: "محادثةُ الدعمِ المباشرةُ بين موظّفٍ ومستخدم",
+    owner: "MOVE",
+    disposition: "KEEP",
+    rationale:
+      "جلسةُ تواصلٍ في سطحِ تيليجرامِ المنتجِ تشيرُ إلى التذكرةِ أو البلاغِ أو الطلبِ مرجعاً لا ملكيّةً — قرارُ تشغيلِ MOVE لا بنيّةُ CORE.",
+  },
+  {
+    table: "support_staff_focus",
+    concern: "المحادثةُ الحاليّةُ لكلِّ موظّفٍ في بوتِ الدعم",
+    owner: "MOVE",
+    disposition: "KEEP",
+    rationale: "حالةُ واجهةِ الكونسولِ (أيُّ محادثةٍ يكتبُ فيها الموظّفُ الآن) — مِلكُ سطحِ MOVE.",
+  },
+  {
     table: "support_tickets",
     concern: "تذكرةُ دعمٍ",
     owner: "CORE",

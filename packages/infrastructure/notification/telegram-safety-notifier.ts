@@ -2,6 +2,7 @@
 
 import { PortFailureError } from "../../application/ports/index.ts";
 import type { SafetyCardPublisher, SafetyDelivery } from "../../application/safety/ports.ts";
+import { liveChatDeepLink } from "../../application/support/live-chat-links.ts";
 import { DEFAULT_LANGUAGE, t } from "../../shared/i18n/index.ts";
 import { err, ok, type Result } from "../../shared/result/index.ts";
 import type { TelegramSender } from "./telegram-api-sender.ts";
@@ -13,7 +14,11 @@ function coordinates(wkt: string | null): string {
     ? t(DEFAULT_LANGUAGE)("safety.location_unknown")
     : `${found[2]}, ${found[1]}`;
 }
-export function createSafetyCardPublisher(sender: TelegramSender): SafetyCardPublisher {
+export function createSafetyCardPublisher(
+  sender: TelegramSender,
+  options?: { readonly liveChatBot?: string | null },
+): SafetyCardPublisher {
+  const liveChatBot = options?.liveChatBot ?? null;
   return {
     publish: async (card: SafetyDelivery): Promise<Result<string, PortFailureError>> => {
       const tr = t(DEFAULT_LANGUAGE);
@@ -57,9 +62,12 @@ export function createSafetyCardPublisher(sender: TelegramSender): SafetyCardPub
                 ),
                 location: coordinates(card.locationWkt),
               });
+      // «💬 فتح محادثة» مع المُبلِّغِ — رابطٌ إلى بوتِ الدعمِ (يغيبُ حين لا بوتَ دعمٍ مضبوطاً).
+      const chat = liveChatDeepLink(liveChatBot, { kind: "s", id: card.incidentId });
       const keyboard = {
         inline_keyboard: [
           [{ text: tr("safety.claim_button"), callback_data: `sos:claim:${card.incidentId}` }],
+          ...(chat === null ? [] : [[{ text: tr("support.chat_button"), url: chat }]]),
           [
             { text: tr("safety.close_button"), callback_data: `sos:close:${card.incidentId}` },
             { text: tr("safety.block_button"), callback_data: `sos:block:${card.incidentId}` },

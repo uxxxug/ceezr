@@ -40,6 +40,8 @@ export interface NegotiationWiringSenders {
   readonly identifyingDriver: IdentifyingSender;
   /** الترجمة المتبادلة. غيابها يعني تمريراً بلا ترجمة، لا تعطيلاً للتمرير. */
   readonly translation?: TranslateMessageDependencies;
+  /** اسمُ بوتِ الدعمِ — زرُّ «💬 محادثة العميل» على بطاقةِ التصعيد. غيابُه = لا زرّ. */
+  readonly liveChatBot?: string | null;
 }
 
 export interface NegotiationWiring {
@@ -90,7 +92,9 @@ export function createNegotiationWiring(
     escalate: {
       orders,
       escalation: createEscalationPort(sql),
-      publisher: createEscalationGroupPublisher(senders.identifyingDriver),
+      publisher: createEscalationGroupPublisher(senders.identifyingDriver, {
+        liveChatBot: senders.liveChatBot ?? null,
+      }),
     },
 
     relay: {

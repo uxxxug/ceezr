@@ -32,6 +32,7 @@ import {
   renderLocalizedTemplate,
   type TranslateMessageDependencies,
 } from "../../application/i18n-translation/index.ts";
+import { liveChatDeepLink } from "../../application/support/live-chat-links.ts";
 import { normalizeLanguageTag } from "../../domain/i18n-translation/index.ts";
 import { DEFAULT_LANGUAGE, t } from "../../shared/i18n/index.ts";
 import { startappDeepLink } from "../../shared/miniapp-link/index.ts";
@@ -149,7 +150,9 @@ export function createUnsubscribedGroupPublisher(
 
 export function createEscalationGroupPublisher(
   sender: IdentifyingSender,
+  options?: { readonly liveChatBot?: string | null },
 ): EscalationGroupPublisher {
+  const liveChatBot = options?.liveChatBot ?? null;
   return {
     publishEscalation: (card: EscalationCard) =>
       guard("publisher.escalationCard", async () => {
@@ -164,7 +167,16 @@ export function createEscalationGroupPublisher(
           reason: tr(`group.escalation_reason_${card.reason}`),
           order: card.orderId,
         });
-        return sender.sendReturningId(card.groupId, text, null);
+        // الطلبُ لم يجد كابتناً: زرٌّ يفتحُ محادثةً مع العميلِ صاحبِه عبرَ بوتِ الدعمِ.
+        const chat = liveChatDeepLink(liveChatBot, { kind: "o", id: card.orderId });
+        const keyboard: Keyboard | null =
+          chat === null
+            ? null
+            : {
+                kind: "inline",
+                rows: [[{ label: tr("group.escalation_chat_button"), url: chat }]],
+              };
+        return sender.sendReturningId(card.groupId, text, keyboard);
       }),
   };
 }

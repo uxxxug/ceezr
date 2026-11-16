@@ -81,6 +81,11 @@ psql "$DATABASE_URL" -tAc "select count(*) from information_schema.tables
 اختياريٌّ (WR-46): `PARTNERS_BOT_TOKEN` و`PARTNERS_WEBHOOK_SECRET` معًا أو لا شيء —
 بوتُ الشركاءِ المستقلُّ @OVVVOG_BOT. غيابُهما يُبقي البوابةَ كما كانت.
 
+اختياريٌّ (محادثةُ الدعمِ المباشرةُ — ADR 0312): `SUPPORT_BOT_TOKEN` و`SUPPORT_WEBHOOK_SECRET`
+و`SUPPORT_BOT_USERNAME` معًا أو لا شيء — بوتُ الدعمِ @channel_wasla_bot. حضورُها يُظهِرُ زرَّ
+«💬 فتح محادثة» على بطاقاتِ الدعمِ والطوارئِ والتصعيدِ ويركّبُ `POST /webhook/telegram/support/hook`
+(يُسجَّلُ له `setWebhook` بسرِّه مرّةً عند النشر). غيابُها يُبقي البوابةَ والعاملَ كما كانا.
+
 > ⚠️ **مصيدة نشر موثَّقة:** `UPSTASH_*` مطلوبان **حتى مع `SESSION_STORE=memory`**
 > حيث لا يُستعمل Redis أصلاً. فتركهما فارغين يعني 503 دائماً بلا سبب ظاهر.
 > ضع قيمتين نائبتين غير فارغتين. التفصيل في

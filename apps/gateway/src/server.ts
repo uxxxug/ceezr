@@ -109,6 +109,10 @@ import {
 } from "./routes/session-telegram.ts";
 import { createSupportRoutes, type SupportRouteDependencies } from "./routes/support-tickets.ts";
 import {
+  createSupportWebhookRoutes,
+  type SupportWebhookDependencies,
+} from "./routes/support-webhook.ts";
+import {
   createTelegramWebhookRoutes,
   type WebhookDependencies,
 } from "./routes/telegram-webhook.ts";
@@ -121,6 +125,8 @@ export interface ServerDependencies {
    * رمزُه وسرُّه. وغيابُه = لا مسارَ (`404`)، والبوتانِ القائمانِ كما هما.
    */
   readonly partnersWebhook?: PartnersWebhookDependencies;
+  /** ويبهوكُ بوتِ الدعمِ (محادثةُ الدعمِ المباشرةُ) — يُركَّبُ حينَ يُضبَطُ `SUPPORT_BOT_*` وحدَه. */
+  readonly supportWebhook?: SupportWebhookDependencies;
   /** منفذ ويبهوك الدفع — اختياري: يُفعَّل فقط عند توفّر أسرار الدفع (البند 8). */
   readonly paymentWebhook?: PaymentWebhookDependencies;
   /**
@@ -325,6 +331,9 @@ export function createServer(deps: ServerDependencies): Hono {
   app.route("/", createTelegramWebhookRoutes(deps.webhook));
   if (deps.partnersWebhook !== undefined) {
     app.route("/", createPartnersWebhookRoutes(deps.partnersWebhook));
+  }
+  if (deps.supportWebhook !== undefined) {
+    app.route("/", createSupportWebhookRoutes(deps.supportWebhook));
   }
   if (deps.paymentWebhook !== undefined) {
     app.route("/", createPaymentWebhookRoutes(deps.paymentWebhook));

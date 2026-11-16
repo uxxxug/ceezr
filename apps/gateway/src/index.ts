@@ -86,7 +86,10 @@ import {
 } from "../../../packages/infrastructure/messaging/order-chat-store.ts";
 import { createNegotiationAppStore } from "../../../packages/infrastructure/negotiation/negotiation-app-store.ts";
 import { grammyTelegramSender } from "../../../packages/infrastructure/notification/telegram-api-sender.ts";
-import { botUsernameProvider } from "../../../packages/infrastructure/notification/telegram-client.ts";
+import {
+  botUsernameProvider,
+  createTelegramApi,
+} from "../../../packages/infrastructure/notification/telegram-client.ts";
 import { createUserNotificationCenter } from "../../../packages/infrastructure/notification/user-notification-center.ts";
 import {
   createConfiguredMetricsExporter,
@@ -180,6 +183,7 @@ import {
   DECIDED_EVENT_DISTRIBUTION,
   singleInstanceInvariantViolation,
 } from "../../../packages/shared/config/single-instance.ts";
+import { t } from "../../../packages/shared/i18n/index.ts";
 import type { CityId } from "../../../packages/shared/kernel/index.ts";
 import { err, ok } from "../../../packages/shared/result/index.ts";
 import { assertEgressEnvironment } from "../../../packages/shared/wasla/egress-gate.ts";
@@ -1866,6 +1870,19 @@ const app = createServer({
           },
         },
       }),
+  ...(config.supportBot == null || container.liveChat === null
+    ? {}
+    : {
+        supportWebhook: {
+          webhookSecret: config.supportBot.webhookSecret,
+          console: container.liveChat,
+          log,
+          rateLimits: {
+            probes: limiterFor("POST", "/webhook/telegram/support/hook", "عنوانُ العميلِ"),
+            users: limiterFor("POST", "/webhook/telegram/support/hook", "مستخدمُ تيليجرامَ"),
+          },
+        },
+      }),
   ...(paymentWebhook === undefined ? {} : { paymentWebhook }),
   ...(sessionTelegram === undefined ? {} : { sessionTelegram }),
   ...(sessionRefresh === undefined ? {} : { sessionRefresh }),
@@ -2216,6 +2233,26 @@ if (config.partnersBot != null && partnersPanelUrl !== null) {
     .catch((cause: unknown) => {
       const detail = cause instanceof Error ? cause.message : String(cause);
       log("partners_bot.profile_register_failed", { detail });
+    });
+}
+
+/**
+ * أوامرُ بوتِ الدعمِ (محادثةُ الدعمِ المباشرةُ) — قائمةُ `/` عربيّةٌ تُضبَطُ عندَ كلِّ إقلاعٍ (نداءٌ
+ * واحدٌ رخيصٌ)، غيرُ حاجزٍ، ولا يلمسُ ويبهوكاً. ولا يُسجَّلُ الرمزُ أبداً.
+ */
+if (config.supportBot != null && config.telegramTransport !== "silent") {
+  const tr = t("ar");
+  void createTelegramApi(config.supportBot.token)
+    .setMyCommands(
+      ["menu", "chats", "find", "drivers", "riders", "end"].map((command) => ({
+        command,
+        description: tr(`support_chat.command.${command}`),
+      })),
+    )
+    .then(() => log("support_bot.commands_registered", {}))
+    .catch((cause: unknown) => {
+      const detail = cause instanceof Error ? cause.message : String(cause);
+      log("support_bot.commands_register_failed", { detail });
     });
 }
 
