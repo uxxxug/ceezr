@@ -42,6 +42,9 @@
  *   ــ **والمدّةُ تُقرأُ لحظةَ الرسمِ** من `now()` لا من حالةٍ تدقُّ. فلو دقَّ
  *      عقربٌ بجانبِ عددِ سائقينَ **جامدٍ** لَقرأَ الراكبُ حركةً حيثُ لا حركةَ —
  *      وذاكَ أسوأُ من رقمٍ ساكنٍ صادقٍ.
+ *   ــ **`WR-51` (ADR 0313)**: منذُ النقلِ الفوريِّ (ADR 0296) العددُ والحالةُ يتحدّثانِ بإشارةِ
+ *      الخادمِ، فصارَ عقربُ المدّةِ **عرضاً محلّيّاً** يدقُّ بمؤقّتِ رسمٍ (`setTimeout` لا شبكةَ فيه)،
+ *      وبجانبِه سطرُ «آخرُ تحديث» دائماً — فلا تُقرأُ لقطةٌ قديمةٌ حاضراً. ولا قراءةَ بمؤقّتٍ أبداً.
  *   ــ **ولا سقفَ زمنيَّ ولا «توقّفَ التحديثُ»**: لا شيءَ يعملُ في الخلفيّةِ
  *      أصلاً حتّى يُقالَ إنَّه توقّفَ. والمفتاحُ `rider.search.stopped` **يبقى
  *      في القواميسِ الثلاثةِ** ولا يُعرَضُ (`ح-1`: يُنسَخُ بالإضافةِ لا بالمحوِ).
@@ -97,12 +100,15 @@ import {
   elapsedSecondsFromBirth,
   elapsedText,
   isRetryableRideError,
+  lastUpdateText,
   newIdempotencyKey,
   notifiedLine,
+  orderReference,
   rideErrorKey,
   rideRefusalKey,
   rideStatusKey,
   searchEndedWithoutRide,
+  searchHeadlineKey,
   searchPhaseKey,
   searchRefusalKey,
 } from "./search-view.ts";
@@ -271,6 +277,12 @@ export function SearchScreen({
   const issued = useRef(0);
   /** مفتاحُ الإلغاءِ — يُولَّدُ مرّةً، فإعادةُ الإلغاءِ ليسَت إلغاءً ثانياً. */
   const cancelKey = useRef(newIdempotencyKey());
+  /** `WR-51` — آخرُ قراءةٍ فشلَت أو الجهازُ بلا شبكة: تبقى آخرُ حالةٍ معروفةٍ معروضةً بوقتِها. */
+  const [stale, setStale] = useState(false);
+  /** `WR-51` — الإلغاءُ بخطوتَين: «إلغاء الطلب» ثمَّ تأكيدٌ صريح. */
+  const [cancelArmed, setCancelArmed] = useState(false);
+  /** `WR-51` — نبضةُ رسمٍ فقط (لا شبكة): تُعيدُ رسمَ المدّةِ وعمرِ آخرِ قراءة. */
+  const [, setDrawTick] = useState(0);
 
   const t = miniAppTranslator(language);
 
@@ -361,6 +373,7 @@ export function SearchScreen({
           setState({ kind: "read_refused", refusal: response.refusal });
           return;
         }
+        setStale(false);
         setState((current) =>
           current.kind === "tracking" && current.orderId === orderId
             ? { ...current, view: response, measuredAtMs: now() }
@@ -369,6 +382,11 @@ export function SearchScreen({
       } catch (thrown) {
         const screen = await screenFor(thrown);
         if (!mounted.current) return;
+        // `WR-51` — انقطاعٌ أثناءَ المتابعة: لا تُمحى آخرُ حالةٍ معروفة؛ تبقى بوقتِها وتنبيهٍ صريح.
+        if (screen !== null && trackingRef.current === orderId) {
+          setStale(true);
+          return;
+        }
         if (screen !== null) {
           setSystem({ screen });
           return;
@@ -383,6 +401,29 @@ export function SearchScreen({
 
   const tracking = state.kind === "tracking" ? state : null;
   const trackedId = tracking?.orderId ?? null;
+  const trackingRef = useRef<string | null>(null);
+  trackingRef.current = trackedId;
+  const liveStatus = tracking === null ? null : (tracking.view?.status ?? "searching");
+
+  /** `WR-51` — عقربُ المدّةِ يدقُّ ما دامَ البحثُ جارياً: **رسمٌ لا قراءة** (ADR 0313). */
+  useEffect(() => {
+    if (liveStatus !== "searching") return;
+    const clock = setTimeout(() => setDrawTick((n) => n + 1), 1000);
+    return () => clearTimeout(clock);
+  });
+
+  /** `WR-51` — عودةُ الشبكةِ ⇒ قراءةٌ واحدة؛ وانقطاعُها ⇒ تنبيهُ «آخر حالة معروفة». */
+  useEffect(() => {
+    if (trackedId === null || typeof window === "undefined") return;
+    const back = () => void refresh(trackedId);
+    const lost = () => setStale(true);
+    window.addEventListener("online", back);
+    window.addEventListener("offline", lost);
+    return () => {
+      window.removeEventListener("online", back);
+      window.removeEventListener("offline", lost);
+    };
+  }, [trackedId, refresh]);
 
   /** أوّلُ قراءةٍ فوراً بعدَ الإنشاءِ — ثمَّ لا شيءَ إلّا بطلبِ الراكبِ أو إشارةِ الخادم. */
   useEffect(() => {
@@ -467,6 +508,51 @@ export function SearchScreen({
       />
     );
   }
+
+  /** `WR-51` — رقمُ الطلبِ (بعدَ تأكيدِ الخادمِ وحدَه) وعمرُ آخرِ قراءةٍ وتنبيهُ الانقطاع. */
+  const freshness = (orderId: string, measuredAtMs: number, nowMs: number) => {
+    const reference = orderReference(orderId);
+    return (
+      <div className="rs__freshness">
+        {reference === null ? null : (
+          <p className="rs__reference" data-reference={reference}>
+            {/* رقمٌ لاتينيّ داخلَ جملةٍ عربيّة: يُعزَلُ اتّجاهُه كي لا تنقلبَ أجزاؤه (E2E WR-51). */}
+            {t("rider.search.reference").split("{ref}")[0]}
+            <bdi dir="ltr">{reference}</bdi>
+            {t("rider.search.reference").split("{ref}")[1] ?? ""}
+          </p>
+        )}
+        <p className="sys__hint rs__updated">{lastUpdateText(t, measuredAtMs, nowMs)}</p>
+        {stale ? (
+          <p className="rs__stale" role="alert">
+            {t("rider.search.stale")}
+          </p>
+        ) : null}
+      </div>
+    );
+  };
+
+  /** `WR-51` — تأكيدُ الإلغاء: لا يُلغى طلبٌ بلمسةٍ عابرة، ولا يُدّعى إلغاءٌ قبلَ ردِّ الخادم. */
+  const cancelConfirm = (orderId: string) =>
+    cancelArmed ? (
+      <div className="sys rs__cancel-confirm" role="alertdialog" aria-live="assertive">
+        <p className="sys__body">{t("rider.search.cancelConfirm.body")}</p>
+        <button
+          type="button"
+          className="rs__cancel"
+          disabled={busy}
+          onClick={() => {
+            setCancelArmed(false);
+            void askCancel(orderId);
+          }}
+        >
+          {t("rider.search.cancelConfirm.yes")}
+        </button>
+        <button type="button" className="sys__action" onClick={() => setCancelArmed(false)}>
+          {t("rider.search.cancelConfirm.keep")}
+        </button>
+      </div>
+    ) : null;
 
   const body = () => {
     if (state.kind === "creating") {
@@ -574,6 +660,7 @@ export function SearchScreen({
             </span>
             <p className="rs__status">{t("rider.search.status.scheduled")}</p>
           </div>
+          {freshness(state.orderId, state.measuredAtMs, drawnAtMs)}
           <ScheduledDetails
             language={language}
             pickupAt={view?.pickupAt ?? state.scheduled?.pickupAt ?? null}
@@ -591,16 +678,17 @@ export function SearchScreen({
               {t(reading ? "rider.search.refreshing" : "rider.search.refresh")}
             </button>
           </div>
-          {view?.cancellableWithoutPenalty === true && (
+          {view?.cancellableWithoutPenalty === true && !cancelArmed && (
             <button
               type="button"
               className="rs__cancel"
               disabled={busy}
-              onClick={() => void askCancel(state.orderId)}
+              onClick={() => setCancelArmed(true)}
             >
               {t(busy ? "rider.search.cancelling" : "rider.search.cancel")}
             </button>
           )}
+          {view?.cancellableWithoutPenalty === true ? cancelConfirm(state.orderId) : null}
         </div>
       );
     }
@@ -623,13 +711,16 @@ export function SearchScreen({
           <span className="rs__pulse" aria-hidden="true">
             <Glyph name="car" />
           </span>
-          <p className="rs__status">{t(rideStatusKey(view?.status ?? "searching"))}</p>
+          <p className="rs__status" data-headline={searchHeadlineKey(view)}>
+            {t(searchHeadlineKey(view))}
+          </p>
           <p className="rs__elapsed" aria-live="polite">
             {t(elapsed.key)
               .replace("{minutes}", String(elapsed.minutes))
               .replace("{seconds}", String(elapsed.seconds))}
           </p>
         </div>
+        {freshness(state.orderId, state.measuredAtMs, drawnAtMs)}
         {/* R6 · §11 PR 4: سكّةُ المراحلِ من حالةِ الطلبِ المقروءة — لا شريطَ ثانٍ لطورٍ يقولُه السطرُ التالي. */}
         <RideJourney
           language={language}
@@ -701,16 +792,17 @@ export function SearchScreen({
         )}
 
         {/* الرايةُ من القاعدةِ وحدَها: لا زرَّ إلغاءٍ بعدَ الإسنادِ. */}
-        {view?.cancellableWithoutPenalty === true && (
+        {view?.cancellableWithoutPenalty === true && !cancelArmed && (
           <button
             type="button"
             className="rs__cancel"
             disabled={busy}
-            onClick={() => void askCancel(state.orderId)}
+            onClick={() => setCancelArmed(true)}
           >
             {t(busy ? "rider.search.cancelling" : "rider.search.cancel")}
           </button>
         )}
+        {view?.cancellableWithoutPenalty === true ? cancelConfirm(state.orderId) : null}
       </div>
     );
   };

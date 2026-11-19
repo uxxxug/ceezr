@@ -74,10 +74,12 @@ import {
   isSearchable,
   labelFor,
   landmarkPhrase,
+  locateActions,
   locateIntent,
   locateShortcutPlacement,
   locationRefusalKey,
   offersLocationSettings,
+  pointDetailsText,
   pointSourceKey,
   type RefusalView,
   readPastedPlace,
@@ -155,13 +157,6 @@ export interface DestinationScreenProps {
   readonly mapCityCode?: () => Promise<string | null>;
   /** قالبُ بلاطِ الخريطة — يُحقَنُ في الاختبارِ فلا تُطلَبُ صورٌ من الشبكة. */
   readonly tileTemplate?: string;
-  /**
-   * `WR-17` (2026-11-14) — اقرأْ موقعَ الجهازِ عندَ الفتحِ بدلَ انتظارِ «استخدم موقعي الحالي».
-   * لنقطةِ الالتقاطِ في المشوار: أغلبُ الركّابِ يُلتقَطونَ حيثُ هم. **لا اعتمادَ صامتٌ**
-   * (`LOC-TRUST-01` · `UI-PICKUP-01` · PRD-008): القراءةُ تُعرَضُ بدقّتِها وعمرِها، ومانعُ الدقّةِ
-   * يبقى، والراكبُ يؤكِّدُها بنفسِه أو يبحثُ عن غيرِها. لا أثرَ له معَ `initialPoint`.
-   */
-  readonly autoLocate?: boolean;
   /**
    * `WR-17` (2026-11-14) — مكانٌ محفوظٌ أو وجهةٌ سابقةٌ (`initialPoint`) **سبقَ أن أكّدَها الراكبُ**
    * واختارَها الآنَ باسمِها: إن صادقَها الخادمُ الآنَ وقُبِلَت بلا مانعٍ اعتُمِدَت بلا ضغطةِ تأكيدٍ ثانية.
@@ -283,7 +278,6 @@ export function DestinationScreen({
   purpose = "destination",
   mapCityCode = operatingCityCode,
   tileTemplate,
-  autoLocate = false,
   autoConfirmSaved = false,
 }: DestinationScreenProps) {
   const [language] = useState<MiniAppLanguage>(initialLanguage);
@@ -441,13 +435,7 @@ export function DestinationScreen({
     });
   }, [readDeviceLocation, resolvePoint]);
 
-  // `WR-17` — قراءةٌ واحدةٌ عندَ الفتحِ إن طُلِبَت؛ والمرجعُ يمنعُ تكرارَها مع تغيُّرِ الحاقن.
-  const autoLocatePending = useRef(autoLocate && initialPoint === undefined);
-  useEffect(() => {
-    if (!autoLocatePending.current) return;
-    autoLocatePending.current = false;
-    void pickMyLocation();
-  }, [pickMyLocation]);
+  // `WR-51` (ADR 0313) — لا قراءةَ للموقعِ عندَ الفتحِ أبداً: يُقرأُ بضغطةِ «استخدم موقعي الحالي» وحدَها.
 
   /** رابطٌ أو إحداثيّاتٌ ملصوقة: الرابطُ يُحفَظُ حرفاً، ونقطتُه (إن وُجِدَت) تُصادَق. */
   const applyPasted = useCallback(async () => {
@@ -600,10 +588,15 @@ export function DestinationScreen({
   });
   const jump = t("rider.guide.next");
 
-  const mapButton = (prominent: boolean) => (
-    <button type="button" className={prominent ? "sys__action" : "rd__locate"} onClick={openMap}>
+  const mapButton = (prominent: boolean, key?: string) => (
+    <button
+      key={key}
+      type="button"
+      className={prominent ? "sys__action" : "rd__locate"}
+      onClick={openMap}
+    >
       <Glyph name="pin" className="rd__locate-icon" />
-      {t("rider.place.map.open")}
+      {t(locateActions(purpose).mapKey)}
     </button>
   );
 
@@ -698,6 +691,8 @@ export function DestinationScreen({
       return (
         <div className="rd__verdict sys" role="alert">
           <p className="sys__body">{t(locationRefusalKey(pick.reason))}</p>
+          <p className="sys__hint">{t("rider.place.locate.alternatives")}</p>
+          {mapOpen ? null : mapButton(true)}
           {offersLocationSettings(pick.reason) ? (
             <button type="button" className="sys__action" onClick={() => openSettings()}>
               {t("rider.destination.location.settings")}
@@ -738,9 +733,11 @@ export function DestinationScreen({
     return (
       <div className="rd__verdict rd__verdict--ok" role="status">
         <p className="rd__chosen">{userLabel ?? t(unnamedKeyFor(origin.source))}</p>
-        {/* النقطةُ نفسُها — ما سيعتمدُ عليه السائقُ — قبلَ أيِّ وصف. */}
-        <p className="sys__body">
-          {t("rider.place.point").replace("{point}", formatPoint(summary.lat, summary.lng))}
+        <p className="sys__hint">
+          {t("rider.destination.city").replace(
+            "{city}",
+            language === "ar" ? summary.cityNameAr : summary.cityNameEn,
+          )}
         </p>
         <p className="sys__hint">{t(pointSourceKey(origin.source))}</p>
         {origin.source === "DEVICE" ? (
@@ -754,7 +751,9 @@ export function DestinationScreen({
             {" · "}
             {ageSeconds === null
               ? t("rider.place.fix.freshnessUnknown")
-              : t("rider.place.fix.age").replace("{seconds}", String(ageSeconds))}
+              : ageSeconds < 5
+                ? t("rider.place.fix.ageNow")
+                : t("rider.place.fix.age").replace("{seconds}", String(ageSeconds))}
           </p>
         ) : null}
         {origin.source === "SUGGESTION" ? (
@@ -784,7 +783,7 @@ export function DestinationScreen({
                 label={t("rider.destination.guide.ack")}
                 jumpLabel={jump}
               >
-                <label className="rd__field">
+                <label className="rd__check">
                   <input
                     type="checkbox"
                     checked={acknowledged}
@@ -820,12 +819,13 @@ export function DestinationScreen({
               .replace("{meters}", String(nearest.distanceM))}
           </p>
         )}
-        <p className="sys__hint">
-          {t("rider.destination.city").replace(
-            "{city}",
-            language === "ar" ? summary.cityNameAr : summary.cityNameEn,
-          )}
-        </p>
+        {/* `WR-51` — النقطةُ نفسُها (ما يعتمدُ عليه السائقُ) باقيةٌ لا تُحذَف، في تفاصيلَ تقنيّةٍ موسومة. */}
+        <details className="rd__tech">
+          <summary className="rd__place-summary">{t("rider.place.tech.title")}</summary>
+          <p className="sys__hint" data-point={formatPoint(summary.lat, summary.lng)}>
+            {pointDetailsText(t, summary.lat, summary.lng)}
+          </p>
+        </details>
         {link === null ? null : (
           <p className="sys__hint">
             {t(link.point === null ? "rider.place.link.keptNoPoint" : "rider.place.link.kept")}
@@ -881,17 +881,22 @@ export function DestinationScreen({
     setReplaceAsk(null);
     void pickMyLocation();
   };
+  const actions = locateActions(purpose);
+  const deviceButton = (
+    <button key="device" type="button" className="rd__locate" onClick={askOrLocate}>
+      <Glyph name="navigate" className="rd__locate-icon" />
+      {t(actions.deviceKey)}
+    </button>
+  );
   const locateShortcut =
     replaceAsk === null ? (
-      <div className="rd__locate-shortcut">
+      <div className="rd__locate-shortcut" data-locate-order={actions.order.join(",")}>
         {isSearchable(typed) ? (
           <p className="sys__hint">{t("rider.destination.location.orInstead")}</p>
         ) : null}
-        <button type="button" className="rd__locate" onClick={askOrLocate}>
-          <Glyph name="navigate" className="rd__locate-icon" />
-          {t("rider.destination.location.action")}
-        </button>
-        {mapOpen ? null : mapButton(false)}
+        {actions.order.map((action) =>
+          action === "device" ? deviceButton : mapOpen ? null : mapButton(false, "map"),
+        )}
       </div>
     ) : (
       <div className="rd__locate-shortcut" role="alert">

@@ -223,6 +223,12 @@ function deviceTimeZone(): string {
   }
 }
 
+/**
+ * `UI-LOOP-02` (كشفَه E2E في WR-51) — ساعةٌ ثابتةُ الهويّة: القيمةُ الافتراضيّةُ السهميّةُ تُولَدُ في كلِّ
+ * رسمٍ وهيَ في تبعيّاتِ `useCallback` المُنادى من `useEffect` — فحلقةُ طلباتٍ لا تنتهي.
+ */
+const systemNowMs = (): number => Date.now();
+
 export function ActiveRideScreen({
   orderId,
   read = readViaApi,
@@ -231,7 +237,7 @@ export function ActiveRideScreen({
   showTitle = true,
   onFinished,
   initialLanguage = MINIAPP_DEFAULT_LANGUAGE,
-  now = () => Date.now(),
+  now = systemNowMs,
   channelTransport,
   sessionReader,
   channelBaseUrl = "",
@@ -253,6 +259,8 @@ export function ActiveRideScreen({
   /** حاجزا تزامنٍ **مرجعانِ**: قراءةٌ واحدةٌ وإلغاءٌ واحدٌ، بلا تغييرِ هويّةِ دالّةٍ. */
   const readingRef = useRef(false);
   const busyRef = useRef(false);
+  /** `WR-51` — «إلغاء الطلب» يُسلِّحُ تأكيداً، ولا يُلغي بلمسةٍ واحدة. */
+  const [cancelArmed, setCancelArmed] = useState(false);
   /** ردٌّ متأخِّرٌ لسؤالٍ قديمٍ **يُطرَحُ** ولا يُعرَضُ (عينُ حكمِ `SR-05`). */
   const issued = useRef(0);
   /** مفتاحُ الإلغاءِ — يُولَّدُ مرّةً، فإعادةُ الإلغاءِ ليسَت إلغاءً ثانياً. */
@@ -804,15 +812,41 @@ export function ActiveRideScreen({
 
         {/* سياسةُ الإلغاءِ نصٌّ إجرائيٌّ، والزرُّ للحرِّ وحدَه. */}
         <p className="ar__cancel-policy">{t(cancelPolicyKey(view.cancelPolicy))}</p>
-        {showsCancelButton(view.cancelPolicy) && (
+        {showsCancelButton(view.cancelPolicy) && !cancelArmed && (
           <button
             type="button"
             className="ar__cancel"
             disabled={busy}
-            onClick={() => void askCancel()}
+            onClick={() => setCancelArmed(true)}
           >
             {t(busy ? "rider.active.cancelling" : "rider.active.cancel")}
           </button>
+        )}
+        {/* `WR-51` — الإلغاءُ بخطوتَين؛ وبعدَ الإسنادِ يُذكَّرُ الراكبُ أنَّ سائقاً في طريقِه. */}
+        {showsCancelButton(view.cancelPolicy) && cancelArmed && (
+          <div className="sys ar__cancel-confirm" role="alertdialog">
+            <p className="sys__body">
+              {t(
+                view.phase === "searching"
+                  ? "rider.search.cancelConfirm.body"
+                  : "rider.active.cancelConfirm.body",
+              )}
+            </p>
+            <button
+              type="button"
+              className="ar__cancel"
+              disabled={busy}
+              onClick={() => {
+                setCancelArmed(false);
+                void askCancel();
+              }}
+            >
+              {t("rider.search.cancelConfirm.yes")}
+            </button>
+            <button type="button" className="sys__action" onClick={() => setCancelArmed(false)}>
+              {t("rider.search.cancelConfirm.keep")}
+            </button>
+          </div>
         )}
       </div>
     );

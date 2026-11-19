@@ -22,12 +22,28 @@ import { type DeviceFixResult, readBrowserFix } from "./browser-fix.ts";
 
 export type { DeviceFix, DeviceFixResult } from "./browser-fix.ts";
 
+/** `GeolocationPositionError.PERMISSION_DENIED`. */
+const BROWSER_PERMISSION_DENIED = 1;
+
+/**
+ * `WR-51` (كشفَه E2E) — رفضَ الراكبُ إذنَ المتصفّحِ ثمّ لم يكنْ Telegram قادراً (إصدارٌ قديم أو
+ * سطحُ مكتب): السببُ الحقيقيُّ «لم يُسمَح» لا «إصدارُك لا يتيح». وما سوى «لا مُضيفَ قادر» يبقى كما هو.
+ */
+export function refusalAfterBrowser(reason: string, browserDenied: boolean): string {
+  const hostCannot =
+    reason === "unsupported-version" || reason === "missing-api" || reason === "no-telegram";
+  return browserDenied && hostCannot ? "browser-declined" : reason;
+}
+
 /** القراءةُ الافتراضيّة للشاشتين: المتصفّحُ أوّلاً ثمّ Telegram. */
 export async function readFreshDeviceFix(): Promise<DeviceFixResult> {
-  const browser = await readBrowserFix();
+  let browserDenied = false;
+  const browser = await readBrowserFix(undefined, (code) => {
+    if (code === BROWSER_PERMISSION_DENIED) browserDenied = true;
+  });
   if (browser !== null) return browser;
   const inited = await initLocation();
-  if (!inited.ok) return { ok: false, reason: inited.reason };
+  if (!inited.ok) return { ok: false, reason: refusalAfterBrowser(inited.reason, browserDenied) };
   const read = await requestLocation();
   if (!read.ok) return { ok: false, reason: read.reason };
   return {

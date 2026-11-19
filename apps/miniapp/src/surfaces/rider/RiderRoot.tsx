@@ -151,6 +151,8 @@ import type { ROOT_TABS } from "../../shell/root-tabs.ts";
 import { RootTabBar, ScreenFrame, ScreenTransition } from "../../shell/ScreenFrame.tsx";
 import { currentScreenKey } from "../../shell/screen-stack.ts";
 import { Skeleton } from "../../system/Skeleton.tsx";
+import { GuidePolicyContext } from "../../system/ui/GuideArrow.tsx";
+import type { ConfirmedDestination } from "./destination/DestinationScreen.tsx";
 import { isDefaultRiderEntry, riderEntryState } from "./entry-view.ts";
 import { fetchActiveRideId } from "./home/active-ride.ts";
 import { HomeScreen } from "./home/HomeScreen.tsx";
@@ -162,6 +164,7 @@ import {
   riderFlowView,
   riderLandingTab,
 } from "./rider-flow.ts";
+import { useRiderGuidePolicy } from "./rider-guide-policy.ts";
 import type { SearchScreenIntent } from "./search/SearchScreen.tsx";
 import { SosScreen } from "./sos/SosScreen.tsx";
 import { WelcomeScreen } from "./welcome/WelcomeScreen.tsx";
@@ -254,7 +257,26 @@ function Deferred({ children }: { readonly children: ReactNode }) {
   return <Suspense fallback={<Skeleton />}>{children}</Suspense>;
 }
 
-export default function RiderRoot({ language, onLanguageChanged, entry }: LanguageSurfaceProps) {
+/**
+ * `WR-51` (ADR 0313) — الجذرُ يلفُّ الشاشاتِ بسياسةِ الإرشاد: أسهمٌ لمستخدمٍ جديدٍ وحدَه، هادئةٌ بجوارِ
+ * العنصر، وتُخفى بلمسةٍ أو بعدَ أوّلِ طلبٍ يُرسَل.
+ */
+export default function RiderRoot(props: LanguageSurfaceProps) {
+  const t = miniAppTranslator(props.language);
+  const { policy, finish } = useRiderGuidePolicy(t("rider.guide.hide"));
+  return (
+    <GuidePolicyContext.Provider value={policy}>
+      <RiderRootScreens {...props} onGuideDone={finish} />
+    </GuidePolicyContext.Provider>
+  );
+}
+
+function RiderRootScreens({
+  language,
+  onLanguageChanged,
+  entry,
+  onGuideDone,
+}: LanguageSurfaceProps & { readonly onGuideDone: () => void }) {
   const [proceeded, setProceeded] = useState(false);
   // `ADR 0213`: هدفُ الهبوطِ يُقرأُ مرّةً للحالةِ الأولى — وما بعدَها ملاحةُ المستخدمِ لا الرابطِ.
   const [landing] = useState(() => riderEntryState(entry));
@@ -304,6 +326,20 @@ export default function RiderRoot({ language, onLanguageChanged, entry }: Langua
    * المفتاحِ في هذه الحالةِ هوَ ما يجعلُ إعادةَ المحاولةِ **المحاولةَ نفسَها**.
    */
   const [intent, setIntent] = useState<SearchScreenIntent | null>(null);
+  /**
+   * `WR-51` — مكانُ الانطلاقِ الذي **أكّدَه الراكبُ** في هذا الطلب: يبقى إن رجعَ ليعدِّلَ الوجهة، فلا
+   * يُعادُ سؤالُه عمّا أجابَ عنه. ويسقطُ مع الاختيارِ (العودةُ إلى الرئيسيّةِ أو بدءُ طلبٍ جديد) — فلا
+   * يُفترَضُ أنَّ موقعاً سابقاً ما زالَ صحيحاً لطلبٍ آخر.
+   */
+  const [ridePickup, setRidePickup] = useState<ConfirmedDestination | null>(null);
+  useEffect(() => {
+    if (flow.chosen === null) setRidePickup(null);
+  }, [flow.chosen]);
+  // `WR-51` — أوّلُ طلبٍ يُسلَّمُ للإرسالِ يُنهي إرشادَ المستخدمِ الجديد.
+  useEffect(() => {
+    if (intent === null) return;
+    onGuideDone();
+  }, [intent, onGuideDone]);
   const flowHandlers = useMemo(() => riderFlowHandlers(dispatchFlow, setIntent), []);
   const clearFlow = () => dispatchFlow({ type: "clear" });
   /**
@@ -396,8 +432,8 @@ export default function RiderRoot({ language, onLanguageChanged, entry }: Langua
    * على «رحلاتي» و«الدعم» و«حسابي» كما على «الرئيسية»، وأزرارُ الرئيسيةِ تختارُ التبويبَ نفسَه.
    */
   const selectRootTab = (tab: RiderRootTab) => dispatchFlow({ type: "selectTab", tab });
-  const onOpenHistory = () => selectRootTab("rides");
-  const onOpenAccount = () => selectRootTab("account");
+  // `WR-51` (ADR 0313) — «سجل رحلاتي» و«حسابي» تبويبانِ في الشريطِ السفليّ؛ فلا يُكرَّرانِ زرَّينِ
+  // في وسطِ الرئيسيّة (تشتيتٌ بلا وظيفةٍ جديدة). الإشعاراتُ والمفقوداتُ باقيةٌ لأنَّها ليسَت تبويبات.
   const tabLabels = {
     home: t("rider.tabs.home"),
     rides: t("rider.tabs.rides"),
@@ -728,7 +764,13 @@ export default function RiderRoot({ language, onLanguageChanged, entry }: Langua
               onOpenSos={onOpenSos}
               onRequest={flowHandlers.onRequest}
               {...(service === null ? {} : { service })}
-              {...(pickup === null ? {} : { initialPickup: pickup })}
+              {...(pickup !== null
+                ? { initialPickup: pickup }
+                : service !== "delivery" && ridePickup !== null
+                  ? { initialPickup: ridePickup }
+                  : {})}
+              onPickupConfirmed={setRidePickup}
+              onEditDestination={flowHandlers.onBack}
             />
           </Deferred>
         </ScreenTransition>
@@ -846,10 +888,8 @@ export default function RiderRoot({ language, onLanguageChanged, entry }: Langua
             initialLanguage={language}
             showTitle={false}
             onDestinationChosen={flowHandlers.onDestinationChosen}
-            onOpenHistory={onOpenHistory}
             onOpenLostFound={() => setLostFound(true)}
             onOpenNotifications={() => setNotificationsOpen(true)}
-            onOpenAccount={onOpenAccount}
             onOpenSos={onOpenSos}
             onContinueRide={(orderId) => setFollowed(orderId)}
           />

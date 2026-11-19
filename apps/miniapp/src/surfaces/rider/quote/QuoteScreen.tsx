@@ -87,7 +87,7 @@ import {
 } from "../destination/destination-view.ts";
 import { type DeviceFixResult, readFreshDeviceFix } from "../destination/device-fix.ts";
 import { quoteGuideStep } from "../guide-steps.ts";
-import { newIdempotencyKey } from "../search/search-view.ts";
+import { newIdempotencyKey, scheduledMomentText } from "../search/search-view.ts";
 import { SosEntry } from "../sos/SosEntry.tsx";
 import { PrepayWarningNotice } from "./PrepayWarningGate.tsx";
 import { type QuoteRideResponse, quoteRide as quoteViaApi } from "./quote-api.ts";
@@ -96,13 +96,17 @@ import {
   distanceLine,
   durationLine,
   isRetryableQuoteError,
+  lastScheduleDateValue,
+  localDateValue,
+  pickupAtFrom,
+  pickupAtOn,
   type QuoteOfferMode,
   quoteErrorKey,
   quoteRefusalKey,
   refusalRemedy,
   serviceCards,
 } from "./quote-view.ts";
-import { judgeRequestForm, notesFieldFor } from "./request-form.ts";
+import { judgeRequestForm, notesFieldFor, requestSummaryLines } from "./request-form.ts";
 
 export interface QuoteScreenProps {
   /** الوجهةُ كما صادَقَتْها `SR-03` — تُمرَّرُ ولا يُعادُ البحثُ عنها. */
@@ -137,6 +141,13 @@ export interface QuoteScreenProps {
    * التقاطًا بلا سؤالٍ ثانٍ، ويبقى قابلًا للتغيير. غائبٌ ⇒ يُسأَلُ عن الالتقاطِ أوّلًا كما كان.
    */
   readonly initialPickup?: ConfirmedDestination;
+  /**
+   * `WR-51` — «تعديل الوجهة» من ملخّصِ ما قبلَ الإرسال: رجوعٌ إلى شاشةِ الوجهةِ نفسِها (لا إلى الرئيسيّة).
+   * غائبٌ ⇒ لا رابطَ تعديل (زرٌّ بلا مسارٍ لا يُرسَم).
+   */
+  readonly onEditDestination?: () => void;
+  /** `WR-51` — يُبلَّغُ المركِّبُ بكلِّ مكانِ انطلاقٍ مؤكَّد، فيبقى إن رجعَ الراكبُ ليعدِّلَ الوجهة. */
+  readonly onPickupConfirmed?: (pickup: ConfirmedDestination) => void;
   /**
    * `F2-05`: تُسلَّمُ النيّةُ ولا تُنشَأُ الرحلةُ ههنا. و`null` في الملاحظةِ يعني
    * «لا ملاحظةَ» لا «ملاحظةٌ فارغةٌ»، والمفتاحُ مُولَّدٌ لتلكَ النيّةِ وحدَها.
@@ -243,6 +254,8 @@ export function QuoteScreen({
   onRequest,
   service,
   initialPickup,
+  onEditDestination,
+  onPickupConfirmed,
   initialLanguage = MINIAPP_DEFAULT_LANGUAGE,
 }: QuoteScreenProps) {
   const [language] = useState<MiniAppLanguage>(initialLanguage);
@@ -253,6 +266,15 @@ export function QuoteScreen({
   /** `ORDER-TERMS-01` — «الآن» أو وقتٌ محدَّدٌ «HH:MM». */
   const [pickupMode, setPickupMode] = useState<"now" | "later">("now");
   const [pickupClock, setPickupClock] = useState("");
+  /** `WR-51` — تاريخُ الموعدِ ظاهرٌ مع ساعتِه: لا يُقرأُ «غداً» من ساعةٍ وحدَها. */
+  const [pickupDate, setPickupDate] = useState(() => localDateValue(new Date()));
+  /**
+   * `WR-51` — **مفتاحُ تكرارٍ واحدٌ لهذا النموذج**: يُولَّدُ عندَ أوّلِ إرسالٍ ناجحِ الحكمِ ويُعادُ في كلِّ
+   * ضغطةٍ تاليةٍ، فلا تُنشئُ ضغطتانِ سريعتانِ طلبَين (`ARCH-006`).
+   */
+  const intentKey = useRef<string | null>(null);
+  const sentRef = useRef(false);
+  const [sending, setSending] = useState(false);
   /** `WR-06` — «في وقت محدّد» بلا وقتٍ يُقرأ لا يُرسَلُ «الآن» صامتًا. */
   const [pickupError, setPickupError] = useState(false);
   /** `ORDER-OFFER-01` — «المبلغ الذي تدفعه»: نصٌّ خامٌّ، وفارغُه «قابلٌ للتفاوض». */
@@ -342,14 +364,14 @@ export function QuoteScreen({
         initialLanguage={language}
         readDeviceLocation={readDeviceLocation}
         openSettings={openSettings}
-        onBack={() => setPickingPickup(false)}
-        // `WR-17` — مكانُ الالتقاطِ في المشوارِ أغلبُه حيثُ الراكب: يُقرأُ الموقعُ عندَ الفتحِ الأوّل
-        // ويؤكِّدُه الراكبُ بنفسِه (لا اعتمادَ صامت). وتغييرُه لاحقًا يفتحُ الشاشةَ بلا قراءة.
-        autoLocate={service !== "delivery" && manualPickup === null}
+        {...(manualPickup === null ? {} : { onBack: () => setPickingPickup(false) })}
+        // `WR-51` (ADR 0313) — لا قراءةَ للموقعِ عندَ الفتح: «استخدم موقعي الحالي» زرٌّ أعلى الخيارات.
+        // ورجوعٌ داخليٌّ لمن يُعدِّلُ مكاناً مؤكَّداً فقط؛ وإلّا فرجوعُ الإطارِ يعودُ إلى الوجهة.
         {...(onOpenSos === undefined ? {} : { onOpenSos })}
         onConfirmed={(point) => {
           setManualPickup(point);
           setPickingPickup(false);
+          onPickupConfirmed?.(point);
         }}
       />
     );
@@ -457,8 +479,18 @@ export function QuoteScreen({
         pickup={manualPickup}
         onChangePickup={() => setPickingPickup(true)}
         onBack={onBack}
+        onEditDestination={onEditDestination}
         onRequest={onRequest}
         form={{
+          sentRef,
+          sending,
+          setSending,
+          pickupDate,
+          setPickupDate,
+          idempotencyKey: () => {
+            intentKey.current ??= newIdempotencyKey();
+            return intentKey.current;
+          },
           notes,
           setNotes,
           pickupMode,
@@ -493,7 +525,10 @@ export function QuoteScreen({
         </h1>
       ) : null}
       <p className="qt__destination">
-        {t("rider.quote.destination").replace("{label}", destination.label)}
+        {/* WR-51 (E2E) — في التوصيلِ «التسليم» لا «الوجهة»: المصطلحُ نفسُه في كلِّ شاشات التوصيل. */}
+        {t(
+          service === "delivery" ? "rider.quote.dropoff.delivery" : "rider.quote.destination",
+        ).replace("{label}", destination.label)}
       </p>
       {body()}
       {onBack === undefined ? null : (
@@ -510,6 +545,18 @@ export function QuoteScreen({
 
 /** `WR-17` — قيمُ النموذجِ وأفعالُه: تُحفَظُ في `QuoteScreen` فلا تضيعُ حينَ يُغيَّرُ مكانُ الالتقاط. */
 export interface RequestFormModel {
+  /** `WR-51` — تاريخُ الموعدِ «YYYY-MM-DD». اختياريٌّ لاختباراتٍ أقدم (يبقى السلوكُ القديم). */
+  readonly pickupDate?: string;
+  readonly setPickupDate?: (value: string) => void;
+  /** `WR-51` — مفتاحُ النيّةِ الثابت؛ غائبٌ ⇒ مفتاحٌ جديدٌ لكلِّ حكمٍ ناجح (السلوكُ القديم). */
+  readonly idempotencyKey?: () => string;
+  /**
+   * `WR-51` — حارسُ الضغطةِ المزدوجة: مرجعٌ يُقرأُ متزامناً (الحالةُ لا تتغيّرُ قبلَ الرسمِ التالي)،
+   * وحالةٌ تُعطِّلُ الزرَّ وتقولُ «جارٍ الإرسال». يملكُهما المركِّبُ كي يبقى النموذجُ دالّةً تُرسَمُ بلا DOM.
+   */
+  readonly sentRef?: { current: boolean };
+  readonly sending?: boolean;
+  readonly setSending?: (value: boolean) => void;
   readonly notes: string;
   readonly setNotes: (value: string) => void;
   readonly pickupMode: "now" | "later";
@@ -541,6 +588,7 @@ export interface RequestFormProps {
   readonly pickup: ConfirmedDestination | null;
   readonly onChangePickup: () => void;
   readonly onBack?: (() => void) | undefined;
+  readonly onEditDestination?: (() => void) | undefined;
   readonly onRequest?: QuoteScreenProps["onRequest"];
   readonly form: RequestFormModel;
 }
@@ -560,10 +608,18 @@ export function RequestForm({
   pickup: manualPickup,
   onChangePickup,
   onBack,
+  onEditDestination,
   onRequest,
   form,
 }: RequestFormProps) {
   const t = miniAppTranslator(language);
+  /**
+   * `WR-51` — ضغطةٌ ثانيةٌ قبلَ أن تنتقلَ الشاشةُ لا تُرسِلُ نيّةً ثانية: المرجعُ يُقرأُ متزامناً (الحالةُ
+   * لا تتغيّرُ قبلَ الرسمِ التالي)، والحالةُ تُعطِّلُ الزرَّ وتقولُ «جارٍ الإرسال».
+   */
+  const sent = form.sentRef ?? { current: false };
+  const sending = form.sending ?? false;
+  const setSending = form.setSending ?? (() => {});
   const pickupText = pickupTextFor(service);
   const {
     notes,
@@ -604,6 +660,7 @@ export function RequestForm({
   const choosable = cards.filter((card) => card.available);
   const notesField = notesFieldFor(chosen ?? "transport");
   const submit = () => {
+    if (sent.current) return;
     if (chosen === null || chosenCard === null || !chosenCard.available) return;
     if (onRequest === undefined || manualPickup === null) return;
     const verdict = judgeRequestForm({
@@ -626,8 +683,9 @@ export function RequestForm({
       offerText,
       pickupMode,
       pickupClock,
-      // مفتاحٌ واحدٌ لهذه النيّةِ، ويُعادُ في كلِّ محاولةٍ (`ARCH-006`).
-      idempotencyKey: newIdempotencyKey,
+      ...(form.pickupDate === undefined ? {} : { pickupDate: form.pickupDate }),
+      // مفتاحٌ واحدٌ لهذه النيّةِ، ويُعادُ في كلِّ محاولةٍ (`ARCH-006`) — وفي كلِّ ضغطةٍ (`WR-51`).
+      idempotencyKey: form.idempotencyKey ?? newIdempotencyKey,
     });
     setParcelError(verdict.ok || verdict.field !== "parcel" ? null : verdict.errorKey);
     setNotesTooLong(!verdict.ok && verdict.field === "notes");
@@ -635,7 +693,10 @@ export function RequestForm({
     setPickupError(!verdict.ok && verdict.field === "pickupAt");
     // `WR-33` · `WR-17` (2026-11-14) — التنبيهُ معروضٌ فوقَ الزرِّ في كلِّ طلب، والزرُّ نفسُه إقرارُه
     // («فهمت — أرسل الطلب»): ضغطةٌ واحدةٌ تُقِرُّ وتُرسِل بدلَ «أرسل» ثمَّ «فهمت — أرسل» المكرَّرة.
-    if (verdict.ok) onRequest({ ...verdict.intent, prepayWarningAck: PREPAY_WARNING_ACK_VERSION });
+    if (!verdict.ok || sent.current) return;
+    sent.current = true;
+    setSending(true);
+    onRequest({ ...verdict.intent, prepayWarningAck: PREPAY_WARNING_ACK_VERSION });
   };
   // `WR-44` — سهمُ الخطوةِ التالية: نقطةُ الالتقاطِ ثمَّ المبلغُ (إن لزمَ) ثمَّ زرُّ الإرسال.
   const quoteStep = quoteGuideStep({
@@ -646,6 +707,25 @@ export function RequestForm({
     canRequest: onRequest !== undefined,
   });
   const nextLabel = t("rider.guide.next");
+  const nowDate = new Date();
+  const scheduledAt =
+    pickupMode !== "later"
+      ? null
+      : form.pickupDate === undefined
+        ? pickupAtFrom(pickupClock, nowDate)
+        : pickupAtOn(form.pickupDate, pickupClock, nowDate);
+  const scheduledText = scheduledMomentText(t, scheduledAt, nowDate.getTime());
+  const summary = requestSummaryLines({
+    t,
+    pickupLabel: manualPickup?.label ?? null,
+    destinationLabel: destination.label,
+    serviceLabel: chosenCard === null ? null : t(chosenCard.labelKey),
+    offerMode,
+    offerText,
+    notes,
+    pickupMode,
+    scheduledText,
+  });
   return (
     <div className="qt__result">
       {/*
@@ -808,6 +888,12 @@ export function RequestForm({
               </p>
             )}
             <p className="qt__notes-hint">{t(OFFER_MODE_HINT[offerMode])}</p>
+            {offerMode === "open" && (
+              // `WR-51` (ADR 0313) — «بدون سعر» لا يعني «بلا مقابل»: لا تبدأ الرحلةُ قبلَ أن يتفقَ الطرفان.
+              <p className="qt__open-agreement" role="note">
+                {t("rider.quote.offerMode.openAgreement")}
+              </p>
+            )}
 
             {/*
              * ## الملاحظةُ أو وصفُ الطرد — بحسبِ الخدمةِ المختارة (`WR-17` · `WR-18`)
@@ -868,6 +954,20 @@ export function RequestForm({
                 />
                 {t("rider.quote.pickup.later")}
               </label>
+              {pickupMode === "later" && form.setPickupDate !== undefined && (
+                <input
+                  type="date"
+                  className="qt__pickup-time"
+                  aria-label={t("rider.quote.pickup.date")}
+                  value={form.pickupDate ?? ""}
+                  min={localDateValue(new Date())}
+                  max={lastScheduleDateValue(new Date())}
+                  onChange={(event) => {
+                    form.setPickupDate?.(event.target.value);
+                    setPickupError(false);
+                  }}
+                />
+              )}
               {pickupMode === "later" && (
                 <input
                   type="time"
@@ -879,6 +979,11 @@ export function RequestForm({
                     setPickupError(false);
                   }}
                 />
+              )}
+              {pickupMode === "later" && scheduledText !== null && (
+                <p className="qt__pickup-moment" role="status">
+                  {t("rider.quote.pickup.moment").replace("{moment}", scheduledText)}
+                </p>
               )}
               {pickupMode === "later" && (
                 <p className="qt__notes-hint">{t("rider.quote.pickup.laterHint")}</p>
@@ -897,11 +1002,54 @@ export function RequestForm({
            * تُسلَّمُ النيّةُ فتُنادي `SearchScreen` الإنشاءَ فورًا. فالبيانُ نفيٌ صريحٌ قبلَه: لا قبضَ ولا
            * حفظَ ولا تحديدَ مبلغٍ من المنصّة — والمبلغُ الذي يكتبُه الراكبُ عرضُه هوَ (`WR-05` · ADR 0264).
            */}
+          {/*
+           * ## `WR-51` — ملخّصُ ما سيُرسَل، قبلَ الزرِّ مباشرةً
+           *
+           * الانطلاقُ والوجهةُ والخدمةُ والسعرُ (أو حالُ الاتفاق) والملاحظةُ والوقت — كما سيقرؤها السائق.
+           * ولكلٍّ من المكانَين رابطُ تعديلٍ يعودُ إلى شاشتِه لا إلى الرئيسيّة.
+           */}
+          <section className="qt__summary" aria-labelledby="qt-summary-title">
+            <h2 className="qt__subtitle" id="qt-summary-title">
+              {t("rider.quote.summary.title")}
+            </h2>
+            <dl className="qt__summary-list">
+              {summary.map((line) => (
+                <div key={line.id} className="qt__summary-row" data-summary={line.id}>
+                  <dt className="qt__summary-label">{t(line.labelKey)}</dt>
+                  <dd className="qt__summary-value">
+                    {line.value}
+                    {line.id === "pickup" ? (
+                      <button
+                        type="button"
+                        className="qt__summary-edit"
+                        onClick={() => setPickingPickup(true)}
+                      >
+                        {t("rider.quote.summary.edit")}
+                      </button>
+                    ) : null}
+                    {line.id === "destination" && onEditDestination !== undefined ? (
+                      <button
+                        type="button"
+                        className="qt__summary-edit"
+                        onClick={() => onEditDestination()}
+                      >
+                        {t("rider.quote.summary.edit")}
+                      </button>
+                    ) : null}
+                  </dd>
+                </div>
+              ))}
+            </dl>
+          </section>
           <section className="qt__payment" aria-label={t("rider.quote.payment.title")}>
             <h2 className="qt__subtitle">{t("rider.quote.payment.title")}</h2>
             <p className="qt__payment-line">{t("rider.quote.payment.direct")}</p>
-            <p className="qt__payment-line">{t("rider.quote.payment.noCustody")}</p>
-            <p className="qt__payment-line">{t("rider.quote.payment.noAmount")}</p>
+            {/* `WR-51` — التفاصيلُ باقيةٌ نصّاً كما هي، مطويّةً تحتَ سطرٍ واحدٍ كي لا تُشتِّت. */}
+            <details className="qt__terms-more">
+              <summary className="qt__terms-more-title">{t("rider.quote.terms.more")}</summary>
+              <p className="qt__payment-line">{t("rider.quote.payment.noCustody")}</p>
+              <p className="qt__payment-line">{t("rider.quote.payment.noAmount")}</p>
+            </details>
           </section>
           {onRequest !== undefined && <PrepayWarningNotice language={language} />}
           {onRequest !== undefined && (
@@ -914,10 +1062,11 @@ export function RequestForm({
               <button
                 type="button"
                 className="qt__submit"
-                disabled={chosen === null || manualPickup === null}
+                disabled={chosen === null || manualPickup === null || sending}
+                aria-busy={sending}
                 onClick={submit}
               >
-                {t("rider.quote.prepay.confirm")}
+                {t(sending ? "rider.quote.sending" : "rider.quote.prepay.confirm")}
               </button>
             </GuideArrow>
           )}

@@ -126,7 +126,8 @@ describe("WR-17 — لا شاشةَ تسعيرٍ مستقلّة", () => {
   it("زرُّ إرسالٍ واحدٌ للخدمةِ المختارة، وبطاقتُها وحدَها في المراجعة", () => {
     const transport = render("transport");
     expect(count(transport, 'class="qt__submit"')).toBe(1);
-    expect(transport).toContain(ar["rider.quote.request"]);
+    // `WR-51` — اسمُ الزرِّ الموحَّد «تأكيد وإرسال الطلب».
+    expect(transport).toContain(ar["rider.quote.prepay.confirm"]);
     expect(transport).toContain(ar["rider.quote.service.transport"]);
     expect(transport).not.toContain(ar["rider.quote.service.delivery"]);
     const delivery = render("delivery");
@@ -191,7 +192,10 @@ describe("WR-17 — لا شاشةَ تسعيرٍ مستقلّة", () => {
     expect(SCREEN).not.toContain("cards.map(");
     expect(SCREEN).not.toContain("qt__card-request");
     // `WR-17` 2026-11-14 — زرُّ الإرسالِ الواحدُ هوَ زرُّ إقرارِ `WR-33` نفسُه.
-    expect(count(SCREEN, 't("rider.quote.prepay.confirm")')).toBe(1);
+    // `WR-51` — وفي أثناءِ الإرسالِ يقولُ «جارٍ الإرسال» ويتعطّلُ (لا ضغطةَ ثانية).
+    expect(count(SCREEN, 't(sending ? "rider.quote.sending" : "rider.quote.prepay.confirm")')).toBe(
+      1,
+    );
   });
 });
 

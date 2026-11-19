@@ -286,3 +286,52 @@ export function offerPolicyFrom(
   if (amount.value === null) return { ok: false, error: "required" };
   return { ok: true, offerMode: mode, offerSar: amount.value };
 }
+
+// ─── `WR-51` (ADR 0313) — الموعدُ المجدولُ بتاريخِه لا بساعتِه وحدَها ──────────────────
+
+/** أبعدُ موعدٍ يقبلُه الخادم (`PICKUP_AT_MAX_AHEAD_MS` = 14 يوماً) — يُطابَقُ هنا كي يُقالَ قبلَ الإرسال. */
+export const SCHEDULE_MAX_DAYS = 14;
+/** يومٌ بالمِلّي — نافذةُ الموعدِ لا مدّةُ وصول (المدّةُ حكمُ `packages/domain/eta` وحدَه). */
+const DAY_MS = 86_400_000;
+
+/**
+ * توقيتُ الرياض (UTC+3 ثابتٌ بلا توقيتٍ صيفيّ) — هوَ ما تعرضُ به المنصّةُ الموعدَ للراكبِ والسائق
+ * (`formatPickupMoment`)، فيُقرأُ الحقلُ به أيضاً: هاتفٌ بمنطقةٍ زمنيّةٍ أخرى لا يرسلُ ساعةً غيرَ التي رآها.
+ */
+const RIYADH_OFFSET_MS = 10_800_000;
+
+/** «YYYY-MM-DD» لليومِ بتوقيتِ الرياض — قيمةُ حقلِ التاريخِ الافتراضيّة وحدُّه الأدنى. */
+export function localDateValue(at: Date): string {
+  const riyadh = new Date(at.getTime() + RIYADH_OFFSET_MS);
+  const y = riyadh.getUTCFullYear();
+  const m = String(riyadh.getUTCMonth() + 1).padStart(2, "0");
+  const d = String(riyadh.getUTCDate()).padStart(2, "0");
+  return `${y}-${m}-${d}`;
+}
+
+/** آخرُ يومٍ يُسمَحُ باختيارِه (اليومُ + 13): يبقى الموعدُ داخلَ نافذةِ الخادم مهما كانت الساعة. */
+export function lastScheduleDateValue(now: Date): string {
+  const last = new Date(now);
+  last.setTime(last.getTime() + (SCHEDULE_MAX_DAYS - 1) * DAY_MS);
+  return localDateValue(last);
+}
+
+/**
+ * تاريخٌ «YYYY-MM-DD» وساعةٌ «HH:MM» بتوقيتِ الرياض ⇒ لحظةٌ ISO. **لا تدحرجَ صامتٌ إلى الغد**: موعدٌ مضى
+ * (بأكثرَ من دقيقة) أو أبعدُ من النافذةِ أو مشوَّهٌ ⇒ `null` فيُطلَبُ من الراكبِ تصحيحُه.
+ */
+export function pickupAtOn(date: string, clock: string, now: Date = new Date()): string | null {
+  const day = /^(\d{4})-(\d{2})-(\d{2})$/.exec(date.trim());
+  const time = /^(\d{1,2}):(\d{2})$/.exec(clock.trim());
+  if (day === null || time === null) return null;
+  const hours = Number(time[1]);
+  const minutes = Number(time[2]);
+  if (hours > 23 || minutes > 59) return null;
+  const at = new Date(
+    Date.UTC(Number(day[1]), Number(day[2]) - 1, Number(day[3]), hours, minutes) - RIYADH_OFFSET_MS,
+  );
+  if (Number.isNaN(at.getTime()) || localDateValue(at) !== date.trim()) return null;
+  const delta = at.getTime() - now.getTime();
+  if (delta < -60_000 || delta > SCHEDULE_MAX_DAYS * DAY_MS) return null;
+  return at.toISOString();
+}

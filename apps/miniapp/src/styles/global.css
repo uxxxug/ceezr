@@ -10167,6 +10167,48 @@ body {
   }
 }
 
+/*
+ * WR-51 (ADR 0313) — إرشادُ الراكبِ «الهادئ»: سطرٌ صغيرٌ بجوارِ العنصرِ لا كتلةٌ زرقاءُ ولا سهمٌ
+ * يقفز، وزرُّ إخفاءٍ ظاهر. لا شريطَ عائمٌ يغطّي المحتوى (السياسةُ `floating: false`).
+ */
+.guide--quiet .guide__cue {
+  flex-direction: row;
+  justify-content: flex-start;
+  gap: 0.5rem;
+  font-weight: 600;
+}
+
+.guide--quiet .guide__label {
+  padding: 0;
+  background: transparent;
+  color: var(--tg-link-color, var(--ui-brand));
+  font-size: 0.85rem;
+}
+
+.guide--quiet .guide__arrow {
+  display: none;
+}
+
+.guide--quiet.guide--on > :last-child,
+.guide--quiet.guide--on > .guide__cue + * {
+  animation: none;
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--ui-brand) 45%, transparent);
+}
+
+.guide__dismiss {
+  min-inline-size: 32px;
+  min-block-size: 32px;
+  padding: 0 0.5rem;
+  border: 1px solid color-mix(in srgb, var(--tg-hint-color, #888) 50%, transparent);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--tg-hint-color, #666);
+  font: inherit;
+  font-size: 1rem;
+  line-height: 1;
+  cursor: pointer;
+}
+
 /* ════════════════════════════════════════════════════════════════════════════
    WR-46 — جولاتُ الإرشادِ المرتبطةُ بعناصرَ حقيقيّة (`GuideTour`).
    لا تعتيمَ ولا حاجزَ لمس: الطبقةُ لا تلتقطُ اللمسَ إلّا في الفقاعة، فلا تُعطِّلُ طلباً.
@@ -10392,4 +10434,201 @@ body {
 
 .mp__actions > * {
   flex: 1;
+}
+
+/* ════════════════════════════════════════════════════════════════════════════
+   WR-51 (ADR 0313) — تدفّقُ الطلب: الملخّصُ قبلَ الإرسال، والتفاصيلُ المطويّة، وحالةُ المتابعة.
+   ════════════════════════════════════════════════════════════════════════════ */
+.rd__tech {
+  border: 1px solid var(--w-line);
+  border-radius: var(--r-md);
+  background: var(--w-surface);
+}
+
+.rd__tech > .sys__hint {
+  margin: 0;
+  padding: 0 1rem 0.75rem;
+  direction: ltr;
+  unicode-bidi: isolate;
+  text-align: start;
+}
+
+.qt__summary {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  padding: 0.875rem 1rem;
+  border: 1px solid var(--w-line);
+  border-radius: var(--r-lg);
+  background: var(--w-surface);
+}
+
+.qt__summary-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  margin: 0;
+}
+
+.qt__summary-row {
+  display: grid;
+  grid-template-columns: minmax(6rem, 32%) 1fr;
+  gap: 0.5rem;
+  align-items: baseline;
+  padding-block-end: 0.5rem;
+  border-block-end: 1px solid var(--w-line);
+}
+
+.qt__summary-row:last-child {
+  padding-block-end: 0;
+  border-block-end: 0;
+}
+
+.qt__summary-label {
+  color: var(--tg-hint-color);
+  font-size: var(--ui-size-caption);
+  font-weight: 600;
+}
+
+.qt__summary-value {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0;
+  font-size: var(--ui-size-label);
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.qt__summary-edit {
+  min-block-size: 36px;
+  padding: 0 0.75rem;
+  border: 1px solid var(--w-line);
+  border-radius: var(--r-pill);
+  background: var(--w-page);
+  color: var(--tg-link-color);
+  font: inherit;
+  font-size: var(--ui-size-caption);
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.qt__terms-more,
+.qt__prepay-more {
+  margin: 0;
+}
+
+.qt__terms-more-title,
+.qt__prepay-more-title {
+  min-block-size: 40px;
+  padding-block: 0.5rem;
+  color: var(--tg-link-color);
+  font-size: var(--ui-size-caption);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.qt__prepay-more {
+  padding-inline: 1rem;
+  padding-block-end: 0.5rem;
+}
+
+.qt__open-agreement {
+  margin: 0;
+  padding: 0.625rem 0.75rem;
+  border-inline-start: 3px solid var(--ui-amber);
+  border-radius: var(--r-xs);
+  background: var(--w-surface);
+  font-size: var(--ui-size-caption);
+  line-height: 1.6;
+}
+
+.qt__pickup-moment {
+  margin: 0;
+  font-size: var(--ui-size-label);
+  font-weight: 700;
+}
+
+.rs__freshness {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.25rem;
+  text-align: center;
+}
+
+.rs__reference {
+  margin: 0;
+  font-size: var(--ui-size-caption);
+  font-weight: 700;
+  direction: ltr;
+  unicode-bidi: isolate;
+}
+
+.rs__updated {
+  margin: 0;
+}
+
+.rs__stale {
+  margin: 0;
+  padding: 0.625rem 0.75rem;
+  border-inline-start: 3px solid var(--ui-amber);
+  border-radius: var(--r-xs);
+  background: var(--w-surface);
+  font-size: var(--ui-size-caption);
+  line-height: 1.6;
+  text-align: start;
+}
+
+.rs__cancel-confirm,
+.ar__cancel-confirm {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.djb__fare-agree {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+  min-block-size: 44px;
+  font-size: var(--ui-size-label);
+  line-height: 1.5;
+}
+
+.djb__fare-agree > input {
+  inline-size: 22px;
+  block-size: 22px;
+  flex-shrink: 0;
+}
+
+.djb__fare-hint {
+  margin: 0;
+  color: var(--tg-hint-color);
+  font-size: var(--ui-size-caption);
+  line-height: 1.6;
+}
+
+/* WR-51 (E2E) — إقرارُ «تحققت على الخريطة»: المربّعُ ونصُّه في سطرٍ واحد بحشوةٍ لا تلتصقُ بالإطار. */
+.rd__check {
+  display: flex;
+  flex-direction: row;
+  align-items: flex-start;
+  gap: 0.625rem;
+  padding: 0.75rem;
+  cursor: pointer;
+}
+
+.rd__check > input[type="checkbox"] {
+  flex: none;
+  inline-size: 1.25rem;
+  block-size: 1.25rem;
+  margin: 0.125rem 0 0;
+  accent-color: var(--ui-brand);
+}
+
+.rd__check > .sys__hint {
+  margin: 0;
+  color: var(--tg-text-color);
 }
