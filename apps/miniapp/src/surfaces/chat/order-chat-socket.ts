@@ -27,12 +27,20 @@ export interface ChatSocketHandlers {
   readonly onCallState?: (callId: string, state: string) => void;
   /** `WR-52` — إشارةُ WebRTC من الطرفِ الآخر (الدورُ ختمُ الخادم). */
   readonly onCallSignal?: (callId: string, fromRole: string, data: Record<string, unknown>) => void;
+  /** `WR-53` — الطرفُ الآخرُ أمامَ المحادثةِ أو غابَ عنها. */
+  readonly onPresence?: (fromRole: string, active: boolean) => void;
+  /** `WR-53` — الطرفُ الآخرُ يكتبُ الآن. */
+  readonly onTyping?: (fromRole: string) => void;
 }
 
 export interface ChatSocketHandle {
   readonly close: () => void;
   /** `WR-52` — يُرسِلُ إشارةَ WebRTC إلى الطرفِ الآخرِ عبرَ الغرفة. */
   readonly sendCallSignal?: (callId: string, data: Record<string, unknown>) => void;
+  /** `WR-53` — أنا أمامَ المحادثة (يُجدَّدُ دوريّاً) أو غبتُ عنها. */
+  readonly sendPresence?: (active: boolean) => void;
+  /** `WR-53` — أكتبُ الآن (الخادمُ يحدُّ التكرار). */
+  readonly sendTyping?: () => void;
 }
 
 export type ChatSocketFactory = (orderId: string, handlers: ChatSocketHandlers) => ChatSocketHandle;
@@ -93,12 +101,35 @@ export const productionChatSocket: ChatSocketFactory = (orderId, handlers) => {
       }
     },
   );
+  socket.on(
+    "chat:presence",
+    (payload: { orderId?: unknown; from_role?: unknown; active?: unknown }) => {
+      if (
+        payload?.orderId === orderId &&
+        typeof payload.from_role === "string" &&
+        typeof payload.active === "boolean"
+      ) {
+        handlers.onPresence?.(payload.from_role, payload.active);
+      }
+    },
+  );
+  socket.on("chat:typing", (payload: { orderId?: unknown; from_role?: unknown }) => {
+    if (payload?.orderId === orderId && typeof payload.from_role === "string") {
+      handlers.onTyping?.(payload.from_role);
+    }
+  });
   socket.on("chat:error", () => handlers.onLost());
   socket.on("disconnect", () => handlers.onLost());
   socket.on("connect_error", () => handlers.onLost());
   return {
     sendCallSignal: (callId, data) => {
       socket.emit("call:signal", { orderId, callId, data });
+    },
+    sendPresence: (active) => {
+      if (socket.connected) socket.emit("chat:presence", { orderId, active });
+    },
+    sendTyping: () => {
+      if (socket.connected) socket.emit("chat:typing", { orderId });
     },
     close: () => {
       socket.emit("chat:leave", { orderId });

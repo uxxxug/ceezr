@@ -30,6 +30,13 @@
  * `data` وصفُ جلسةِ WebRTC (offer/answer) أو مرشَّحُ ICE — لا صوتَ يمرُّ ههنا.
  * و`call:state {orderId, callId, state}` يُبثُّ بعدَ كلِّ تغيّرٍ في القاعدة.
  * والنسخُ الأخرى تتلقّى الاثنين عبرَ `/internal/realtime/chat-signal` (`onCallRelayed`).
+ *
+ * ## `WR-53` (ADR 0315) — الحضورُ و«يكتب…»
+ *
+ * `chat:presence {orderId, active}` من مقبسٍ منضمٍّ: يُكتَبُ في القاعدةِ (`touchPresence` —
+ * يحكمُ توقيتَ إشعارِ تيليجرام: الغائبُ يُبلَّغُ فوراً)، ويُرحَّلُ إلى الطرفِ الآخرِ مختوماً بالدور.
+ * العميلُ يُجدِّدُه كلَّ 25 ثانيةً والصفحةُ ظاهرة؛ وانقطاعُ المقبسِ يُغيِّبُه.
+ * `chat:typing {orderId}` يُرحَّلُ وحدَه (لا قاعدة)، بحدٍّ يمنعُ الإغراق. لا نصَّ يمرُّ في أيٍّ منهما.
  */
 
 import type { Server as IoServer, Socket as IoSocket } from "socket.io";
@@ -64,6 +71,19 @@ export type OrderCallEvent =
       readonly callId: string;
       readonly fromRole: OrderChatRole;
       readonly data: Readonly<Record<string, unknown>>;
+    }
+  | {
+      /** `WR-53` — الطرفُ أمامَ المحادثةِ أو غابَ عنها. */
+      readonly type: "presence";
+      readonly orderId: string;
+      readonly fromRole: OrderChatRole;
+      readonly active: boolean;
+    }
+  | {
+      /** `WR-53` — الطرفُ يكتبُ الآن. */
+      readonly type: "typing";
+      readonly orderId: string;
+      readonly fromRole: OrderChatRole;
     };
 
 export interface ChatChannel {
@@ -81,6 +101,17 @@ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 /** مرشَّحاتُ ICE تتدفّقُ دفعاتٍ؛ والحدُّ فوقَها بكثيرٍ وتحتَ ما يُغرِقُ القناة. */
 const CALL_SIGNAL_BURST = 120;
 const CALL_SIGNAL_WINDOW_MS = 10_000;
+/** `WR-53` — أقلُّ فاصلٍ بينَ كتابتَين للحضورِ في القاعدةِ لمقبسٍ واحد (ما لم تتغيّرِ القيمة). */
+export const PRESENCE_WRITE_MIN_MS = 10_000;
+/** `WR-53` — أقلُّ فاصلٍ بينَ إشارتَي «يكتب…» من مقبسٍ واحد. */
+export const TYPING_RELAY_MIN_MS = 2_000;
+
+/** يُصدَّرُ للاختبار — `{orderId}` بمعرّفٍ صالحٍ أو `null`. */
+export function readChatOrderId(payload: unknown): string | null {
+  if (typeof payload !== "object" || payload === null) return null;
+  const orderId = (payload as Record<string, unknown>).orderId;
+  return typeof orderId === "string" && UUID_RE.test(orderId) ? orderId.toLowerCase() : null;
+}
 
 /** يُصدَّرُ للاختبار — يقبلُ إشارةً صالحةً أو `null`. */
 export function readCallSignal(payload: unknown): {
@@ -145,6 +176,7 @@ export function createChatChannel(deps: ChatChannelDeps): ChatChannel {
         }
         const orderId = membership.orderId;
         rolesOf(socket).set(orderId, membership.role);
+        (socket.data as Record<string, unknown>).telegramUserId = session.telegramUserId;
         await socket.join(chatRoomOf(orderId));
         deps.log?.("order_chat.socket_joined", { order_id: orderId });
         socket.emit("chat:joined", { orderId });
@@ -152,8 +184,45 @@ export function createChatChannel(deps: ChatChannelDeps): ChatChannel {
 
       socket.on("chat:leave", async (payload: { orderId?: unknown } | undefined) => {
         if (typeof payload?.orderId === "string") {
-          rolesOf(socket).delete(payload.orderId.toLowerCase());
+          const orderId = payload.orderId.toLowerCase();
+          const role = rolesOf(socket).get(orderId);
+          if (role !== undefined && presenceOf(socket).get(orderId)?.active === true) {
+            void setPresence(socket, orderId, role, false);
+          }
+          rolesOf(socket).delete(orderId);
           await socket.leave(chatRoomOf(payload.orderId));
+        }
+      });
+
+      // `WR-53` — الحضور: القاعدةُ (توقيتُ الإشعار) ثمَّ الطرفُ الآخر.
+      socket.on("chat:presence", (payload: unknown) => {
+        const orderId = readChatOrderId(payload);
+        const active = (payload as { active?: unknown } | null)?.active;
+        if (orderId === null || typeof active !== "boolean") return;
+        const role = rolesOf(socket).get(orderId);
+        // قبلَ الانضمامِ يُهمَلُ بصمت: `chat:error` يعني عندَ العميلِ «انقطعتُ».
+        if (role === undefined) return;
+        void setPresence(socket, orderId, role, active);
+      });
+
+      let lastTypingAt = 0;
+      socket.on("chat:typing", (payload: unknown) => {
+        const orderId = readChatOrderId(payload);
+        if (orderId === null) return;
+        const role = rolesOf(socket).get(orderId);
+        if (role === undefined) return;
+        const now = Date.now();
+        if (now - lastTypingAt < TYPING_RELAY_MIN_MS) return;
+        lastTypingAt = now;
+        const event: OrderCallEvent = { type: "typing", orderId, fromRole: role };
+        socket.to(chatRoomOf(orderId)).emit("chat:typing", { orderId, from_role: role });
+        deps.onCallRelayed?.(event);
+      });
+
+      socket.on("disconnect", () => {
+        for (const [orderId, state] of presenceOf(socket)) {
+          const role = rolesOf(socket).get(orderId);
+          if (state.active && role !== undefined) void setPresence(socket, orderId, role, false);
         }
       });
 
@@ -196,6 +265,35 @@ export function createChatChannel(deps: ChatChannelDeps): ChatChannel {
     deps.io.on("connection", handler);
   }
 
+  async function setPresence(
+    socket: IoSocket,
+    orderId: string,
+    role: OrderChatRole,
+    active: boolean,
+  ): Promise<void> {
+    const states = presenceOf(socket);
+    const previous = states.get(orderId);
+    const now = Date.now();
+    const changed = previous?.active !== active;
+    if (!changed && previous !== undefined && now - previous.writtenAt < PRESENCE_WRITE_MIN_MS) {
+      return;
+    }
+    states.set(orderId, { active, writtenAt: now });
+    const telegramUserId = (socket.data as Record<string, unknown>).telegramUserId;
+    if (typeof telegramUserId === "string") {
+      try {
+        const written = await deps.store.touchPresence({ telegramUserId, orderId, active });
+        if (!written.ok) deps.log?.("order_chat.presence_failed", { order_id: orderId });
+      } catch {
+        deps.log?.("order_chat.presence_failed", { order_id: orderId });
+      }
+    }
+    if (!changed) return;
+    const event: OrderCallEvent = { type: "presence", orderId, fromRole: role, active };
+    socket.to(chatRoomOf(orderId)).emit("chat:presence", { orderId, from_role: role, active });
+    deps.onCallRelayed?.(event);
+  }
+
   function stop(): void {
     if (handler !== null) {
       deps.io.off("connection", handler);
@@ -213,6 +311,14 @@ export function createChatChannel(deps: ChatChannelDeps): ChatChannel {
     const room = deps.io.to(chatRoomOf(event.orderId));
     if (event.type === "state") {
       room.emit("call:state", { orderId: event.orderId, callId: event.callId, state: event.state });
+    } else if (event.type === "presence") {
+      room.emit("chat:presence", {
+        orderId: event.orderId,
+        from_role: event.fromRole,
+        active: event.active,
+      });
+    } else if (event.type === "typing") {
+      room.emit("chat:typing", { orderId: event.orderId, from_role: event.fromRole });
     } else {
       room.emit("call:signal", wireCallSignal(event));
     }
@@ -231,6 +337,23 @@ function wireCallSignal(event: Extract<OrderCallEvent, { type: "signal" }>) {
 }
 
 const SOCKET_ROLES = Symbol("orderChatRoles");
+const SOCKET_PRESENCE = Symbol("orderChatPresence");
+
+interface PresenceState {
+  readonly active: boolean;
+  readonly writtenAt: number;
+}
+
+/** `WR-53` — آخرُ حضورٍ كتبَه هذا المقبسُ لكلِّ غرفة. */
+function presenceOf(socket: IoSocket): Map<string, PresenceState> {
+  const data = socket.data as Record<symbol, Map<string, PresenceState> | undefined>;
+  let states = data[SOCKET_PRESENCE];
+  if (states === undefined) {
+    states = new Map();
+    data[SOCKET_PRESENCE] = states;
+  }
+  return states;
+}
 
 /** أدوارُ هذا المقبسِ في الغرفِ التي انضمَّ إليها — تُحفَظُ عندَ الانضمامِ من حكمِ القاعدة. */
 function rolesOf(socket: IoSocket): Map<string, OrderChatRole> {

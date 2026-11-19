@@ -729,6 +729,48 @@ describeIf("WR-34 — وسائطُ المحادثةِ: المسارُ الكام
     expect(objectsOf(orderId)).toHaveLength(0);
   });
 
+  it("WR-53: حذفُ رسالةٍ صوتيّةٍ لدى الجميع عبرَ المسار: لا تُقرأُ بعدَه عندَ الطرفِ الآخر، والمكنسةُ تحذفُ ملفَّها", async () => {
+    await clearOrders();
+    const orderId = await seedOrder();
+    const sent = await upload(RIDER_TG, orderId, "voice", fixture("voice.webm"), {
+      durationMs: 2000,
+    });
+    const voice = sent.body.message as WireMsg;
+    const attachmentId = voice.attachment?.id ?? "";
+    expect((await retrieve(DRIVER_TG, orderId, attachmentId)).link.status).toBe(200);
+
+    const byDriver = await app.request(`/v1/orders/${orderId}/chat/messages/${voice.id}`, {
+      method: "DELETE",
+      headers: { authorization: `Bearer tok-${String(DRIVER_TG)}` },
+    });
+    expect(byDriver.status).toBe(404);
+    const byRider = await app.request(`/v1/orders/${orderId}/chat/messages/${voice.id}`, {
+      method: "DELETE",
+      headers: { authorization: `Bearer tok-${String(RIDER_TG)}` },
+    });
+    expect(byRider.status).toBe(200);
+    expect(await byRider.json()).toMatchObject({ ok: true, status: "deleted" });
+
+    const view = await thread(DRIVER_TG, orderId);
+    expect(view.messages[0]?.kind).toBe("deleted");
+    expect(view.messages[0]?.attachment).toBeNull();
+    expect(view.body.deleted_seqs).toEqual([(voice as unknown as { seq: number }).seq]);
+    expect((await retrieve(DRIVER_TG, orderId, attachmentId)).link.status).toBe(404);
+
+    const objectStore = new HttpChatMediaObjectStore({
+      baseUrl: `http://127.0.0.1:${String(storage?.port)}`,
+      secretKey: SECRET,
+      bucket: BUCKET,
+      fetch: (input, init) => fetch(input, init),
+    });
+    const report = await sweepChatMedia({
+      ...createChatMediaSweepStore(sql),
+      remove: (paths) => objectStore.remove(paths),
+    });
+    expect(report.ok && report.value.byReason.message_gone).toBe(1);
+    expect(objectsOf(orderId)).toHaveLength(0);
+  });
+
   it("صفحاتُ الأقدم: الذيلُ آخرُ 60، و`before` يُكمِلُ بلا تداخل، والقارئُ القديمُ يرى الوسيطَ نصّاً رمزيّاً", async () => {
     await clearOrders();
     const orderId = await seedOrder();

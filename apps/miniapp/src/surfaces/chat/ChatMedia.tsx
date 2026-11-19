@@ -8,7 +8,16 @@
  * يُستخدم من: `OrderChat.tsx`.
  */
 
-import { type RefObject, useCallback, useEffect, useRef, useState } from "react";
+import {
+  type MouseEvent,
+  type RefObject,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
+import { PauseIcon, PlayIcon } from "./chat-icons.tsx";
 import { formatDuration } from "./chat-media-capture.ts";
 import type { ChatAttachment, ChatAttachmentLink } from "./order-chat-client.ts";
 
@@ -26,6 +35,28 @@ export interface ChatMediaLabels {
   readonly mediaExpired: string;
   readonly voiceCannotPlay: string;
   readonly retry: string;
+  /** `WR-53` — زرُّ سرعةِ التشغيل (غيابُه ⇒ لا زرّ). */
+  readonly actions?: { readonly speed: string };
+}
+
+/** `WR-53` — سرعاتُ الرسالةِ الصوتيّة كتيليجرام وواتساب. */
+export const VOICE_RATES = [1, 1.5, 2] as const;
+
+/** موجةٌ ثابتةٌ لكلِّ ملفٍّ (من معرّفِه) — شكلٌ لا قياس: لا يُحلَّلُ الصوتُ في الجهاز. */
+export function waveOf(seed: string, bars = 28): readonly number[] {
+  let h = 2166136261;
+  for (let i = 0; i < seed.length; i += 1) {
+    h ^= seed.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  const out: number[] = [];
+  for (let i = 0; i < bars; i += 1) {
+    h ^= h << 13;
+    h ^= h >>> 17;
+    h ^= h << 5;
+    out.push(28 + (Math.abs(h) % 72));
+  }
+  return out;
 }
 
 export type FetchAttachmentLink = (attachmentId: string) => Promise<ChatAttachmentLink>;
@@ -220,7 +251,12 @@ export function ChatVoice({
   const [position, setPosition] = useState(0);
   const [srcSet, setSrcSet] = useState(false);
   const retried = useRef(false);
+  const [rate, setRate] = useState<(typeof VOICE_RATES)[number]>(1);
   const total = durationMs ?? attachment?.durationMs ?? null;
+  const wave = useMemo(
+    () => waveOf(attachment?.id ?? localUrl ?? "voice"),
+    [attachment?.id, localUrl],
+  );
 
   useEffect(() => {
     const audio = audioRef.current;
@@ -256,6 +292,7 @@ export function ChatVoice({
     }
     try {
       setState("loading");
+      audio.playbackRate = rate;
       await audio.play();
       setState("playing");
     } catch {
@@ -278,6 +315,25 @@ export function ChatVoice({
   const progress =
     total !== null && total > 0 ? Math.min(100, Math.round((position / total) * 100)) : 0;
 
+  const cycleRate = () => {
+    const next = VOICE_RATES[(VOICE_RATES.indexOf(rate) + 1) % VOICE_RATES.length] ?? 1;
+    setRate(next);
+    if (audioRef.current !== null) audioRef.current.playbackRate = next;
+  };
+
+  /** نقرُ الموجةِ ينقلُ الموضع — بعدَ أوّلِ تشغيلٍ (حينَ عُرفَ الملف). */
+  const seek = (event: MouseEvent<HTMLButtonElement>) => {
+    const audio = audioRef.current;
+    if (audio === null || !srcSet || total === null || total <= 0) return;
+    const box = event.currentTarget.getBoundingClientRect();
+    if (box.width <= 0) return;
+    const rtl = getComputedStyle(event.currentTarget).direction === "rtl";
+    const x = rtl ? box.right - event.clientX : event.clientX - box.left;
+    const ratio = Math.min(1, Math.max(0, x / box.width));
+    audio.currentTime = (ratio * total) / 1000;
+    setPosition(ratio * total);
+  };
+
   return (
     <span className="ocht__voice">
       {state === "unplayable" ? (
@@ -290,12 +346,37 @@ export function ChatVoice({
           disabled={state === "loading"}
           onClick={toggle}
         >
-          <span aria-hidden="true">{state === "playing" ? "❚❚" : "▶"}</span>
+          {state === "playing" ? <PauseIcon /> : <PlayIcon />}
         </button>
       )}
-      <span className="ocht__voice-track" aria-hidden="true">
+      <button
+        type="button"
+        className="ocht__voice-track"
+        tabIndex={-1}
+        aria-hidden="true"
+        onClick={seek}
+      >
+        {wave.map((height, index) => (
+          <span
+            // biome-ignore lint/suspicious/noArrayIndexKey: موجةٌ ثابتةُ الطولِ والترتيب.
+            key={index}
+            className={`ocht__wave-bar${(index + 0.5) / wave.length <= progress / 100 ? " ocht__wave-bar--on" : ""}`}
+            style={{ blockSize: `${String(height)}%` }}
+          />
+        ))}
         <span className="ocht__voice-fill" style={{ inlineSize: `${String(progress)}%` }} />
-      </span>
+      </button>
+      {labels.actions !== undefined && (state === "playing" || state === "paused") ? (
+        <button
+          type="button"
+          className="ocht__voice-rate"
+          aria-label={labels.actions.speed}
+          title={labels.actions.speed}
+          onClick={cycleRate}
+        >
+          {`${String(rate)}×`}
+        </button>
+      ) : null}
       <span className="ocht__voice-time" dir="ltr">
         {state === "playing" || state === "paused"
           ? `${formatDuration(position)} / ${formatDuration(total)}`

@@ -1742,6 +1742,17 @@ export const ROLLBACK_DECLARATIONS: readonly RollbackDeclaration[] = [
     criticalPath: null,
     documentedIn: null,
   },
+  {
+    migration: "20261120100000_wr_53_chat_delete_reply_presence.sql",
+    change: "revoke_function:enqueue_order_chat_notice(5)",
+    why: "الهجرةُ `20261120100000` (`WR-53`، ADR 0315) تُعيدُ تعريفَ `enqueue_order_chat_notice` **بالتوقيعِ والمردِّ نفسِهما** لتُصلِحَ تأخّرَ الإشعارات: كانَ كلُّ إشعارٍ يُمسَكُ 20 ثانيةً، وبعدَ أيِّ إشعارٍ مُسلَّمٍ كانت مهلةُ 120 ثانيةً **تُسقِطُ** ما يليه. الآن: الطرفُ الغائبُ عن المحادثةِ (`order_message_reads.active_until` منتهٍ) يُنبَّهُ فوراً، والحاضرُ أمامَها يُمهَلُ 20 ثانيةً (فإن قرأَ أُلغي)، والمكالمةُ الفائتةُ فورية، والتباعدُ (`order_chat_notice_spacing_seconds` = 30) **يؤجِّلُ ولا يُسقِط**. والمُسلِّمُ السابقُ يقرأُ الصفَّ نفسَه فلا يتأثّر. والسحبُ إعادةُ قفلٍ كما كانَ: لـ`service_role` وحدَها. والعودةُ إعادةُ تطبيقِ النسخةِ من `20261119160000`.",
+    breaksPreviousRelease: false,
+    rollbackPath: "code-only",
+    coupledDeploy: false,
+    owner: "منفّذ المستودع",
+    criticalPath: null,
+    documentedIn: null,
+  },
 ];
 
 /**

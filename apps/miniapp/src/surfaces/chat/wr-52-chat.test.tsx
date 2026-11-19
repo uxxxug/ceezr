@@ -132,11 +132,12 @@ describe("WR-52 — «مقروء» لمن هو أمامَ الشاشةِ وحد�
 describe("WR-52 — الفقاعات", () => {
   it("✓ للمرسَلة و✓✓ للمقروءة، والكلمةُ لقارئِ الشاشة", () => {
     const sent = row(message({ mine: true, senderRole: "rider" }));
-    expect(sent).toContain('<span aria-hidden="true"> ✓</span>');
+    // `WR-53`: العلامتانِ رسمٌ متّجهٌ — خطٌّ واحدٌ للواصلة، وخطّانِ للمقروءة.
+    expect(sent.match(/<path /g)?.length).toBe(1);
     expect(sent).toContain("«delivered»");
     const seen = row(message({ mine: true, senderRole: "rider" }), true);
     expect(seen).toContain("ocht__tick--seen");
-    expect(seen).toContain(" ✓✓");
+    expect(seen.match(/<path /g)?.length).toBe(2);
     expect(seen).toContain("«seen»");
   });
 

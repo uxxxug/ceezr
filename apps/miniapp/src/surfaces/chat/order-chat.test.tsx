@@ -201,7 +201,7 @@ describe("WR-04 — بطاقةُ المحادثة", () => {
       />,
     );
     expect(html).toContain("«status»: مُسنَد");
-    expect(html).toContain('type="submit" disabled class="ocht__send"');
+    expect(html).toMatch(/<button type="submit" disabled[^>]*class="ocht__send"/);
   });
 
   it("كلُّ مفتاحٍ للراكبِ والسائقِ موجودٌ بالعربيّةِ والإنجليزيّةِ والأورديّة", () => {

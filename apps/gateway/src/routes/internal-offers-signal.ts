@@ -168,6 +168,15 @@ export function readPeerCallEvent(orderId: string, value: unknown): OrderCallEve
     if (state !== "ringing" && state !== "active" && state !== "ended") return null;
     return { type: "state", orderId: orderId.toLowerCase(), callId: callId.toLowerCase(), state };
   }
+  // `WR-53` — الحضورُ و«يكتب…» من نسخةٍ أخرى.
+  if (raw.type === "presence" || raw.type === "typing") {
+    const role = raw.from_role;
+    if (role !== "rider" && role !== "driver") return null;
+    if (raw.type === "typing")
+      return { type: "typing", orderId: orderId.toLowerCase(), fromRole: role };
+    if (typeof raw.active !== "boolean") return null;
+    return { type: "presence", orderId: orderId.toLowerCase(), fromRole: role, active: raw.active };
+  }
   if (raw.type === "signal") {
     const role = raw.from_role;
     if (role !== "rider" && role !== "driver") return null;
