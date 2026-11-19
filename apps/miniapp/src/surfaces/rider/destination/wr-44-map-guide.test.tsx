@@ -153,7 +153,8 @@ describe("WR-44 — رسمُ السهمِ والخريطة", () => {
       <DestinationScreen initialLanguage="ar" mapCityCode={async () => "RUH"} />,
     );
     expect(html).toContain(ar["rider.destination.guide.typeHere"]);
-    expect(html).toContain(ar["rider.place.map.open"]);
+    // `WR-51` — نصُّ زرِّ الخريطةِ بحسبِ الغرض: «حدد مكاناً على الخريطة» للوجهة.
+    expect(html).toContain(ar["rider.place.locate.destination.map"]);
     expect(html.indexOf(ar["rider.destination.guide.typeHere"])).toBeLessThan(
       html.indexOf('id="rd-query"'),
     );

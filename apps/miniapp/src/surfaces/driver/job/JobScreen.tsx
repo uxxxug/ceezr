@@ -236,6 +236,8 @@ export function JobScreen({
   const formId = useId();
   const [state, setState] = useState<JobState>({ kind: "loading" });
   const [act, setAct] = useState<ActState>({ kind: "idle" });
+  /** `WR-51` — إقرارُ السائقِ بالاتفاقِ على الأجرة قبلَ «بدء الرحلة» (لا يُحفَظ: يُسألُ لكلِّ رحلة). */
+  const [fareAgreed, setFareAgreed] = useState(false);
   const [cannot, setCannot] = useState<CannotState>({ kind: "idle" });
   const [incident, setIncident] = useState<IncidentState>(null);
   const [sos, setSos] = useState<SosState>({ kind: "idle" });
@@ -666,14 +668,31 @@ export function JobScreen({
           <Glyph name="navigate" className="djb__navigate-icon" />
           {t("driver.job.navigate")}
         </button>
+        {/*
+          `WR-51` (ADR 0313) — «بدون سعر» أو «سعر مقترح»: لا تبدأُ الرحلةُ قبلَ أن يُقِرَّ السائقُ بأنَّه
+          اتفقَ مع الراكبِ على الأجرة. والمنصّةُ لا تفرضُ مبلغاً — الإقرارُ بالاتفاقِ لا بالرقم.
+        */}
+        {job.fareAgreementRequired ? (
+          <label className="djb__fare-agree">
+            <input
+              type="checkbox"
+              checked={fareAgreed}
+              onChange={(event) => setFareAgreed(event.target.checked)}
+            />
+            <span>{t("driver.job.fareAgreement.confirm")}</span>
+          </label>
+        ) : null}
         <button
           type="button"
           className="djb__advance"
-          disabled={act.kind === "busy"}
+          disabled={act.kind === "busy" || (job.fareAgreementRequired && !fareAgreed)}
           onClick={() => void runAction(job)}
         >
           {t(job.actionLabelKey)}
         </button>
+        {job.fareAgreementRequired && !fareAgreed ? (
+          <p className="djb__fare-hint">{t("driver.job.fareAgreement.hint")}</p>
+        ) : null}
         {/*
           (WR-31) زرُّ القطعِ الأحمرُ — إلى جانبِ زرِّ الطَورِ لا مكانَه: قطعٌ
           قبلَ الوصولِ بسببهِ (راكبٌ يعبثُ أو طارئٌ) وتأكيدٌ بخطوتَينِ بعده.

@@ -117,25 +117,19 @@ describe("WR-17 — اعتمادُ المحفوظِ بلا ضغطةٍ ثانية
   });
 });
 
-describe("WR-17 — قراءةُ موقعِ الالتقاطِ عندَ الفتح، والتأكيدُ للراكب", () => {
-  it("الالتقاطُ في المشوارِ وحدَه، وأوّلَ مرّةٍ فقط", () => {
-    expect(QUOTE).toContain('autoLocate={service !== "delivery" && manualPickup === null}');
+describe("WR-51 (يَنسخُ قراءةَ WR-17 التلقائيّة) — لا قراءةَ للموقعِ إلّا بطلبٍ صريح", () => {
+  it("لا `autoLocate` في الشاشتَين: الالتقاطُ لا يُقرأُ عندَ الفتح", () => {
+    expect(QUOTE).not.toContain("autoLocate");
+    expect(SCREEN).not.toContain("autoLocate");
   });
 
-  it("القراءةُ مرّةً واحدةً ولا تُعتمَدُ وحدَها: لا نداءَ لـ`onConfirmed` في مسارِ القراءة", () => {
-    expect(SCREEN).toContain(
-      "const autoLocatePending = useRef(autoLocate && initialPoint === undefined);",
-    );
-    const effect = SCREEN.slice(
-      SCREEN.indexOf("const autoLocatePending"),
-      SCREEN.indexOf("}, [pickMyLocation]);"),
-    );
-    expect(effect).toContain("void pickMyLocation();");
-    expect(effect).not.toContain("onConfirmed");
-    // والاعتمادُ التلقائيُّ لا يقبلُ نقطةَ جهاز: `SAVED` وحدَها (الحارسُ أعلاه).
+  it("القراءةُ في مسارِ ضغطةِ الراكبِ وحدَها: لا `useEffect` يستدعي `pickMyLocation`", () => {
+    expect(SCREEN).toContain("void pickMyLocation()");
+    expect(SCREEN).not.toContain("autoLocatePending");
+    expect(SCREEN).not.toContain("}, [pickMyLocation]);");
   });
 
-  it("بلا `autoLocate` لا قراءةَ عندَ التركيب (سلوكُ `WR-16D` كما هو)", () => {
+  it("لا قراءةَ عندَ التركيب (سلوكُ `WR-16D` صارَ القاعدةَ في كلِّ غرض)", () => {
     let reads = 0;
     renderToStaticMarkup(
       <DestinationScreen

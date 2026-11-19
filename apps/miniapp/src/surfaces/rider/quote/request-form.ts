@@ -16,8 +16,10 @@ import { readRideNotes } from "../../../../../../packages/domain/transport/ride-
 import type { PlaceWire } from "../destination/destination-view.ts";
 import {
   offerPolicyFrom,
+  offerSarFrom,
   parcelValidationError,
   pickupAtFrom,
+  pickupAtOn,
   type QuoteOfferMode,
 } from "./quote-view.ts";
 
@@ -41,6 +43,8 @@ export interface RequestFormInput {
   readonly offerText: string;
   readonly pickupMode: "now" | "later";
   readonly pickupClock: string;
+  /** `WR-51` — تاريخُ الموعدِ «YYYY-MM-DD»؛ غيابُه يُبقي السلوكَ القديمَ (اليومَ أو الغد). */
+  readonly pickupDate?: string;
   readonly idempotencyKey: () => string;
   readonly now?: Date;
 }
@@ -82,7 +86,12 @@ export function judgeRequestForm(input: RequestFormInput): RequestFormVerdict {
   }
   const offer = offerPolicyFrom(input.offerMode, input.offerText);
   if (!offer.ok) return { ok: false, field: "offer", error: offer.error };
-  const pickupAt = input.pickupMode === "later" ? pickupAtFrom(input.pickupClock, input.now) : null;
+  const pickupAt =
+    input.pickupMode !== "later"
+      ? null
+      : input.pickupDate === undefined
+        ? pickupAtFrom(input.pickupClock, input.now)
+        : pickupAtOn(input.pickupDate, input.pickupClock, input.now);
   // `WR-06`: «في وقت محدّد» بلا وقتٍ يُقرأ لا يُرسَلُ «الآن» صامتًا.
   if (input.pickupMode === "later" && pickupAt === null) return { ok: false, field: "pickupAt" };
   const read = readRideNotes(input.notes);
@@ -118,4 +127,81 @@ export function notesFieldFor(service: RequestService): {
   return service === "delivery"
     ? { label: "rider.quote.parcel.label", placeholder: "rider.quote.parcel.placeholder" }
     : { label: "rider.quote.notes.label", placeholder: "rider.quote.notes.placeholder" };
+}
+
+// ─── `WR-51` (ADR 0313) — ملخّصُ ما قبلَ الإرسال ─────────────────────────────────────
+
+export interface SummaryLine {
+  readonly id: "pickup" | "destination" | "service" | "price" | "notes" | "time";
+  readonly labelKey: string;
+  readonly value: string;
+}
+
+/**
+ * سطورُ الملخّصِ **من قيمِ النموذجِ نفسِها** التي سيحكمُها `judgeRequestForm` — فلا يقولُ الملخّصُ شيئاً
+ * يختلفُ عمّا يُرسَل. والسعرُ بالريالِ السعوديِّ صريحاً، و«بدون سعر» يُقالُ اتفاقاً قبلَ البدءِ لا صفراً.
+ */
+export function requestSummaryLines(input: {
+  readonly t: (key: string) => string;
+  readonly pickupLabel: string | null;
+  readonly destinationLabel: string;
+  readonly serviceLabel: string | null;
+  readonly offerMode: QuoteOfferMode;
+  readonly offerText: string;
+  readonly notes: string;
+  readonly pickupMode: "now" | "later";
+  readonly scheduledText: string | null;
+}): readonly SummaryLine[] {
+  const { t } = input;
+  const lines: SummaryLine[] = [
+    {
+      id: "pickup",
+      labelKey: "rider.quote.summary.pickup",
+      value: input.pickupLabel ?? t("rider.pickup.required"),
+    },
+    {
+      id: "destination",
+      labelKey: "rider.quote.summary.destination",
+      value: input.destinationLabel,
+    },
+  ];
+  if (input.serviceLabel !== null) {
+    lines.push({
+      id: "service",
+      labelKey: "rider.quote.summary.service",
+      value: input.serviceLabel,
+    });
+  }
+  lines.push({ id: "price", labelKey: "rider.quote.summary.price", value: priceText(input) });
+  const notes = input.notes.trim();
+  lines.push({
+    id: "notes",
+    labelKey: "rider.quote.summary.notes",
+    value: notes === "" ? t("rider.quote.summary.noNotes") : notes,
+  });
+  lines.push({
+    id: "time",
+    labelKey: "rider.quote.summary.time",
+    value:
+      input.pickupMode === "now"
+        ? t("rider.quote.pickup.now")
+        : (input.scheduledText ?? t("rider.quote.summary.timeMissing")),
+  });
+  return lines;
+}
+
+function priceText(input: {
+  readonly t: (key: string) => string;
+  readonly offerMode: QuoteOfferMode;
+  readonly offerText: string;
+}): string {
+  const { t } = input;
+  if (input.offerMode === "open") return t("rider.quote.summary.priceOpen");
+  const read = offerSarFrom(input.offerText);
+  if (!read.ok || read.value === null) return t("rider.quote.summary.priceMissing");
+  return t(
+    input.offerMode === "fixed"
+      ? "rider.quote.summary.priceFixed"
+      : "rider.quote.summary.priceSuggested",
+  ).replace("{amount}", String(read.value));
 }

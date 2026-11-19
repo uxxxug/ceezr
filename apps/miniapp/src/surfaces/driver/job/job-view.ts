@@ -158,6 +158,11 @@ export interface ActiveJobModel {
   readonly riderLanguageCode: string | null;
   /** `WR-05` — معنى المبلغِ بعدَ القبول. */
   readonly offerTerms: OfferLine | null;
+  /**
+   * `WR-51` (ADR 0313) — لا تبدأُ رحلةٌ أجرتُها غيرُ محسومةٍ (بلا سعرٍ أو مقترَحٌ قابلٌ للتفاوض، أو بوّابةٌ
+   * أقدمُ لا تقولُ السياسة) قبلَ أن يُقِرَّ السائقُ بأنَّه اتفقَ مع الراكبِ على الأجرة. المحدَّدُ محسومٌ.
+   */
+  readonly fareAgreementRequired: boolean;
 }
 
 /**
@@ -188,6 +193,7 @@ export function toActiveJob(job: ApiDriverActiveJob): ActiveJobModel {
     riderFirstName: job.rider.first_name,
     riderLanguageCode: job.rider.language_code,
     offerTerms: offerLine(job.offer_mode, job.offer_sar),
+    fareAgreementRequired: fareAgreementRequired(job.next_action, job.offer_mode),
   };
 }
 
@@ -293,4 +299,12 @@ const RIDER_LANGUAGE_KEYS: Readonly<Record<string, string>> = {
 export function riderLanguageText(code: string, t: (key: string) => string): string {
   const key = RIDER_LANGUAGE_KEYS[code.trim().toLowerCase()];
   return key === undefined ? code : t(key);
+}
+
+/** `WR-51` — حكمُ «هل يلزمُ إقرارُ الاتفاقِ على الأجرة» قبلَ «بدء الرحلة» — نقيٌّ للاختبار. */
+export function fareAgreementRequired(
+  action: ApiDriverJobAction,
+  offerMode: "fixed" | "suggested" | "open" | null | undefined,
+): boolean {
+  return action === "START_RIDE" && offerMode !== "fixed";
 }

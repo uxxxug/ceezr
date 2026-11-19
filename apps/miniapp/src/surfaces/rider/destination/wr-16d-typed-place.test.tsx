@@ -33,7 +33,9 @@ describe("WR-16D — موضعُ اختصارِ الموقعِ الحاليّ", (
       />,
     );
     expect(html).toContain("rd__locate-shortcut");
-    expect(html).toContain(ar["rider.destination.location.action"]);
+    // `WR-51` — نصُّ الزرِّ بحسبِ الغرض (الوجهةُ افتراضاً): الخريطةُ أوّلاً ثمَّ «استخدم موقعي الحالي».
+    expect(html).toContain(ar["rider.place.locate.destination.device"]);
+    expect(html).toContain('data-locate-order="map,device"');
     expect(reads).toBe(0);
   });
 

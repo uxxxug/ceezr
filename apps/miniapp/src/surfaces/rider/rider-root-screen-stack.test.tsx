@@ -294,8 +294,9 @@ describe("RiderRoot — تبويباتُ الجذرِ", () => {
     expect(SOURCE).toContain('case "rides":');
     expect(SOURCE).toContain('case "support":');
     expect(SOURCE).toContain('case "account":');
-    expect(SOURCE).toContain('const onOpenHistory = () => selectRootTab("rides");');
-    expect(SOURCE).toContain('const onOpenAccount = () => selectRootTab("account");');
+    // `WR-51` (ADR 0313): «رحلاتي» و«حسابي» تبويبانِ فقط — لا يُكرَّرانِ زرَّينِ في الرئيسيّة.
+    expect(SOURCE).not.toContain("onOpenHistory={");
+    expect(SOURCE).not.toContain("onOpenAccount={");
     expect(SOURCE).toContain('onOpenSupport={() => selectRootTab("support")}');
     expect(SOURCE).not.toContain("setBrowsed");
     expect(SOURCE).not.toContain("setAccount");

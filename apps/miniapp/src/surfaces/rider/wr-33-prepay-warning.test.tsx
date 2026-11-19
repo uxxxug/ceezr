@@ -36,7 +36,9 @@ const recordFetch = async (path: string, init: Record<string, unknown>) => {
 };
 
 const { RequestForm } = await import("./quote/QuoteScreen.tsx");
-const { PREPAY_WARNING_LINE_KEYS } = await import("./quote/PrepayWarningGate.tsx");
+const { PREPAY_WARNING_DETAIL_KEYS, PREPAY_WARNING_LINE_KEYS } = await import(
+  "./quote/PrepayWarningGate.tsx"
+);
 const { requestByService } = await import("./search/request-by-service.ts");
 const { rideErrorKey, isRetryableRideError } = await import("./search/search-view.ts");
 
@@ -133,7 +135,7 @@ const ARABIC_LINES = PREPAY_WARNING_LINE_KEYS.map((key) => (ar as Record<string,
 
 describe("WR-33 — التنبيهُ فوقَ زرِّ الإرسال، والزرُّ إقرارُه (مشوارٌ وتوصيل)", () => {
   for (const service of ["transport", "delivery"] as const) {
-    it(`${service}: التنبيهُ بنقاطِه الأربعِ قبلَ الزرّ، والزرُّ «فهمت — أرسل الطلب» يُرسِلُ بالإقرار`, () => {
+    it(`${service}: التنبيهُ بنقاطِه الثلاثِ قبلَ الزرّ، والزرُّ «تأكيد وإرسال الطلب» يُرسِلُ بالإقرار (WR-51)`, () => {
       const spy: Spy = { requests: [] };
       const tree = RequestForm(props(service, spy) as never);
       const html = renderToStaticMarkup(tree as never);
@@ -149,7 +151,7 @@ describe("WR-33 — التنبيهُ فوقَ زرِّ الإرسال، والز
       }
       const submitAt = html.indexOf('class="qt__submit"');
       expect(submitAt).toBeGreaterThan(cursor);
-      expect(html.indexOf(ar["rider.quote.prepay.confirm"])).toBeGreaterThan(submitAt);
+      expect(html.indexOf(ar["rider.quote.prepay.confirm"], submitAt)).toBeGreaterThan(submitAt);
 
       const submit = find(tree, (n) => n.props.className === "qt__submit");
       expect(submit).toBeTruthy();
@@ -196,13 +198,21 @@ describe("WR-33 — التنبيهُ فوقَ زرِّ الإرسال، والز
     for (const dict of [ar, en, ur] as Record<string, string>[]) {
       for (const key of keys) expect((dict[key] ?? "").trim().length).toBeGreaterThan(0);
     }
+    // `WR-51` — نصُّ التوجيهِ حرفيّاً في السطورِ الظاهرة، وحدودُ المسؤوليّةِ باقيةٌ في التفاصيلِ المطويّة.
     const arabic = ARABIC_LINES.join(" ");
-    expect(arabic).toContain("لا تحوّل أي مبلغ مقدمًا");
-    expect(arabic).toContain("السائق");
-    expect(arabic).toContain("لا تطلب منك");
-    expect(arabic).toContain("ولا تستلم");
-    expect(arabic).toContain("لا تتحمّل مسؤولية");
-    expect(arabic).toContain("أبلغنا");
+    expect(arabic).toContain("لا تحوّل أي مبلغ مقدماً للسائق أو لأي شخص.");
+    expect(arabic).toContain("وصلة لا تطلب التحويلات المسبقة ولا تستلمها.");
+    expect(arabic).toContain("إذا طلب منك أحد ذلك، أبلغ الدعم.");
+    const detail = PREPAY_WARNING_DETAIL_KEYS.map(
+      (key) => (ar as Record<string, string>)[key],
+    ).join(" ");
+    expect(detail).toContain("لا تتحمّل مسؤولية");
+    for (const dict of [ar, en, ur] as Record<string, string>[]) {
+      for (const key of [...PREPAY_WARNING_DETAIL_KEYS, "rider.quote.prepay.more"]) {
+        expect((dict[key] ?? "").trim().length).toBeGreaterThan(0);
+      }
+    }
+    expect(ar["rider.quote.prepay.confirm"]).toBe("تأكيد وإرسال الطلب");
     // كلُّ نقطةٍ قصيرةٌ تُقرَأُ على الهاتفِ بنظرة — لا فقرةٌ طويلةٌ يضيعُ فيها التنبيه.
     for (const line of ARABIC_LINES) expect((line ?? "").length).toBeLessThanOrEqual(90);
   });

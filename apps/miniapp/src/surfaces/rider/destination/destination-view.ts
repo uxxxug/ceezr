@@ -388,3 +388,60 @@ export function locateIntent(
   }
   return { kind: "confirmReplace", label: accepted.presetLabel };
 }
+
+// ─── `WR-51` (ADR 0313) — ترتيبُ خياراتِ التحديدِ بحسبِ الغرض ───────────────────
+
+/** ما تسألُ عنه شاشةُ التحديد — مرآةُ `DestinationPurpose` كي يبقى الحكمُ نقيّاً قابلاً للاختبار. */
+export type LocatePurpose = "destination" | "pickup" | "deliveryPickup" | "deliveryDropoff";
+export type LocateAction = "device" | "map";
+
+export interface LocateActions {
+  /** الأوّلُ يُرسَمُ أعلى. */
+  readonly order: readonly [LocateAction, LocateAction];
+  readonly deviceKey: string;
+  readonly mapKey: string;
+}
+
+/**
+ * نقطةُ الانطلاقِ (والاستلامُ في التوصيل) يغلبُ أن تكونَ حيثُ الراكبُ: «استخدم موقعي الحالي» أوّلاً.
+ * والوجهةُ (والتسليمُ) يغلبُ ألّا تكونَ حيثُ هو: «حدّد على الخريطة» أوّلاً. **لا يُنقَلُ ترتيبُ
+ * إحداهما إلى الأخرى آليّاً**، ولا يُفترَضُ أنَّ موقعَ الجهازِ ينتقلُ بينَ النقطتين — فكلُّ قراءةٍ بضغطة.
+ */
+export function locateActions(purpose: LocatePurpose): LocateActions {
+  switch (purpose) {
+    case "pickup":
+      return {
+        order: ["device", "map"],
+        deviceKey: "rider.place.locate.pickup.device",
+        mapKey: "rider.place.locate.pickup.map",
+      };
+    case "deliveryPickup":
+      return {
+        order: ["device", "map"],
+        deviceKey: "rider.place.locate.deliveryPickup.device",
+        mapKey: "rider.place.locate.deliveryPickup.map",
+      };
+    case "deliveryDropoff":
+      return {
+        order: ["map", "device"],
+        deviceKey: "rider.place.locate.deliveryDropoff.device",
+        mapKey: "rider.place.locate.deliveryDropoff.map",
+      };
+    default:
+      return {
+        order: ["map", "device"],
+        deviceKey: "rider.place.locate.destination.device",
+        mapKey: "rider.place.locate.destination.map",
+      };
+  }
+}
+
+/**
+ * الإحداثيّاتُ في التفاصيلِ التقنيّة **موسومةً** «خطُّ العرض» ثمَّ «خطُّ الطول» — فلا يُقرأُ أحدُهما
+ * مكانَ الآخر. الترتيبُ نفسُه ترتيبُ السلكِ (`lat` ثمَّ `lng`).
+ */
+export function pointDetailsText(t: (key: string) => string, lat: number, lng: number): string {
+  return t("rider.place.tech.point")
+    .replace("{lat}", lat.toFixed(5))
+    .replace("{lng}", lng.toFixed(5));
+}

@@ -19,13 +19,29 @@
  *   ٤) لا نصَّ ثابتاً ههنا: السطرُ يأتي مُترجَماً من الشاشةِ (القسم 9.11).
  */
 
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { createContext, type ReactNode, useContext, useEffect, useRef, useState } from "react";
 import {
   type GuideDirection,
   measureGuideTarget,
   showsJump,
   watchGuideLayout,
 } from "./guide-direction.ts";
+
+/**
+ * `WR-51` (ADR 0313) — سياسةُ الإرشادِ لسطحٍ كامل: هل تُعرَضُ الأسهمُ أصلاً (لمستخدمٍ جديدٍ وحدَه)،
+ * وهل يُرسَمُ شريطُ «الخطوة التالية» العائمُ الذي يغطّي المحتوى، وزرُّ إخفائها. بلا مزوِّدٍ تبقى
+ * السياسةُ القديمةُ كما هي (التسجيلُ يحكمُها بنفسِه).
+ */
+export interface GuidePolicy {
+  readonly enabled: boolean;
+  readonly floating: boolean;
+  readonly onDismiss?: () => void;
+  readonly dismissLabel?: string;
+}
+
+const DEFAULT_GUIDE_POLICY: GuidePolicy = { enabled: true, floating: true };
+
+export const GuidePolicyContext = createContext<GuidePolicy>(DEFAULT_GUIDE_POLICY);
 
 export interface GuideArrowProps {
   /** هل هذا الهدفُ هوَ الخطوةُ التاليةُ الآن؟ */
@@ -70,12 +86,15 @@ const JUMP_PATHS = [
 ] as const;
 
 export function GuideArrow({
-  active,
+  active: requested,
   label,
   jumpLabel,
   scrollOnShow = true,
   children,
 }: GuideArrowProps) {
+  const policy = useContext(GuidePolicyContext);
+  // الإرشادُ معطَّلٌ للسطح ⇒ السهمُ صامتٌ كأنّه غيرُ نشط: الهدفُ يُرسَمُ كما هو بلا لافتةٍ ولا شريط.
+  const active = requested && policy.enabled;
   const wrapper = useRef<HTMLDivElement | null>(null);
   const [direction, setDirection] = useState<GuideDirection>("visible");
   const wasActive = useRef(false);
@@ -102,13 +121,23 @@ export function GuideArrow({
   return (
     <div
       ref={wrapper}
-      className={`guide${active && !missing ? " guide--on" : ""}`}
+      className={`guide${active && !missing ? " guide--on" : ""}${policy.floating ? "" : " guide--quiet"}`}
       data-guide={active}
       data-guide-direction={active ? direction : undefined}
     >
       {active && !missing ? (
         <p className="guide__cue" role="status">
           <span className="guide__label">{label}</span>
+          {policy.onDismiss === undefined ? null : (
+            <button
+              type="button"
+              className="guide__dismiss"
+              aria-label={policy.dismissLabel}
+              onClick={policy.onDismiss}
+            >
+              ×
+            </button>
+          )}
           <svg
             className="guide__arrow"
             viewBox="0 0 24 24"
@@ -129,7 +158,7 @@ export function GuideArrow({
         </p>
       ) : null}
       {children}
-      {active && showsJump(direction) && jump !== undefined ? (
+      {active && policy.floating && showsJump(direction) && jump !== undefined ? (
         <button
           type="button"
           className={`guide__jump ${jump.modifier}`}

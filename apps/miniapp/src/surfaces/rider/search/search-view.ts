@@ -257,3 +257,57 @@ export function scheduledMomentText(
     return text;
   });
 }
+
+// ─── `WR-51` (ADR 0313) — عنوانُ الحالةِ الصادق، ورقمُ الطلب، وعمرُ آخرِ قراءة ───────────
+
+/**
+ * عنوانُ شاشةِ الانتظارِ **بما حدثَ فعلاً** لا بما يُرجى: لا يُقالُ «يبحث عن سائق» قبلَ أن يبدأَ
+ * التوزيعُ. قبلَ أوّلِ قراءةٍ ⇒ «سُجِّل الطلب»؛ و`silent` ⇒ «جارٍ إرسالُه للسائقين»؛ وما بعدَ الإعلانِ
+ * ⇒ «أُرسِل، بانتظارِ قبولِ سائق»؛ وغيرُ البحثِ يُقالُ بحالتِه كما كانَ (`rideStatusKey`).
+ */
+export function searchHeadlineKey(
+  view: { readonly status: string; readonly phase: string } | null,
+): string {
+  if (view === null) return "rider.search.headline.registered";
+  if (view.status !== "searching") return rideStatusKey(view.status);
+  switch (view.phase) {
+    case "silent":
+      return "rider.search.headline.dispatching";
+    case "announced":
+    case "widened":
+      return "rider.search.headline.awaiting";
+    case "escalated":
+      return "rider.search.headline.escalated";
+    default:
+      return "rider.search.headline.registered";
+  }
+}
+
+/**
+ * رقمٌ مرجعيٌّ قصيرٌ يقرؤه الراكبُ للدعم — **مشتقٌّ** من معرّفِ الطلبِ الذي أعادَه الخادمُ (فلا يُولَدُ
+ * قبلَ تأكيدِ الإنشاء)، وبادئتُه تكفي للبحثِ عنه. معرّفٌ بلا محارفَ صالحةٍ ⇒ `null` فلا يُعرَضُ سطرٌ.
+ */
+export function orderReference(orderId: string): string | null {
+  const clean = orderId.replace(/[^0-9a-zA-Z]/g, "").toUpperCase();
+  if (clean.length < 8) return clean.length === 0 ? null : clean;
+  return `${clean.slice(0, 4)}-${clean.slice(4, 8)}`;
+}
+
+/** عمرُ آخرِ قراءةٍ ناجحةٍ بالثواني — لا سالبَ إن تقدّمَت ساعةُ القياسِ على ساعةِ الرسم. */
+export function secondsSinceReading(measuredAtMs: number, nowMs: number): number {
+  return Math.max(0, Math.floor((nowMs - measuredAtMs) / 1000));
+}
+
+/**
+ * سطرُ «آخر تحديث» — ثوانٍ ثمَّ دقائق. يُعرَضُ دائماً بجوارِ الحالةِ كي لا تُقرأَ لقطةٌ قديمةٌ حاضراً.
+ */
+export function lastUpdateText(
+  t: (key: string) => string,
+  measuredAtMs: number,
+  nowMs: number,
+): string {
+  const seconds = secondsSinceReading(measuredAtMs, nowMs);
+  if (seconds < 5) return t("rider.search.updated.justNow");
+  if (seconds < 60) return t("rider.search.updated.seconds").replace("{seconds}", String(seconds));
+  return t("rider.search.updated.minutes").replace("{minutes}", String(Math.floor(seconds / 60)));
+}
