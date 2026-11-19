@@ -10,6 +10,7 @@
 
 import { afterAll, beforeAll, describe, expect, it } from "bun:test";
 import { createSql, type Sql } from "../../packages/infrastructure/db/client.ts";
+import { createOrderChatStore } from "../../packages/infrastructure/messaging/order-chat-store.ts";
 import {
   type ActiveCityHandle,
   ensureActiveCity,
@@ -481,6 +482,136 @@ describeIf("WR-04 — محادثةُ طرفَي الطلبِ على قاعدةٍ
     } finally {
       await sql`update users set language_code = 'ar' where telegram_id in (${RIDER_TG}, ${DRIVER_TG})`;
     }
+  });
+
+  it("WR-53: الحذفُ لدى الجميعِ والردُّ عبرَ محوِّلِ المتجر — يراه الطرفانِ محذوفاً ومقتبَساً", async () => {
+    await clearOrders();
+    const orderId = await seedOrder("transport", true);
+    const store = createOrderChatStore(sql);
+    const first = await store.post({
+      telegramUserId: String(RIDER_TG),
+      orderId,
+      clientMessageId: crypto.randomUUID(),
+      body: "عند البوابة 4",
+    });
+    if (!first.ok) throw new Error("post");
+    // ردُّ السائقِ على رسالةِ الراكب.
+    const reply = await store.post({
+      telegramUserId: String(DRIVER_TG),
+      orderId,
+      clientMessageId: crypto.randomUUID(),
+      body: "تمام، دقيقتين",
+      replyToSeq: first.value.message.seq,
+    });
+    if (!reply.ok) throw new Error("reply");
+    expect(reply.value.message.replyTo).toEqual({
+      seq: first.value.message.seq,
+      mine: false,
+      kind: "text",
+      body: "عند البوابة 4",
+    });
+    // ردٌّ على تسلسلٍ مجهولٍ يُحفَظُ رسالةً بلا اقتباسٍ (لا يُسقِطُها).
+    const orphan = await store.post({
+      telegramUserId: String(DRIVER_TG),
+      orderId,
+      clientMessageId: crypto.randomUUID(),
+      body: "؟",
+      replyToSeq: 9999,
+    });
+    expect(orphan.ok && orphan.value.message.replyTo).toBeNull();
+
+    // السائقُ لا يحذفُ رسالةَ الراكب؛ والراكبُ يحذفُها؛ والإعادةُ مكرَّرةٌ لا خطأ.
+    const foreign = await store.deleteMessage({
+      telegramUserId: String(DRIVER_TG),
+      orderId,
+      messageId: first.value.message.id,
+    });
+    expect(foreign.ok).toBe(false);
+    expect(!foreign.ok && foreign.error).toEqual({ rejection: "MESSAGE_NOT_FOUND" });
+    const deleted = await store.deleteMessage({
+      telegramUserId: String(RIDER_TG),
+      orderId,
+      messageId: first.value.message.id,
+    });
+    expect(deleted.ok && deleted.value).toEqual({
+      status: "deleted",
+      seq: first.value.message.seq,
+    });
+    const again = await store.deleteMessage({
+      telegramUserId: String(RIDER_TG),
+      orderId,
+      messageId: first.value.message.id,
+    });
+    expect(again.ok && again.value.status).toBe("duplicate");
+
+    const view = await store.list({
+      telegramUserId: String(DRIVER_TG),
+      orderId,
+      afterSeq: 0,
+      limit: 60,
+      tail: true,
+    });
+    if (!view.ok) throw new Error("list");
+    const gone = view.value.messages.find((m) => m.seq === first.value.message.seq);
+    expect(gone?.kind).toBe("deleted");
+    expect(gone?.body).toBe("");
+    expect(JSON.stringify(view.value)).not.toContain("البوابة");
+    expect(view.value.deletedSeqs).toEqual([first.value.message.seq]);
+    expect(view.value.deleteWindowSeconds).toBe(86_400);
+    const quoted = view.value.messages.find((m) => m.seq === reply.value.message.seq);
+    expect(quoted?.replyTo).toMatchObject({
+      seq: first.value.message.seq,
+      kind: "deleted",
+      body: "",
+    });
+
+    // خارجَ النافذةِ لا حذف، وسطرُ المكالمةِ لا يُحذَف.
+    const old = await store.post({
+      telegramUserId: String(RIDER_TG),
+      orderId,
+      clientMessageId: crypto.randomUUID(),
+      body: "قديمة",
+    });
+    if (!old.ok) throw new Error("old");
+    await sql`update order_messages set created_at = now() - interval '25 hours' where id = ${old.value.message.id}::uuid`;
+    const late = await store.deleteMessage({
+      telegramUserId: String(RIDER_TG),
+      orderId,
+      messageId: old.value.message.id,
+    });
+    expect(!late.ok && late.error).toEqual({ rejection: "MESSAGE_NOT_DELETABLE" });
+  });
+
+  it("WR-53: الحضورُ يظهرُ للطرفِ الآخرِ ويغيبُ بإعلانِ الغياب", async () => {
+    await clearOrders();
+    const orderId = await seedOrder("transport", true);
+    const store = createOrderChatStore(sql);
+    const read = async () => {
+      const view = await store.list({
+        telegramUserId: String(RIDER_TG),
+        orderId,
+        afterSeq: 0,
+        limit: 1,
+      });
+      if (!view.ok) throw new Error("list");
+      return view.value.counterpart.active;
+    };
+    expect(await read()).toBe(false);
+    const on = await store.touchPresence({
+      telegramUserId: String(DRIVER_TG),
+      orderId,
+      active: true,
+    });
+    expect(on.ok).toBe(true);
+    expect(await read()).toBe(true);
+    await store.touchPresence({ telegramUserId: String(DRIVER_TG), orderId, active: false });
+    expect(await read()).toBe(false);
+    const stranger = await store.touchPresence({
+      telegramUserId: String(STRANGER_TG),
+      orderId,
+      active: true,
+    });
+    expect(!stranger.ok && stranger.error).toEqual({ rejection: "CHAT_NOT_FOUND" });
   });
 
   // آخرُ القياساتِ عمداً: المحوُ يُجهِّلُ حسابَ الراكبة.

@@ -200,7 +200,7 @@ async function claimDue(orderId: string): Promise<Payload[]> {
 }
 
 describeIf("WR-04 — تنبيهُ رسالةِ المحادثةِ الجديدةِ للطرفِ الآخر (ADR 0267)", () => {
-  it("رسالةُ الراكبِ تودعُ تنبيهاً واحداً للسائقِ مؤجَّلاً، بلا نصِّ الرسالةِ في الحمولة", async () => {
+  it("رسالةُ الراكبِ تودعُ تنبيهاً واحداً للسائقِ فوراً (غائبٌ عن المحادثة)، بلا نصِّ الرسالةِ في الحمولة", async () => {
     await clearOrders();
     const orderId = await seedOrder("transport", true);
     const body = "أنا عند البوابة الشمالية رقم 7";
@@ -219,8 +219,27 @@ describeIf("WR-04 — تنبيهُ رسالةِ المحادثةِ الجديد�
       seq: (sent.message as Payload).seq,
     });
     expect(JSON.stringify(row?.payload)).not.toContain("البوابة");
-    // مؤجَّلٌ بالإعدادِ (20 ثانيةً افتراضاً) لا فوريّ.
+    // `WR-53` — السائقُ ليسَ أمامَ المحادثة ⇒ مستحقٌّ الآن (كان 20 ثانيةً لكلِّ رسالة).
+    expect((row?.next_attempt_at.getTime() ?? 0) - Date.now()).toBeLessThan(2_000);
+  });
+
+  it("WR-53: الحاضرُ أمامَ المحادثةِ يُمهَلُ 20 ثانيةً فيُطوى الإشعارُ إن قرأ", async () => {
+    await clearOrders();
+    const orderId = await seedOrder("transport", true);
+    const [presence] = await sql<{ result: Payload }[]>`
+      select touch_order_chat_presence(${DRIVER_TG}::bigint, ${orderId}::uuid, true) as result`;
+    expect(presence?.result.ok).toBe(true);
+    await post(RIDER_TG, orderId, crypto.randomUUID(), "وصلت");
+    const [row] = await notices(orderId);
     expect((row?.next_attempt_at.getTime() ?? 0) - Date.now()).toBeGreaterThan(10_000);
+
+    // غابَ (أغلقَ المحادثة) ⇒ الرسالةُ التاليةُ بعدَ تسليمِ الأولى تُبلَّغُ ولا تسقط.
+    await sql`select touch_order_chat_presence(${DRIVER_TG}::bigint, ${orderId}::uuid, false)`;
+    await sql`update notification_outbox set status = 'delivered', delivered_at = now() - interval '40 seconds', delivered_message_id = 'm' where id = ${row?.id ?? ""}::uuid`;
+    await post(RIDER_TG, orderId, crypto.randomUUID(), "أنا أمام الباب");
+    const rows = await notices(orderId);
+    expect(rows).toHaveLength(2);
+    expect((rows[1]?.next_attempt_at.getTime() ?? 0) - Date.now()).toBeLessThan(2_000);
   });
 
   it("رسائلُ متتاليةٌ قبلَ الإرسالِ تُطوى في تنبيهٍ واحد، وإعادةُ الإرسالِ لا تُنبِّه", async () => {
@@ -243,20 +262,43 @@ describeIf("WR-04 — تنبيهُ رسالةِ المحادثةِ الجديد�
     expect(rows.map((r) => r.payload.recipient_role).sort()).toEqual(["driver", "rider"]);
   });
 
-  it("بعدَ تنبيهٍ مُسلَّمٍ لا تنبيهَ ثانٍ داخلَ مهلةِ التهدئة، وبعدَها يعودُ", async () => {
+  it("WR-53: بعدَ تنبيهٍ مُسلَّمٍ لا تسقطُ الرسالةُ التالية — تُؤجَّلُ إلى انقضاءِ الفاصلِ وتُطوى معها ما بعدَها", async () => {
     await clearOrders();
     const orderId = await seedOrder("transport", true);
     await post(RIDER_TG, orderId, crypto.randomUUID(), "الأولى");
     const [first] = await notices(orderId);
     await sql`update notification_outbox set status = 'delivered', delivered_at = now(), delivered_message_id = 'm' where id = ${first?.id ?? ""}::uuid`;
-    await post(RIDER_TG, orderId, crypto.randomUUID(), "الثانية");
-    expect(await notices(orderId)).toHaveLength(1);
-
-    await sql`update notification_outbox set delivered_at = now() - interval '10 minutes' where id = ${first?.id ?? ""}::uuid`;
-    const third = await post(RIDER_TG, orderId, crypto.randomUUID(), "الثالثة");
+    const second = await post(RIDER_TG, orderId, crypto.randomUUID(), "الثانية");
+    await post(RIDER_TG, orderId, crypto.randomUUID(), "الثالثة");
     const rows = await notices(orderId);
+    // كانت التهدئةُ (120 ثانية) تُسقِطُ الثانيةَ والثالثةَ بلا إشعار.
     expect(rows).toHaveLength(2);
-    expect(rows[1]?.payload.seq).toBe((third.message as Payload).seq);
+    expect(rows[1]?.status).toBe("pending");
+    expect(rows[1]?.payload.seq).toBe((second.message as Payload).seq);
+    const wait = (rows[1]?.next_attempt_at.getTime() ?? 0) - Date.now();
+    expect(wait).toBeGreaterThan(20_000);
+    expect(wait).toBeLessThanOrEqual(31_000);
+  });
+
+  it("WR-53: حذفُ الرسالةِ قبلَ إشعارِها يُلغي الإشعارَ ويمحو محتواها", async () => {
+    await clearOrders();
+    const orderId = await seedOrder("transport", true);
+    await sql`select touch_order_chat_presence(${DRIVER_TG}::bigint, ${orderId}::uuid, true)`;
+    const sent = await post(RIDER_TG, orderId, crypto.randomUUID(), "رقمي 0500000000");
+    const id = String((sent.message as Payload).id);
+    // السائقُ لا يحذفُ رسالةَ الراكب.
+    const [foreign] = await sql<{ result: Payload }[]>`
+      select delete_order_message(${DRIVER_TG}::bigint, ${orderId}::uuid, ${id}::uuid) as result`;
+    expect(foreign?.result).toMatchObject({ ok: false, error: "MESSAGE_NOT_FOUND" });
+    const [own] = await sql<{ result: Payload }[]>`
+      select delete_order_message(${RIDER_TG}::bigint, ${orderId}::uuid, ${id}::uuid) as result`;
+    expect(own?.result).toMatchObject({ ok: true, status: "deleted" });
+    const [row] = await notices(orderId);
+    expect(row?.status).toBe("canceled");
+    const [stored] = await sql<{ body: string; deleted_at: Date | null }[]>`
+      select body, deleted_at from order_messages where id = ${id}::uuid`;
+    expect(stored?.body).toBe("·");
+    expect(stored?.deleted_at).not.toBeNull();
   });
 
   it("المُطالِبُ يُرفِقُ محادثةَ المستقبِلِ ولغتَه وطورَ الطلب، و`read` إن قرأَها داخلَ التطبيق", async () => {
@@ -273,7 +315,7 @@ describeIf("WR-04 — تنبيهُ رسالةِ المحادثةِ الجديد�
       recipient_role: "driver",
     });
 
-    // تنبيهٌ ثانٍ (بعدَ التهدئة) قرأَ السائقُ رسالتَه قبلَ موعدِه ⇒ `read: true`.
+    // تنبيهٌ ثانٍ (بعدَ الفاصل) قرأَ السائقُ رسالتَه قبلَ موعدِه ⇒ `read: true`.
     await sql`update notification_outbox set delivered_at = now() - interval '10 minutes' where order_id = ${orderId}::uuid`;
     const sent = await post(RIDER_TG, orderId, crypto.randomUUID(), "أنا هنا");
     const seq = Number((sent.message as Payload).seq);

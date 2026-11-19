@@ -97,7 +97,7 @@ import { isSurfaceVisible } from "../../../system/surface-visibility.ts";
 import { TRUTH_AGE_UNKNOWN_KEY, TRUTH_SOURCE_KEYS, truthAge } from "../../../system/truth.ts";
 import { Glyph } from "../../../system/ui/icons.tsx";
 import { vehicleTypeText } from "../../../system/vehicle-type.ts";
-import { OrderChat } from "../../chat/OrderChat.tsx";
+import { chatActionLabels, OrderChat } from "../../chat/OrderChat.tsx";
 import { RideCandidateCard } from "../search/RideCandidateCard.tsx";
 import { cancelRide as cancelViaApi } from "../search/ride-api.ts";
 import type { CancelRideResponse } from "../search/ride-contract.ts";
@@ -685,6 +685,8 @@ export function ActiveRideScreen({
               today: t("rider.active.chat.today"),
               yesterday: t("rider.active.chat.yesterday"),
               delivered: t("rider.active.chat.delivered"),
+              // بادئةٌ لا مفتاح (تُكمَّلُ بـ`actions.*`) — فلا تُقرأُ مفتاحاً في حاجزِ العقد.
+              actions: chatActionLabels(t, `rider.active.chat.`),
               call: {
                 call: t("rider.active.chat.call.call"),
                 calling: t("rider.active.chat.call.calling"),

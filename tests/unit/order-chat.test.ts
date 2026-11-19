@@ -89,6 +89,14 @@ function harness(store: Partial<OrderChatStore> = {}): Harness {
       calls.push(`read:${input.seq}`);
       return ok(undefined);
     },
+    deleteMessage: async (input) => {
+      calls.push(`delete:${input.telegramUserId}:${input.messageId}`);
+      return ok({ status: "deleted", seq: 7 });
+    },
+    touchPresence: async (input) => {
+      calls.push(`presence:${input.active}`);
+      return ok(undefined);
+    },
     ...store,
   };
   return {

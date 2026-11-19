@@ -12,6 +12,8 @@ import type {
   OrderChatLocation,
   OrderChatMediaStore,
   OrderChatMessage,
+  OrderChatMessageKind,
+  OrderChatReplyRef,
   OrderChatRole,
   OrderChatStore,
   OrderChatStoreError,
@@ -34,7 +36,44 @@ const REJECTIONS: readonly OrderChatStoreRejection[] = [
   "ATTACHMENT_INVALID",
   "ATTACHMENT_NOT_FOUND",
   "ATTACHMENT_QUOTA",
+  "MESSAGE_NOT_FOUND",
+  "MESSAGE_NOT_DELETABLE",
 ];
+
+const MESSAGE_KINDS: ReadonlySet<string> = new Set([
+  "text",
+  "location",
+  "image",
+  "voice",
+  "video",
+  "call",
+  "deleted",
+]);
+
+/** `WR-53` — مقتطفُ المردودِ عليه؛ ما لا يُقرأُ يُسقِطُ الاقتباسَ لا الرسالة. */
+export function readReplyRef(value: unknown): OrderChatReplyRef | null {
+  if (!isRecord(value)) return null;
+  const seq = readInt(value.seq);
+  if (seq === null || typeof value.mine !== "boolean" || typeof value.kind !== "string")
+    return null;
+  if (!MESSAGE_KINDS.has(value.kind)) return null;
+  return {
+    seq,
+    mine: value.mine,
+    kind: value.kind as OrderChatMessageKind,
+    body: typeof value.body === "string" ? value.body : "",
+  };
+}
+
+function readSeqList(value: unknown): number[] {
+  if (!Array.isArray(value)) return [];
+  const out: number[] = [];
+  for (const raw of value) {
+    const seq = readInt(raw);
+    if (seq !== null) out.push(seq);
+  }
+  return out;
+}
 
 type Payload = Readonly<Record<string, unknown>>;
 
@@ -120,7 +159,8 @@ export function readChatMessage(value: unknown): OrderChatMessage | null {
     kind !== "image" &&
     kind !== "voice" &&
     kind !== "video" &&
-    kind !== "call"
+    kind !== "call" &&
+    kind !== "deleted"
   ) {
     return null;
   }
@@ -145,6 +185,8 @@ export function readChatMessage(value: unknown): OrderChatMessage | null {
     kind,
     location,
     ...(kind === "image" || kind === "voice" || kind === "video" ? { attachment } : {}),
+    ...(kind === "deleted" ? { body: "" } : {}),
+    replyTo: readReplyRef(value.reply_to),
   };
 }
 
@@ -223,6 +265,7 @@ export function readChatThread(payload: Payload): OrderChatThread | null {
       role: counterpartRole,
       firstName: typeof counterpart.first_name === "string" ? counterpart.first_name : null,
       language: readLanguage(counterpart.language),
+      active: counterpart.active === true,
     },
     myLanguage: readLanguage(payload.my_language),
     messages,
@@ -231,6 +274,10 @@ export function readChatThread(payload: Payload): OrderChatThread | null {
     counterpartLastReadSeq,
     unread,
     hasOlder: payload.has_older === true,
+    deletedSeqs: readSeqList(payload.deleted_seqs),
+    ...(readInt(payload.delete_window_seconds) === null
+      ? {}
+      : { deleteWindowSeconds: readInt(payload.delete_window_seconds) as number }),
   };
 }
 
@@ -297,28 +344,35 @@ export function createOrderChatStore(sql: Sql): OrderChatStore {
       if (input.kind === "location" && location === null) {
         return err({ rejection: "LOCATION_INVALID" });
       }
+      const replyToSeq = location === null ? (input.replyToSeq ?? null) : null;
       const result =
-        location === null
+        location === null && replyToSeq !== null
           ? await call(
               sql,
-              "select post_order_message($1::bigint, $2::uuid, $3::uuid, $4::text) as result",
-              [input.telegramUserId, input.orderId, input.clientMessageId, input.body],
+              "select post_order_message_reply($1::bigint, $2::uuid, $3::uuid, $4::text, $5::bigint) as result",
+              [input.telegramUserId, input.orderId, input.clientMessageId, input.body, replyToSeq],
             )
-          : await call(
-              sql,
-              "select post_order_message_kind($1::bigint, $2::uuid, $3::uuid, 'location', null, $4::text::jsonb) as result",
-              [
-                input.telegramUserId,
-                input.orderId,
-                input.clientMessageId,
-                JSON.stringify({
-                  lat: location.lat,
-                  lng: location.lng,
-                  accuracy_m: location.accuracyM,
-                  label: location.label,
-                }),
-              ],
-            );
+          : location === null
+            ? await call(
+                sql,
+                "select post_order_message($1::bigint, $2::uuid, $3::uuid, $4::text) as result",
+                [input.telegramUserId, input.orderId, input.clientMessageId, input.body],
+              )
+            : await call(
+                sql,
+                "select post_order_message_kind($1::bigint, $2::uuid, $3::uuid, 'location', null, $4::text::jsonb) as result",
+                [
+                  input.telegramUserId,
+                  input.orderId,
+                  input.clientMessageId,
+                  JSON.stringify({
+                    lat: location.lat,
+                    lng: location.lng,
+                    accuracy_m: location.accuracyM,
+                    label: location.label,
+                  }),
+                ],
+              );
       if (!result.ok) return result;
       if (result.value.ok !== true) return err(rejectionFrom(result.value));
       const status = result.value.status;
@@ -337,6 +391,37 @@ export function createOrderChatStore(sql: Sql): OrderChatStore {
         sql,
         "select mark_order_messages_read($1::bigint, $2::uuid, $3::bigint) as result",
         [input.telegramUserId, input.orderId, input.seq],
+      );
+      if (!result.ok) return result;
+      if (result.value.ok !== true) return err(rejectionFrom(result.value));
+      return ok(undefined);
+    },
+
+    deleteMessage: async (input) => {
+      if (!TELEGRAM_ID_PATTERN.test(input.telegramUserId)) {
+        return err({ rejection: "CHAT_NOT_FOUND" });
+      }
+      const result = await call(
+        sql,
+        "select delete_order_message($1::bigint, $2::uuid, $3::uuid) as result",
+        [input.telegramUserId, input.orderId, input.messageId],
+      );
+      if (!result.ok) return result;
+      if (result.value.ok !== true) return err(rejectionFrom(result.value));
+      const status = result.value.status;
+      const seq = readInt(result.value.seq);
+      if ((status !== "deleted" && status !== "duplicate") || seq === null) return err(malformed);
+      return ok({ status, seq });
+    },
+
+    touchPresence: async (input) => {
+      if (!TELEGRAM_ID_PATTERN.test(input.telegramUserId)) {
+        return err({ rejection: "CHAT_NOT_FOUND" });
+      }
+      const result = await call(
+        sql,
+        "select touch_order_chat_presence($1::bigint, $2::uuid, $3::boolean) as result",
+        [input.telegramUserId, input.orderId, input.active],
       );
       if (!result.ok) return result;
       if (result.value.ok !== true) return err(rejectionFrom(result.value));

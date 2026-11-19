@@ -11020,3 +11020,730 @@ body {
   margin: 0;
   color: var(--tg-text-color);
 }
+
+/* ── `WR-53` (ADR 0315) — غرفةُ المحادثةِ بمعيارِ تطبيقاتِ المراسلة ─────────────────────────
+ * العطل: `.ocht__scroll` لم يكن عنصرًا مرنًا ممتدًّا، فلم تأخذِ القائمةُ `flex: 1` وطالت الغرفةُ
+ * الثابتةُ عن الشاشة، فخرجَ شريطُ التسجيلِ ومعاينةُ الصوتِ وزرُّ إرسالِها من أسفلِها (والحقلُ وحدَه
+ * كان لاصقًا). الإصلاح: أعمدةٌ صريحة — رأسٌ · تنبيهات · قائمةٌ تمتدُّ (`min-height: 0`) · حوضٌ
+ * سفليٌّ لا يغادرُ الشاشةَ أبدًا (كلُّ مسوّداتِ الإرسالِ فيه). */
+.ocht__sheet {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  padding: 0;
+  /* `clip` لا `hidden`: لا يقبلُ تمريراً برمجيّاً (تركيزُ الحقلِ أو `scrollIntoView`) يُزيحُ الرأسَ والشريط. */
+  overflow: clip;
+}
+
+.ocht__sheet .ocht__head {
+  position: relative;
+  flex: none;
+  margin: 0;
+  box-shadow: 0 1px 2px color-mix(in srgb, #000 6%, transparent);
+}
+
+.ocht__icon {
+  display: block;
+  flex: none;
+}
+
+[dir="rtl"] .ocht__icon--flip {
+  transform: scaleX(-1);
+}
+
+.ocht__banners {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 0.375rem;
+  max-block-size: 30dvh;
+  padding: 0.375rem 0.75rem 0;
+  overflow-y: auto;
+}
+
+.ocht__banners:empty {
+  display: none;
+}
+
+.ocht__sheet .ocht__scroll {
+  position: relative;
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-block-size: 0;
+  background-color: var(--tg-secondary-bg-color, var(--w-page));
+  background-image: radial-gradient(
+    color-mix(in srgb, var(--ui-brand) 9%, transparent) 1px,
+    transparent 1.5px
+  );
+  background-size: 22px 22px;
+}
+
+.ocht__sheet .ocht__list {
+  flex: 1 1 auto;
+  gap: 0.25rem;
+  min-block-size: 0;
+  max-block-size: none;
+  padding: 0.75rem 0.75rem 1rem;
+  overflow-y: auto;
+  scroll-behavior: auto;
+}
+
+.ocht__dock {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 0.5rem;
+  max-block-size: 60dvh;
+  padding: 0.5rem 0.625rem calc(0.5rem + var(--safe-bottom, 0px));
+  border-block-start: 1px solid var(--w-line);
+  background: var(--tg-bg-color);
+  overflow-y: auto;
+}
+
+.ocht__sheet .ocht__form {
+  position: static;
+  align-items: flex-end;
+  gap: 0.375rem;
+  padding: 0;
+  background: none;
+}
+
+.ocht__sheet .ocht__input {
+  min-block-size: 44px;
+  padding: 0.625rem 1rem;
+  border: 1px solid transparent;
+  border-radius: 1.375rem;
+  background: var(--w-surface);
+  font-size: var(--ui-size-body);
+}
+
+.ocht__sheet .ocht__input:focus-visible {
+  border-color: color-mix(in srgb, var(--ui-brand) 55%, transparent);
+  outline: none;
+}
+
+.ocht__sheet .ocht__send,
+.ocht__fab {
+  display: grid;
+  flex: none;
+  place-items: center;
+  inline-size: 44px;
+  block-size: 44px;
+  min-block-size: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--ui-brand);
+  color: var(--ui-brand-on, #fff);
+  cursor: pointer;
+  transition:
+    transform 120ms ease,
+    opacity 120ms ease;
+}
+
+.ocht__sheet .ocht__send:active:not(:disabled),
+.ocht__fab:active:not(:disabled) {
+  transform: scale(0.92);
+}
+
+.ocht__fab:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.ocht__fab--lg {
+  inline-size: 56px;
+  block-size: 56px;
+  box-shadow: 0 4px 14px color-mix(in srgb, #000 35%, transparent);
+}
+
+/* أزرارُ الحوضِ الدائريّة: المرفقات · الحذف · الإيقاف. */
+.ocht__sheet .ocht__attach-wrap .ocht__attach,
+.ocht__icon-btn {
+  display: grid;
+  flex: none;
+  place-items: center;
+  inline-size: 44px;
+  block-size: 44px;
+  min-block-size: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--tg-hint-color);
+  cursor: pointer;
+}
+
+.ocht__icon-btn:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.ocht__icon-btn--danger {
+  color: var(--tg-destructive-text-color);
+}
+
+.ocht__icon-btn--light {
+  color: #fff;
+}
+
+.ocht__menu-item {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+}
+
+.ocht__menu-icon {
+  display: grid;
+  place-items: center;
+  inline-size: 36px;
+  block-size: 36px;
+  border-radius: 50%;
+  color: #fff;
+}
+
+.ocht__menu-icon--image {
+  background: #7c4dff;
+}
+
+.ocht__menu-icon--video {
+  background: #e53935;
+}
+
+.ocht__menu-icon--loc {
+  background: #2e9e5b;
+}
+
+/* شريطُ التسجيل: يحلُّ محلَّ الحقلِ وفي الشاشةِ دائمًا. */
+.ocht__sheet .ocht__recorder,
+.ocht__voicebar {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  min-block-size: 52px;
+  margin: 0;
+  padding: 0.25rem;
+  border: 0;
+  border-radius: 1.625rem;
+  background: var(--w-surface);
+  min-inline-size: 0;
+}
+
+.ocht__rec-meter {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 0.5rem;
+  min-inline-size: 0;
+  padding-inline: 0.25rem;
+}
+
+.ocht__sheet .ocht__rec-dot {
+  flex: none;
+  inline-size: 10px;
+  block-size: 10px;
+  border-radius: 50%;
+  background: var(--ui-bad);
+  animation: ocht-rec-pulse 1s ease-in-out infinite;
+}
+
+.ocht__sheet .ocht__rec-time {
+  font-size: var(--ui-size-body);
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  unicode-bidi: isolate;
+}
+
+.ocht__rec-label {
+  overflow: hidden;
+  color: var(--tg-hint-color);
+  font-size: var(--ui-size-caption);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ocht__rec-wave {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 3px;
+  block-size: 22px;
+  min-inline-size: 1.5rem;
+}
+
+.ocht__rec-wave span {
+  inline-size: 3px;
+  block-size: 30%;
+  border-radius: 2px;
+  background: var(--ui-bad);
+  animation: ocht-rec-wave 900ms ease-in-out infinite;
+}
+
+.ocht__rec-wave span:nth-child(2) {
+  animation-delay: 120ms;
+}
+
+.ocht__rec-wave span:nth-child(3) {
+  animation-delay: 240ms;
+}
+
+.ocht__rec-wave span:nth-child(4) {
+  animation-delay: 360ms;
+}
+
+.ocht__rec-wave span:nth-child(5) {
+  animation-delay: 480ms;
+}
+
+@keyframes ocht-rec-pulse {
+  50% {
+    opacity: 0.25;
+  }
+}
+
+@keyframes ocht-rec-wave {
+  50% {
+    block-size: 100%;
+  }
+}
+
+.ocht__voicebar .ocht__voice {
+  flex: 1;
+  flex-wrap: nowrap;
+  min-inline-size: 0;
+  padding: 0;
+}
+
+/* المشغّلُ الصوتيّ: موجةٌ تُنقَرُ للتنقّل، وسرعةُ 1×/1.5×/2×. */
+.ocht__voice {
+  min-inline-size: min(64vw, 15rem);
+}
+
+.ocht__voice-play {
+  inline-size: 40px;
+  block-size: 40px;
+  background: var(--ui-brand);
+  color: var(--ui-brand-on, #fff);
+}
+
+.ocht__voice .ocht__voice-track {
+  position: relative;
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 2px;
+  min-inline-size: 5rem;
+  block-size: 28px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+}
+
+.ocht__voice .ocht__voice-fill {
+  display: none;
+}
+
+.ocht__wave-bar {
+  flex: 1;
+  min-inline-size: 2px;
+  max-inline-size: 4px;
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--tg-hint-color) 45%, transparent);
+}
+
+.ocht__wave-bar--on {
+  background: var(--ui-brand);
+}
+
+.ocht__voice-rate {
+  flex: none;
+  min-inline-size: 2.5rem;
+  min-block-size: 28px;
+  padding: 0 0.5rem;
+  border: 0;
+  border-radius: var(--r-pill);
+  background: color-mix(in srgb, var(--ui-brand) 16%, transparent);
+  color: var(--tg-text-color);
+  font: inherit;
+  font-size: var(--ui-size-caption);
+  font-weight: 800;
+  cursor: pointer;
+}
+
+/* الفقاعات. */
+.ocht__sheet .ocht__msg {
+  max-inline-size: 82%;
+  padding: 0.4375rem 0.6875rem 0.3125rem;
+  border-radius: 1.125rem;
+  box-shadow: 0 1px 1.5px color-mix(in srgb, #000 12%, transparent);
+  user-select: text;
+  -webkit-touch-callout: none;
+}
+
+.ocht__sheet .ocht__msg--theirs {
+  border: 0;
+  background: var(--tg-bg-color);
+}
+
+.ocht__sheet .ocht__msg--mine {
+  background: color-mix(in srgb, var(--ui-brand) 20%, var(--tg-bg-color));
+}
+
+.ocht__sheet .ocht__msg--cont {
+  margin-block-start: -0.125rem;
+}
+
+.ocht__msg .ocht__tick {
+  display: inline-flex;
+  align-items: center;
+}
+
+.ocht__msg--flash {
+  animation: ocht-flash 1.2s ease-out;
+}
+
+@keyframes ocht-flash {
+  0%,
+  40% {
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--ui-brand) 55%, transparent);
+  }
+}
+
+.ocht__msg--deleted {
+  background: transparent;
+  box-shadow: none;
+  border: 1px dashed var(--w-line);
+}
+
+.ocht__sheet .ocht__msg--deleted.ocht__msg--mine,
+.ocht__sheet .ocht__msg--deleted.ocht__msg--theirs {
+  background: color-mix(in srgb, var(--tg-bg-color) 70%, transparent);
+  box-shadow: none;
+}
+
+.ocht__deleted {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  color: var(--tg-hint-color);
+}
+
+/* الاقتباس: في الفقاعةِ وفوقَ الحقل. */
+.ocht__quote,
+.ocht__replybar-ref {
+  display: flex;
+  flex-direction: column;
+  min-inline-size: 0;
+  max-inline-size: 100%;
+  padding: 0.25rem 0.5rem;
+  border: 0;
+  border-inline-start: 3px solid var(--ui-brand);
+  border-radius: 0.5rem;
+  background: color-mix(in srgb, var(--ui-brand) 10%, transparent);
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  white-space: normal;
+  cursor: pointer;
+}
+
+.ocht__quote {
+  margin-block-end: 0.25rem;
+}
+
+.ocht__quote-who {
+  color: var(--tg-accent-text-color);
+  font-size: var(--ui-size-caption);
+  font-weight: 800;
+}
+
+.ocht__quote-text {
+  overflow: hidden;
+  color: var(--tg-subtitle-text-color, var(--tg-hint-color));
+  font-size: var(--ui-size-caption);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ocht__replybar {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding-inline-start: 0.5rem;
+  color: var(--tg-accent-text-color);
+}
+
+.ocht__replybar-ref {
+  flex: 1;
+  background: var(--w-surface);
+}
+
+/* «إلى الأسفل» دائريٌّ بعدّاد. */
+.ocht__sheet .ocht__jump,
+[dir="rtl"] .ocht__sheet .ocht__jump {
+  display: grid;
+  place-items: center;
+  inset-block-end: 0.75rem;
+  inset-inline-start: auto;
+  inset-inline-end: 0.75rem;
+  translate: none;
+  inline-size: 44px;
+  block-size: 44px;
+  min-block-size: 44px;
+  padding: 0;
+  border-radius: 50%;
+  background: var(--tg-bg-color);
+  color: var(--tg-text-color);
+  box-shadow: 0 2px 8px color-mix(in srgb, #000 22%, transparent);
+}
+
+.ocht__jump-count {
+  position: absolute;
+  inset-block-start: -6px;
+  inset-inline-end: -4px;
+  min-inline-size: 20px;
+  padding: 0 5px;
+  border-radius: var(--r-pill);
+  background: var(--ui-brand);
+  color: var(--ui-brand-on, #fff);
+  font-size: 0.6875rem;
+  line-height: 20px;
+}
+
+.ocht__toast {
+  position: absolute;
+  inset-block-end: 0.75rem;
+  inset-inline: 0;
+  inline-size: max-content;
+  max-inline-size: 80%;
+  margin: 0 auto;
+  padding: 0.375rem 0.875rem;
+  border-radius: var(--r-pill);
+  background: color-mix(in srgb, #000 78%, transparent);
+  color: #fff;
+  font-size: var(--ui-size-caption);
+}
+
+/* الرأس: «متّصل» و«يكتب…». */
+.ocht__avatar {
+  position: relative;
+}
+
+.ocht__avatar--online::after {
+  position: absolute;
+  inset-block-end: 1px;
+  inset-inline-end: 1px;
+  inline-size: 11px;
+  block-size: 11px;
+  border: 2px solid var(--tg-header-bg-color, var(--w-surface));
+  border-radius: 50%;
+  background: var(--ui-ok);
+  content: "";
+}
+
+.ocht__online {
+  color: var(--tg-accent-text-color);
+  font-weight: 700;
+}
+
+.ocht__head-typing {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  color: var(--tg-accent-text-color);
+  font-weight: 700;
+}
+
+.ocht__typing-dots {
+  display: inline-flex;
+  gap: 3px;
+}
+
+.ocht__typing-dots span {
+  inline-size: 5px;
+  block-size: 5px;
+  border-radius: 50%;
+  background: currentColor;
+  animation: ocht-typing 1s ease-in-out infinite;
+}
+
+.ocht__typing-dots span:nth-child(2) {
+  animation-delay: 150ms;
+}
+
+.ocht__typing-dots span:nth-child(3) {
+  animation-delay: 300ms;
+}
+
+@keyframes ocht-typing {
+  0%,
+  60%,
+  100% {
+    opacity: 0.3;
+    transform: translateY(0);
+  }
+  30% {
+    opacity: 1;
+    transform: translateY(-3px);
+  }
+}
+
+.ocht__sheet .ocht__call {
+  display: grid;
+  place-items: center;
+  inline-size: 44px;
+  block-size: 44px;
+  padding: 0;
+  border-radius: 50%;
+}
+
+.ocht__closed {
+  padding: 0.5rem;
+  text-align: center;
+}
+
+/* معاينةُ الصورةِ والفيديو بملءِ الغرفة. */
+.ocht__preview {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  background: #000;
+  color: #fff;
+}
+
+.ocht__preview-bar {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 0.5rem;
+  padding: calc(0.5rem + var(--safe-top, 0px)) 0.5rem 0.5rem;
+}
+
+.ocht__preview-title {
+  font-weight: 800;
+}
+
+.ocht__preview-stage {
+  display: grid;
+  flex: 1;
+  place-items: center;
+  min-block-size: 0;
+  padding: 0.5rem;
+  overflow: hidden;
+}
+
+.ocht__preview .ocht__draft-img {
+  max-inline-size: 100%;
+  max-block-size: 100%;
+  border-radius: 0;
+  object-fit: contain;
+}
+
+.ocht__preview .ocht__video {
+  max-inline-size: 100%;
+  max-block-size: 100%;
+}
+
+.ocht__preview-foot {
+  display: flex;
+  flex: none;
+  justify-content: flex-end;
+  padding: 0.75rem 1rem calc(0.75rem + var(--safe-bottom, 0px));
+}
+
+/* قائمةُ الرسالة: ورقةٌ من الأسفل. */
+.ocht__actions-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 6;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+}
+
+.ocht__actions-backdrop {
+  position: absolute;
+  inset: 0;
+  padding: 0;
+  border: 0;
+  background: color-mix(in srgb, #000 40%, transparent);
+  cursor: default;
+}
+
+.ocht__actions {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 0.125rem;
+  padding: 0.75rem 0.5rem calc(0.5rem + var(--safe-bottom, 0px));
+  border-start-start-radius: 1.25rem;
+  border-start-end-radius: 1.25rem;
+  background: var(--tg-bg-color);
+  animation: ocht-sheet-in 160ms ease-out;
+}
+
+.ocht__actions-preview {
+  display: -webkit-box;
+  margin: 0 0.75rem 0.375rem;
+  overflow: hidden;
+  color: var(--tg-hint-color);
+  font-size: var(--ui-size-caption);
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.ocht__actions-confirm {
+  margin: 0 0.75rem 0.5rem;
+  color: var(--tg-text-color);
+  font-weight: 700;
+}
+
+.ocht__action {
+  display: flex;
+  align-items: center;
+  gap: 0.875rem;
+  min-block-size: 48px;
+  padding: 0 0.75rem;
+  border: 0;
+  border-radius: 0.75rem;
+  background: transparent;
+  color: var(--tg-text-color);
+  font: inherit;
+  font-weight: 600;
+  text-align: start;
+  cursor: pointer;
+}
+
+.ocht__action:hover,
+.ocht__action:focus-visible {
+  background: var(--w-surface);
+}
+
+.ocht__action--danger {
+  color: var(--tg-destructive-text-color);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ocht__rec-dot,
+  .ocht__rec-wave span,
+  .ocht__typing-dots span,
+  .ocht__msg--flash,
+  .ocht__actions {
+    animation: none;
+  }
+}
+
+/* الاقتباسُ من رسالتي في فقاعةِ الطرفِ الآخرِ بلونٍ مختلفٍ عن اقتباسِ رسالتِه. */
+.ocht__quote--mine {
+  border-inline-start-color: var(--ui-info, var(--tg-link-color));
+  background: color-mix(in srgb, var(--ui-info, var(--tg-link-color)) 10%, transparent);
+}
+
+.ocht__quote--mine .ocht__quote-who {
+  color: var(--ui-info, var(--tg-link-color));
+}

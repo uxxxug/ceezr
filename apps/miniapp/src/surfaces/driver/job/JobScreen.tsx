@@ -62,7 +62,7 @@ import {
 import { EmptyState } from "../../../system/EmptyState.tsx";
 import { Glyph } from "../../../system/ui/icons.tsx";
 import { openExternalLink } from "../../../tg/index.ts";
-import { OrderChat } from "../../chat/OrderChat.tsx";
+import { chatActionLabels, OrderChat } from "../../chat/OrderChat.tsx";
 import type { SosSurfaceResponse, SosTriggerResponse } from "../../rider/sos/sos-contract.ts";
 import { offerLineText } from "../offers/offers-view.ts";
 import {
@@ -576,6 +576,8 @@ export function JobScreen({
           today: t("driver.job.chat.today"),
           yesterday: t("driver.job.chat.yesterday"),
           delivered: t("driver.job.chat.delivered"),
+          // بادئةٌ لا مفتاح (تُكمَّلُ بـ`actions.*`) — فلا تُقرأُ مفتاحاً في حاجزِ العقد.
+          actions: chatActionLabels(t, `driver.job.chat.`),
           call: {
             call: t("driver.job.chat.call.call"),
             calling: t("driver.job.chat.call.calling"),

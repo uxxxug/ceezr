@@ -55,6 +55,10 @@ export const ORDER_CHAT_PUBLIC_ERROR_CODES = [
   "ATTACHMENT_INVALID",
   "ATTACHMENT_NOT_FOUND",
   "MEDIA_STORE_UNAVAILABLE",
+  // `WR-53` (ADR 0315) — حذفُ الرسالةِ لدى الجميع.
+  "MESSAGE_ID_INVALID",
+  "MESSAGE_NOT_FOUND",
+  "MESSAGE_NOT_DELETABLE",
 ] as const;
 
 export type OrderChatPublicErrorCode = (typeof ORDER_CHAT_PUBLIC_ERROR_CODES)[number];
@@ -62,7 +66,27 @@ export type OrderChatPublicErrorCode = (typeof ORDER_CHAT_PUBLIC_ERROR_CODES)[nu
 export type OrderChatRole = "rider" | "driver";
 
 /** `WR-04` — نوعُ الرسالة. المرفقاتُ الثنائيّةُ غيرُ مقبولةٍ حتّى يُفتَحَ التخزينُ (`WR-21`). */
-export type OrderChatMessageKind = "text" | "location" | "image" | "voice" | "video" | "call";
+export type OrderChatMessageKind =
+  | "text"
+  | "location"
+  | "image"
+  | "voice"
+  | "video"
+  | "call"
+  /** `WR-53` — حذفَها صاحبُها لدى الجميع: لا جسمَ ولا مرفق. */
+  | "deleted";
+
+/** `WR-53` — حذفُ الرسالةِ لدى الجميعِ مسموحٌ لصاحبِها خلالَ هذه المدّة (تُطابِقُ القاعدة). */
+export const ORDER_CHAT_DELETE_WINDOW_SECONDS = 86_400;
+
+/** `WR-53` — مقتطفُ الرسالةِ المردودِ عليها كما يراه القارئ. */
+export interface OrderChatReplyRef {
+  readonly seq: number;
+  readonly mine: boolean;
+  readonly kind: OrderChatMessageKind;
+  /** نصٌّ مقتطَعٌ (≤120) للنصِّ ووصفُ الموقع؛ فارغٌ للوسائطِ والمحذوف. */
+  readonly body: string;
+}
 
 /**
  * `WR-34` — سجلُّ ملفِّ الوسيطِ كما يراه الطرفان: لا مسارَ في المخزنِ ولا رابط. الرابطُ
@@ -114,6 +138,8 @@ export interface OrderChatMessage {
   readonly location?: OrderChatLocation | null;
   readonly translation?: OrderChatTranslation | null;
   readonly attachment?: OrderChatAttachment | null;
+  /** `WR-53` — ردٌّ على رسالةٍ سابقة. */
+  readonly replyTo?: OrderChatReplyRef | null;
 }
 
 export interface OrderChatThread {
@@ -127,6 +153,8 @@ export interface OrderChatThread {
     readonly firstName: string | null;
     /** `users.language_code` للطرفِ الآخر — مصدرُ لغةِ الترجمة. */
     readonly language?: string | null;
+    /** `WR-53` — الطرفُ الآخرُ أمامَ المحادثةِ الآن (نبضُ المقبس). */
+    readonly active?: boolean;
   };
   /** `users.language_code` للقارئ — لغةُ الترجمة. */
   readonly myLanguage?: string | null;
@@ -137,6 +165,10 @@ export interface OrderChatThread {
   readonly unread: number;
   /** `WR-34` — في السجلِّ رسائلُ أقدمُ من أقدمِ ما في هذه الصفحة (زرُّ «الأقدم»). */
   readonly hasOlder?: boolean;
+  /** `WR-53` — تسلسلاتُ الرسائلِ المحذوفةِ لدى الجميع (أحدثُ 500): تُطبَّقُ على ما حُمِّلَ قبلاً. */
+  readonly deletedSeqs?: readonly number[];
+  /** `WR-53` — مدّةُ الحذفِ لدى الجميعِ بالثواني كما تحكمُها القاعدة. */
+  readonly deleteWindowSeconds?: number;
   /**
    * `WR-34` — هل الوسائطُ مفتوحةٌ في هذا الخادم، وحدودُها. تُقرأُ من التهيئةِ لا من الطلب.
    */
@@ -176,7 +208,9 @@ export type OrderChatStoreRejection =
   | "CLIENT_ID_INVALID"
   | "ATTACHMENT_INVALID"
   | "ATTACHMENT_NOT_FOUND"
-  | "ATTACHMENT_QUOTA";
+  | "ATTACHMENT_QUOTA"
+  | "MESSAGE_NOT_FOUND"
+  | "MESSAGE_NOT_DELETABLE";
 
 export type OrderChatStoreError =
   | { readonly rejection: OrderChatStoreRejection }
@@ -201,6 +235,8 @@ export interface OrderChatStore {
     /** غيابُهما ⇒ رسالةٌ نصّيّة. */
     readonly kind?: OrderChatMessageKind;
     readonly location?: OrderChatLocation;
+    /** `WR-53` — ردٌّ على رسالةٍ بهذا التسلسل (النصُّ وحدَه). */
+    readonly replyToSeq?: number | null;
   }): Promise<
     Result<
       { readonly status: "added" | "duplicate"; readonly message: OrderChatMessage },
@@ -211,6 +247,20 @@ export interface OrderChatStore {
     readonly telegramUserId: string;
     readonly orderId: string;
     readonly seq: number;
+  }): Promise<Result<void, OrderChatStoreError>>;
+  /** `WR-53` — حذفُ رسالتي لدى الجميع. */
+  deleteMessage(input: {
+    readonly telegramUserId: string;
+    readonly orderId: string;
+    readonly messageId: string;
+  }): Promise<
+    Result<{ readonly status: "deleted" | "duplicate"; readonly seq: number }, OrderChatStoreError>
+  >;
+  /** `WR-53` — أنا أمامَ المحادثةِ (أو غبتُ عنها): يحكمُ توقيتَ إشعارِ الطرفِ الآخر. */
+  touchPresence(input: {
+    readonly telegramUserId: string;
+    readonly orderId: string;
+    readonly active: boolean;
   }): Promise<Result<void, OrderChatStoreError>>;
 }
 
@@ -513,7 +563,19 @@ export async function postOrderChatMessage(
       return err("MESSAGE_EMPTY");
     }
     if (body.text.length > ORDER_CHAT_MESSAGE_MAX) return err("MESSAGE_TOO_LONG");
-    postInput = { telegramUserId: identified.value, orderId, clientMessageId, body: body.text };
+    // `WR-53` — الردُّ اختياريّ؛ قيمةٌ غيرُ صالحةٍ خطأُ طلبٍ لا ردٌّ صامتٌ على غيرِ المقصود.
+    let replyToSeq: number | null = null;
+    if (body.replyToSeq !== undefined && body.replyToSeq !== null) {
+      replyToSeq = readAfterSeq(body.replyToSeq);
+      if (replyToSeq === null || replyToSeq < 1) return err("MALFORMED");
+    }
+    postInput = {
+      telegramUserId: identified.value,
+      orderId,
+      clientMessageId,
+      body: body.text,
+      ...(replyToSeq === null ? {} : { replyToSeq }),
+    };
   }
 
   const result = await deps.store.post(postInput);
@@ -559,6 +621,50 @@ export async function markOrderChatRead(
     return err(publicCodeFrom(result.error));
   }
   return ok(undefined);
+}
+
+/**
+ * `WR-53` — حذفُ رسالتي لدى الجميع — `DELETE /v1/orders/:orderId/chat/messages/:messageId`.
+ * الحكمُ كلُّه في القاعدة (صاحبُها، والنافذة، وسطرُ المكالمة)؛ وبعدَه إشارةُ «تغيّرٌ» للغرفةِ
+ * فيسترجعُ الطرفُ الآخرُ ويرى `deletedSeqs`.
+ */
+export async function deleteOrderChatMessage(
+  deps: OrderChatDeps,
+  input: {
+    readonly accessToken: string | undefined;
+    readonly orderId: unknown;
+    readonly messageId: unknown;
+  },
+): Promise<
+  Result<
+    { readonly status: "deleted" | "duplicate"; readonly seq: number },
+    OrderChatPublicErrorCode
+  >
+> {
+  const identified = await identify(deps, input.accessToken);
+  if (!identified.ok) return identified;
+  const orderId = readUuid(input.orderId);
+  if (orderId === null) return err("ORDER_ID_INVALID");
+  const messageId = readUuid(input.messageId);
+  if (messageId === null) return err("MESSAGE_ID_INVALID");
+  const result = await deps.store.deleteMessage({
+    telegramUserId: identified.value,
+    orderId,
+    messageId,
+  });
+  if (!result.ok) {
+    if ("reason" in result.error) deps.log?.("order_chat.store_failed", { op: "delete" });
+    return err(publicCodeFrom(result.error));
+  }
+  deps.log?.("order_chat.message_deleted", {
+    order_id: orderId,
+    seq: result.value.seq,
+    status: result.value.status,
+  });
+  if (result.value.status === "deleted") {
+    deps.onPosted?.({ orderId, lastSeq: Number.MAX_SAFE_INTEGER });
+  }
+  return ok(result.value);
 }
 
 /**

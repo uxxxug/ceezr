@@ -19,7 +19,23 @@ import { ApiError, ApiNetworkError, apiFetch } from "../../api/client.ts";
 
 export type ChatRole = "rider" | "driver";
 
-export type ChatMessageKind = "text" | "location" | "image" | "voice" | "video" | "call";
+export type ChatMessageKind =
+  | "text"
+  | "location"
+  | "image"
+  | "voice"
+  | "video"
+  | "call"
+  /** `WR-53` — رسالةٌ حذفَها مرسِلُها لدى الجميع: لا نصَّ ولا مرفق. */
+  | "deleted";
+
+/** `WR-53` (ADR 0315) — اقتباسُ الرسالةِ المردودِ عليها كما يعرضُه الخادم. */
+export interface ChatReplyRef {
+  readonly seq: number;
+  readonly mine: boolean;
+  readonly kind: ChatMessageKind;
+  readonly body: string;
+}
 
 /** `WR-52` — أنواعُ الوسائطِ ذاتِ الملفّ. */
 export type ChatMediaKind = "image" | "voice" | "video";
@@ -94,6 +110,8 @@ export interface ChatMessage {
   readonly translation: ChatTranslation | null;
   /** `WR-34` — للصورةِ والصوتِ وحدَهما؛ غيابُه ⇒ لا مرفق. */
   readonly attachment?: ChatAttachment | null;
+  /** `WR-53` — الرسالةُ المردودُ عليها. */
+  readonly replyTo?: ChatReplyRef | null;
 }
 
 export interface ChatSnapshot {
@@ -118,6 +136,10 @@ export interface ChatSnapshot {
   readonly media: ChatMediaCapability;
   /** `WR-52` — زرُّ الاتّصالِ يظهرُ حينَ يفتحُه الخادم. */
   readonly callsEnabled: boolean;
+  /** `WR-53` — الطرفُ الآخرُ فاتحٌ المحادثةَ الآن. */
+  readonly counterpartActive: boolean;
+  /** `WR-53` — نافذةُ «الحذفِ لدى الجميع» بالثواني؛ صفرٌ ⇒ لا حذف. */
+  readonly deleteWindowSeconds: number;
 }
 
 /** `WR-34` — وسيطٌ محلّيٌّ ينتظرُ الرفع: البايتاتُ في الذاكرةِ وحدَها (لا تخزينَ في الجهاز). */
@@ -144,11 +166,13 @@ export interface PendingMessage {
   readonly media?: PendingMedia;
   /** `WR-34` — سببُ رفضٍ نهائيٍّ لا تُصلِحُه الإعادة (حجمٌ أو نوعٌ أو حصّة). */
   readonly mediaFailure?: ChatMediaFailure;
+  /** `WR-53` — ردٌّ على رسالةٍ (للنصِّ وحدَه). */
+  readonly replyTo?: ChatReplyRef;
 }
 
 /** ما يُرسَلُ للخادم: نصٌّ أو نقطةُ موقع. */
 export type ChatOutgoing =
-  | { readonly kind: "text"; readonly text: string }
+  | { readonly kind: "text"; readonly text: string; readonly replyToSeq?: number }
   | { readonly kind: "location"; readonly location: ChatLocation };
 
 interface WireMessage {
@@ -178,6 +202,12 @@ interface WireMessage {
     readonly duration_ms: number | null;
     readonly available: boolean;
   } | null;
+  readonly reply_to?: {
+    readonly seq: number;
+    readonly mine: boolean;
+    readonly kind: ChatMessageKind;
+    readonly body: string;
+  } | null;
 }
 
 interface WireThread {
@@ -191,7 +221,11 @@ interface WireThread {
     readonly offer_sar?: number | null;
   };
   readonly my_role: ChatRole;
-  readonly counterpart: { readonly role: ChatRole; readonly first_name: string | null };
+  readonly counterpart: {
+    readonly role: ChatRole;
+    readonly first_name: string | null;
+    readonly active?: boolean;
+  };
   readonly messages: readonly WireMessage[];
   readonly last_seq: number;
   readonly my_last_read_seq: number;
@@ -208,6 +242,8 @@ interface WireThread {
     readonly video_max_ms?: number;
   };
   readonly calls?: { readonly enabled: boolean };
+  readonly deleted_seqs?: readonly number[];
+  readonly delete_window_seconds?: number;
 }
 
 export type { WireMessage as ChatWireMessage, WireThread as ChatWireThread };
@@ -259,22 +295,78 @@ export function fromWireMessage(m: WireMessage): ChatMessage {
       : null;
   // `WR-34`: وسيطٌ بلا سجلِّ مرفقٍ يبقى بنوعِه ويُعرَضُ «غيرَ متاح» — لا نصًّا رمزيًّا.
   const kind: ChatMessageKind =
-    isMediaKind(m.kind) || m.kind === "call" ? m.kind : location === null ? "text" : "location";
+    m.kind === "deleted"
+      ? "deleted"
+      : isMediaKind(m.kind) || m.kind === "call"
+        ? m.kind
+        : location === null
+          ? "text"
+          : "location";
+  const wireReply = m.reply_to;
+  const replyTo: ChatReplyRef | null =
+    kind !== "deleted" &&
+    wireReply !== undefined &&
+    wireReply !== null &&
+    finite(wireReply.seq) !== null &&
+    typeof wireReply.body === "string"
+      ? {
+          seq: wireReply.seq,
+          mine: wireReply.mine === true,
+          kind: wireReply.kind,
+          body: wireReply.body,
+        }
+      : null;
   return {
     id: m.id,
     seq: m.seq,
     senderRole: m.sender_role,
     mine: m.mine,
     clientMessageId: m.client_message_id,
-    body: m.body,
+    body: kind === "deleted" ? "" : m.body,
     createdAt: m.created_at,
     // نوعٌ مجهولٌ أو موقعٌ بلا إحداثيّاتٍ صالحة يُعرَضُ نصًّا: لا بطاقةَ موقعٍ بلا موقع.
     kind,
     location,
     // الوسائطُ لا تُترجَم (ADR 0305): لا ترجمةَ تُعرَضُ على غيرِ النصّ.
     translation: kind === "text" ? translation : null,
-    attachment,
+    attachment: kind === "deleted" ? null : attachment,
+    replyTo,
   };
+}
+
+/** `WR-53` — رسالةٌ صارت «محذوفة»: يُمحى نصُّها ومرفقُها وموقعُها، ويبقى مكانُها وتسلسلُها. */
+export function asDeleted(m: ChatMessage): ChatMessage {
+  return {
+    ...m,
+    kind: "deleted",
+    body: "",
+    location: null,
+    translation: null,
+    attachment: null,
+    replyTo: null,
+  };
+}
+
+/** يُطبِّقُ قائمةَ المحذوفاتِ على ما حُمِّلَ قبلاً — والاقتباساتُ التي تشيرُ إليها تصيرُ «محذوفة». */
+export function applyDeletedSeqs(
+  messages: readonly ChatMessage[],
+  deletedSeqs: readonly number[],
+): readonly ChatMessage[] {
+  if (deletedSeqs.length === 0) return messages;
+  const gone = new Set(deletedSeqs);
+  let changed = false;
+  const next = messages.map((m) => {
+    if (gone.has(m.seq) && m.kind !== "deleted") {
+      changed = true;
+      return asDeleted(m);
+    }
+    if (m.replyTo && gone.has(m.replyTo.seq) && m.replyTo.kind !== "deleted") {
+      changed = true;
+      return { ...m, replyTo: { ...m.replyTo, kind: "deleted" as const, body: "" } };
+    }
+    return m;
+  });
+  return changed ? next : messages;
 }
 
 export interface ChatAttachmentLink {
@@ -307,6 +399,11 @@ export interface ChatApi {
   ) => Promise<{ readonly status: "added" | "duplicate"; readonly message: WireMessage }>;
   /** `WR-34` — رابطٌ موقَّعٌ قصيرٌ لملفٍّ من هذه المحادثة. */
   readonly attachmentUrl?: (orderId: string, attachmentId: string) => Promise<ChatAttachmentLink>;
+  /** `WR-53` — حذفُ رسالتي لدى الجميع. */
+  readonly deleteMessage?: (
+    orderId: string,
+    messageId: string,
+  ) => Promise<{ readonly status: "deleted" | "duplicate"; readonly seq: number }>;
 }
 
 export const productionChatApi: ChatApi = {
@@ -320,7 +417,9 @@ export const productionChatApi: ChatApi = {
       body:
         outgoing.kind === "location"
           ? { clientMessageId, kind: "location", location: outgoing.location }
-          : { clientMessageId, text: outgoing.text },
+          : outgoing.replyToSeq === undefined
+            ? { clientMessageId, text: outgoing.text }
+            : { clientMessageId, text: outgoing.text, replyToSeq: outgoing.replyToSeq },
     }),
   markRead: (orderId, seq) =>
     apiFetch(`/v1/orders/${orderId}/chat/read`, { method: "POST", body: { seq } }),
@@ -348,6 +447,8 @@ export const productionChatApi: ChatApi = {
     );
     return { url: wire.url, expiresAt: wire.expires_at, mimeType: wire.mime_type };
   },
+  deleteMessage: (orderId, messageId) =>
+    apiFetch(`/v1/orders/${orderId}/chat/messages/${messageId}`, { method: "DELETE" }),
 };
 
 /** `WR-34` — سببُ رفضِ الوسيطِ من رمزِ الخادم؛ `null` ⇒ عطلٌ عابرٌ تُصلِحُه الإعادة. */
@@ -392,7 +493,10 @@ export function settlePending(
 
 export function applyThread(previous: ChatSnapshot | null, wire: WireThread): ChatSnapshot {
   const incoming = wire.messages.map(fromWireMessage);
-  const messages = mergeMessages(previous?.messages ?? [], incoming);
+  const deletedSeqs = Array.isArray(wire.deleted_seqs)
+    ? wire.deleted_seqs.filter((n): n is number => finite(n) !== null)
+    : [];
+  const messages = applyDeletedSeqs(mergeMessages(previous?.messages ?? [], incoming), deletedSeqs);
   return {
     orderId: wire.order.id,
     service: wire.order.service,
@@ -422,6 +526,8 @@ export function applyThread(previous: ChatSnapshot | null, wire: WireThread): Ch
           },
     callsEnabled:
       wire.calls === undefined ? (previous?.callsEnabled ?? false) : wire.calls.enabled === true,
+    counterpartActive: wire.counterpart.active === true,
+    deleteWindowSeconds: finite(wire.delete_window_seconds) ?? previous?.deleteWindowSeconds ?? 0,
   };
 }
 

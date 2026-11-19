@@ -2543,6 +2543,18 @@ if (config.miniappSessionSecret !== null) {
     log,
     // `WR-52` — إشارةُ مكالمةٍ نشأَت ههنا ⇒ النسخُ الأخرى (الطرفُ الآخرُ قد يكونُ متّصلاً بها).
     onCallRelayed: (event) => {
+      // `WR-53` — الحضورُ و«يكتب…» كإشارةِ المكالمة: الطرفُ الآخرُ قد يكونُ على نسخةٍ أخرى.
+      if (event.type === "presence" || event.type === "typing") {
+        peerSignal.send("/internal/realtime/chat-signal", {
+          order_id: event.orderId,
+          call: {
+            type: event.type,
+            from_role: event.fromRole,
+            ...(event.type === "presence" ? { active: event.active } : {}),
+          },
+        });
+        return;
+      }
       if (event.type !== "signal") return;
       peerSignal.send("/internal/realtime/chat-signal", {
         order_id: event.orderId,

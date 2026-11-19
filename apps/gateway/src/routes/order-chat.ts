@@ -26,6 +26,7 @@ import {
   startOrderCall,
 } from "../../../../packages/application/messaging/order-call.ts";
 import {
+  deleteOrderChatMessage,
   markOrderChatRead,
   type OrderChatDeps,
   type OrderChatMessage,
@@ -129,6 +130,10 @@ const STATUS_BY_ERROR: Readonly<
   // لا فرقَ بينَ «لا ملفَّ» و«ليسَ ملفَّكَ» ولا «ملفُّ محادثةٍ أخرى».
   ATTACHMENT_NOT_FOUND: 404,
   MEDIA_STORE_UNAVAILABLE: 503,
+  // `WR-53` — الحذف: رسالةُ غيرِك كأنّها غيرُ موجودة، وما فاتَته النافذةُ تعارضُ حالة.
+  MESSAGE_ID_INVALID: 422,
+  MESSAGE_NOT_FOUND: 404,
+  MESSAGE_NOT_DELETABLE: 409,
 };
 
 function rejected(c: Context, code: OrderChatPublicErrorCode) {
@@ -184,6 +189,16 @@ export function wireMessage(message: OrderChatMessage) {
             height: message.attachment.height,
             duration_ms: message.attachment.durationMs,
             available: message.attachment.available,
+          },
+    // `WR-53` — اقتباسُ الردّ.
+    reply_to:
+      message.replyTo === undefined || message.replyTo === null
+        ? null
+        : {
+            seq: message.replyTo.seq,
+            mine: message.replyTo.mine,
+            kind: message.replyTo.kind,
+            body: message.replyTo.body,
           },
     created_at: message.createdAt,
   };
@@ -260,7 +275,12 @@ export function createOrderChatRoutes(deps: OrderChatRouteDependencies): Hono {
         offer_sar: thread.offerTerms?.offerSar ?? null,
       },
       my_role: thread.myRole,
-      counterpart: { role: thread.counterpart.role, first_name: thread.counterpart.firstName },
+      counterpart: {
+        role: thread.counterpart.role,
+        first_name: thread.counterpart.firstName,
+        // `WR-53` — «متّصلٌ الآن» في رأسِ المحادثة.
+        active: thread.counterpart.active === true,
+      },
       messages: thread.messages.map(wireMessage),
       last_seq: thread.lastSeq,
       my_last_read_seq: thread.myLastReadSeq,
@@ -280,6 +300,9 @@ export function createOrderChatRoutes(deps: OrderChatRouteDependencies): Hono {
       },
       // `WR-52` — زرُّ الاتّصالِ يظهرُ حينَ تكونُ الميزةُ مفتوحةً وحدَها.
       calls: { enabled: deps.calls?.enabled === true },
+      // `WR-53` — المحذوفاتُ لدى الجميعِ ونافذةُ الحذف.
+      deleted_seqs: thread.deletedSeqs ?? [],
+      delete_window_seconds: thread.deleteWindowSeconds ?? 0,
     });
   });
 
@@ -334,6 +357,18 @@ export function createOrderChatRoutes(deps: OrderChatRouteDependencies): Hono {
       { ok: true, status: result.value.status, message: wireMessage(result.value.message) },
       result.value.status === "added" ? 201 : 200,
     );
+  });
+
+  // `WR-53` (ADR 0315) — حذفُ رسالتي لدى الجميع.
+  app.delete("/v1/orders/:orderId/chat/messages/:messageId", async (c) => {
+    if (deps.chat === undefined) return rejected(c, "CHAT_STORE_NOT_AVAILABLE");
+    const result = await deleteOrderChatMessage(deps.chat, {
+      accessToken: bearerTokenFrom(c.req.header("authorization")),
+      orderId: c.req.param("orderId"),
+      messageId: c.req.param("messageId"),
+    });
+    if (!result.ok) return rejected(c, result.error);
+    return c.json({ ok: true, status: result.value.status, seq: result.value.seq });
   });
 
   app.post("/v1/orders/:orderId/chat/read", async (c) => {

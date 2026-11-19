@@ -40,6 +40,9 @@ interface ChatSocketHandle {
   readonly close: () => void;
   /** `WR-52` — إشارةُ WebRTC للطرفِ الآخر. */
   readonly sendCallSignal?: (callId: string, data: Record<string, unknown>) => void;
+  /** `WR-53` — الحضورُ و«يكتب…». */
+  readonly sendPresence?: (active: boolean) => void;
+  readonly sendTyping?: () => void;
 }
 type ChatSocketFactory = (
   orderId: string,
@@ -53,6 +56,8 @@ type ChatSocketFactory = (
       fromRole: string,
       data: Record<string, unknown>,
     ) => void;
+    readonly onPresence?: (fromRole: string, active: boolean) => void;
+    readonly onTyping?: (fromRole: string) => void;
   },
 ) => ChatSocketHandle;
 const MINIAPP = "../../apps/miniapp/src";
@@ -440,5 +445,94 @@ describeIf("WR-52 — إشاراتُ المكالمةِ بعميلِ Mini App ا
     const [a, b] = await within(both, 10_000, "حالةِ المكالمة");
     expect(a).toEqual([callId, "ringing"]);
     expect(b).toEqual([callId, "ringing"]);
+  });
+});
+
+// ─── WR-53 (ADR 0315) — الحضورُ و«يكتب…» عبرَ القناةِ نفسِها ─────────────────────
+
+interface PresenceProbe {
+  readonly joined: Promise<void>;
+  readonly presence: [string, boolean][];
+  readonly typing: string[];
+  readonly nextPresence: () => Promise<[string, boolean]>;
+  readonly nextTyping: () => Promise<string>;
+  readonly handle: ChatSocketHandle;
+}
+
+function openPresence(tg: number, bot: "rider" | "driver"): PresenceProbe {
+  setSession(token(tg, bot));
+  let onJoined: () => void = () => undefined;
+  const joined = new Promise<void>((r) => {
+    onJoined = r;
+  });
+  const presence: [string, boolean][] = [];
+  const typing: string[] = [];
+  let presenceWaiters: ((p: [string, boolean]) => void)[] = [];
+  let typingWaiters: ((r: string) => void)[] = [];
+  const handle = productionChatSocket(orderId, {
+    onJoined: () => onJoined(),
+    onLost: () => undefined,
+    onUpdate: () => undefined,
+    onPresence: (role, active) => {
+      presence.push([role, active]);
+      const w = presenceWaiters;
+      presenceWaiters = [];
+      for (const f of w) f([role, active]);
+    },
+    onTyping: (role) => {
+      typing.push(role);
+      const w = typingWaiters;
+      typingWaiters = [];
+      for (const f of w) f(role);
+    },
+  });
+  setSession(null);
+  sockets.push(handle);
+  return {
+    joined,
+    presence,
+    typing,
+    nextPresence: () => new Promise((r) => presenceWaiters.push(r)),
+    nextTyping: () => new Promise((r) => typingWaiters.push(r)),
+    handle,
+  };
+}
+
+async function counterpartActiveFor(tg: number): Promise<boolean> {
+  const listed = await createOrderChatStore(sql).list({
+    telegramUserId: String(tg),
+    orderId,
+    afterSeq: 0,
+    limit: 1,
+  });
+  return listed.ok && listed.value.counterpart.active === true;
+}
+
+describeIf("WR-53 — الحضورُ و«يكتب…» بعميلِ Mini App الحقيقيّ", () => {
+  it("حضورُ السائقِ يُكتَبُ في القاعدةِ ويصلُ الراكبَ بدورِه، وانقطاعُ مقبسِه يُغيِّبُه", async () => {
+    const rider = openPresence(RIDER_TG, "rider");
+    const driver = openPresence(DRIVER_TG, "driver");
+    await within(Promise.all([rider.joined, driver.joined]), 10_000, "انضمامِ الطرفين");
+
+    const arrived = rider.nextPresence();
+    driver.handle.sendPresence?.(true);
+    expect(await within(arrived, 10_000, "وصولِ الحضور")).toEqual(["driver", true]);
+    expect(await counterpartActiveFor(RIDER_TG)).toBe(true);
+
+    const typed = rider.nextTyping();
+    driver.handle.sendTyping?.();
+    driver.handle.sendTyping?.();
+    expect(await within(typed, 10_000, "وصولِ «يكتب»")).toBe("driver");
+    await Bun.sleep(300);
+    // الثانيةُ داخلَ الحدِّ تُسقَط، والمرسِلُ لا يتلقّى إشارتَه.
+    expect(rider.typing).toEqual(["driver"]);
+    expect(driver.typing).toEqual([]);
+    expect(driver.presence).toEqual([]);
+
+    const left = rider.nextPresence();
+    driver.handle.close();
+    expect(await within(left, 10_000, "وصولِ الغياب")).toEqual(["driver", false]);
+    await Bun.sleep(200);
+    expect(await counterpartActiveFor(RIDER_TG)).toBe(false);
   });
 });

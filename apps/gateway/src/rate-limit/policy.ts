@@ -903,6 +903,16 @@ export const ROUTE_POLICIES: readonly RoutePolicy[] = [
   },
 
   {
+    // `WR-53` (ADR 0315) — حذفُ رسالتي لدى الجميع: صاحبُها وحدَه وخلالَ النافذةِ (حكمُ القاعدة).
+    method: "DELETE",
+    path: "/v1/orders/:orderId/chat/messages/:messageId",
+    file: "apps/gateway/src/routes/order-chat.ts",
+    exposure: "مُصادَقٌ بجلسةٍ",
+    limits: [],
+    exemption: null,
+  },
+
+  {
     method: "POST",
     path: "/v1/orders/:orderId/chat/read",
     file: "apps/gateway/src/routes/order-chat.ts",
@@ -2067,8 +2077,10 @@ export const ROUTE_POLICIES: readonly RoutePolicy[] = [
  *   أو العميلِ، مُصادَقةٌ بجلسةِ مسؤولٍ كأخيها `/blocked`.
  * 176 → 180 في 2026-11-19 (WR-52، ADR 0314): `GET`/`POST /v1/orders/:orderId/call` و`POST …/answer`
  *   و`POST …/end` — مكالمةُ الصوتِ بينَ طرفَي الطلب، مُصادَقةٌ بجلسةٍ، ومكالمةٌ حيّةٌ واحدةٌ في القاعدة.
+ * 180 → 181 في 2026-11-20 (WR-53، ADR 0315): `DELETE /v1/orders/:orderId/chat/messages/:messageId` —
+ *   حذفُ رسالتي لدى الجميع، مُصادَقٌ بجلسةٍ، والحكمُ (صاحبُها والنافذة) في القاعدة.
  */
-export const ROUTE_POLICY_COUNT = 180;
+export const ROUTE_POLICY_COUNT = 181;
 export const LIMITED_ROUTE_COUNT = 17;
 /** 4 → 5 في 2026-10-18 (ADR 0287): `/internal/realtime/rider-trip-signal` بسرٍّ مشتركٍ كأختِه.
  *  5 → 6 في 2026-10-30: `/internal/realtime/chat-signal` بسرٍّ مشتركٍ كأختَيه. */
