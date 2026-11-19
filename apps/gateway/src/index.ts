@@ -81,10 +81,15 @@ import {
 } from "../../../packages/infrastructure/identity/telegram-init-data.ts";
 import { createViewerAccountReader } from "../../../packages/infrastructure/identity/viewer-account.ts";
 import { createViewerAccountLanguageWriter } from "../../../packages/infrastructure/identity/viewer-language.ts";
+import { createOrderCallStore } from "../../../packages/infrastructure/messaging/order-call-store.ts";
 import {
   createOrderChatMediaStore,
   createOrderChatStore,
 } from "../../../packages/infrastructure/messaging/order-chat-store.ts";
+import {
+  createTurnIssuer,
+  readTurnConfig,
+} from "../../../packages/infrastructure/messaging/turn-credentials.ts";
 import { createNegotiationAppStore } from "../../../packages/infrastructure/negotiation/negotiation-app-store.ts";
 import { grammyTelegramSender } from "../../../packages/infrastructure/notification/telegram-api-sender.ts";
 import {
@@ -1396,6 +1401,38 @@ const orderChatMedia =
         store: createOrderChatMediaStore(container.sql),
         objects: orderChatMediaObjects as HttpChatMediaObjectStore,
       };
+/**
+ * `WR-52` (ADR 0314) — مكالماتُ الصوتِ بينَ طرفَي الطلب: `ORDER_CHAT_CALLS=enabled` **و**مفتاحُ
+ * TURN (`CALLS_TURN_KEY_ID` + `CALLS_TURN_KEY_TOKEN`). غيابُ المفتاحِ ⇒ الزرُّ لا يظهر.
+ */
+const orderCallTurn = readTurnConfig(process.env);
+const orderCallsEnabled = process.env.ORDER_CHAT_CALLS === "enabled" && orderCallTurn !== null;
+if (process.env.ORDER_CHAT_CALLS === "enabled" && orderCallTurn === null) {
+  log("order_call.misconfigured", {
+    hint: "ORDER_CHAT_CALLS=enabled needs CALLS_TURN_KEY_ID + CALLS_TURN_KEY_TOKEN",
+  });
+}
+const orderCallStore = createOrderCallStore(container.sql);
+function relayCallState(signal: {
+  readonly orderId: string;
+  readonly callId: string;
+  readonly state: string;
+}) {
+  chatChannel?.publishCall({ type: "state", ...signal });
+  peerSignal.send("/internal/realtime/chat-signal", {
+    order_id: signal.orderId,
+    call: { type: "state", call_id: signal.callId, state: signal.state },
+  });
+}
+function relayChatChanged(orderId: string) {
+  // سطرُ المكالمةِ رسالةٌ جديدةٌ في المحادثة: «جديدٌ» يكفي، والعميلُ يسترجعُ ما بعدَ آخرِ ما رأى.
+  chatChannel?.publish({ orderId, lastSeq: Number.MAX_SAFE_INTEGER });
+  peerSignal.send("/internal/realtime/chat-signal", {
+    order_id: orderId,
+    last_seq: Number.MAX_SAFE_INTEGER,
+  });
+}
+
 const orderChat =
   config.miniappSessionSecret === null
     ? undefined
@@ -1437,6 +1474,20 @@ const orderChat =
                   return result.translated ? result.text : null;
                 },
               }),
+        },
+        calls: {
+          sessions: createRevocableSessionReader(
+            createMiniAppSessionReader(config.miniappSessionSecret),
+            sessionRevocationStore,
+          ),
+          store: orderCallStore,
+          issueIceServers:
+            orderCallTurn === null ? async () => null : createTurnIssuer(orderCallTurn),
+          enabled: orderCallsEnabled,
+          now: () => new Date(),
+          onChanged: relayCallState,
+          onChatChanged: relayChatChanged,
+          log,
         },
       };
 
@@ -2460,7 +2511,10 @@ if (offersChannel !== null) {
       secret: config.internalSignalSecret,
       log,
       origin: peerSignal.origin,
-      chat: { publish: (signal) => chatChannel?.publish(signal) },
+      chat: {
+        publish: (signal) => chatChannel?.publish(signal),
+        publishCall: (event) => chatChannel?.publishCall(event),
+      },
       ...(riderTripChannel === null
         ? {}
         : {
@@ -2487,6 +2541,19 @@ if (config.miniappSessionSecret !== null) {
     ),
     store: orderChatStore,
     log,
+    // `WR-52` — إشارةُ مكالمةٍ نشأَت ههنا ⇒ النسخُ الأخرى (الطرفُ الآخرُ قد يكونُ متّصلاً بها).
+    onCallRelayed: (event) => {
+      if (event.type !== "signal") return;
+      peerSignal.send("/internal/realtime/chat-signal", {
+        order_id: event.orderId,
+        call: {
+          type: "signal",
+          call_id: event.callId,
+          from_role: event.fromRole,
+          data: event.data,
+        },
+      });
+    },
   });
   chatChannel.start();
 }

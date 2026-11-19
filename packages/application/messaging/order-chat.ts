@@ -62,7 +62,7 @@ export type OrderChatPublicErrorCode = (typeof ORDER_CHAT_PUBLIC_ERROR_CODES)[nu
 export type OrderChatRole = "rider" | "driver";
 
 /** `WR-04` — نوعُ الرسالة. المرفقاتُ الثنائيّةُ غيرُ مقبولةٍ حتّى يُفتَحَ التخزينُ (`WR-21`). */
-export type OrderChatMessageKind = "text" | "location" | "image" | "voice";
+export type OrderChatMessageKind = "text" | "location" | "image" | "voice" | "video" | "call";
 
 /**
  * `WR-34` — سجلُّ ملفِّ الوسيطِ كما يراه الطرفان: لا مسارَ في المخزنِ ولا رابط. الرابطُ
@@ -70,7 +70,7 @@ export type OrderChatMessageKind = "text" | "location" | "image" | "voice";
  */
 export interface OrderChatAttachment {
   readonly id: string;
-  readonly kind: "image" | "voice";
+  readonly kind: "image" | "voice" | "video";
   readonly mimeType: string;
   readonly byteSize: number;
   readonly width: number | null;
@@ -161,6 +161,9 @@ export interface OrderChatMediaCapability {
   readonly imageMaxBytes: number;
   readonly voiceMaxBytes: number;
   readonly voiceMaxMs: number;
+  /** `WR-52` — الفيديو. */
+  readonly videoMaxBytes: number;
+  readonly videoMaxMs: number;
 }
 
 export type OrderChatStoreRejection =
@@ -218,7 +221,7 @@ export interface OrderChatMediaStore {
     readonly telegramUserId: string;
     readonly orderId: string;
     readonly clientMessageId: string;
-    readonly kind: "image" | "voice";
+    readonly kind: "image" | "voice" | "video";
     readonly mimeType: string;
     readonly byteSize: number;
     readonly width: number | null;
@@ -236,7 +239,7 @@ export interface OrderChatMediaStore {
     readonly telegramUserId: string;
     readonly orderId: string;
     readonly clientMessageId: string;
-    readonly kind: "image" | "voice";
+    readonly kind: "image" | "voice" | "video";
     readonly attachmentId: string;
   }): Promise<
     Result<
@@ -333,6 +336,8 @@ function mediaCapabilityOf(deps: Pick<OrderChatDeps, "media">): OrderChatMediaCa
     imageMaxBytes: CHAT_MEDIA_LIMITS.imageMaxBytes,
     voiceMaxBytes: CHAT_MEDIA_LIMITS.voiceMaxBytes,
     voiceMaxMs: CHAT_MEDIA_LIMITS.voiceMaxMs,
+    videoMaxBytes: CHAT_MEDIA_LIMITS.videoMaxBytes,
+    videoMaxMs: CHAT_MEDIA_LIMITS.videoMaxMs,
   };
 }
 
@@ -573,6 +578,25 @@ export async function canJoinOrderChat(
     limit: 1,
   });
   return result.ok ? orderId : null;
+}
+
+/**
+ * `WR-52` — كـ`canJoinOrderChat` ومعه دورُ المستخدمِ في الطلب: القناةُ تختمُ به إشاراتِ المكالمةِ
+ * (`from_role`) فلا يدّعي مقبسٌ دوراً ليس له.
+ */
+export async function orderChatMembership(
+  deps: Pick<OrderChatDeps, "store">,
+  input: { readonly telegramUserId: string; readonly orderId: unknown },
+): Promise<{ readonly orderId: string; readonly role: OrderChatRole } | null> {
+  const orderId = readUuid(input.orderId);
+  if (orderId === null) return null;
+  const result = await deps.store.list({
+    telegramUserId: input.telegramUserId,
+    orderId,
+    afterSeq: Number.MAX_SAFE_INTEGER,
+    limit: 1,
+  });
+  return result.ok ? { orderId, role: result.value.myRole } : null;
 }
 
 /** `WR-34` — أدواتُ الحكمِ نفسِها لمسارِ الوسائط (`order-chat-media.ts`)، لا نسخةٌ منها. */

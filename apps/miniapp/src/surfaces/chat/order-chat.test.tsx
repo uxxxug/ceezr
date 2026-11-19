@@ -341,8 +341,10 @@ describe("WR-04 — رسالةُ الموقعِ والترجمةُ في العم
     // حقلُ الملفِّ وزرُّ الميكروفونِ مشروطانِ بـ`media.enabled` من الخادم (ADR 0305)…
     expect(code).toMatch(/\{mediaOn \? \(\s*<input/);
     expect(code).toMatch(/const voiceOn = mediaOn && canRecordVoice\(\)/);
-    // …والصورةُ وحدَها في منتقي الملفّات: لا فيديو ولا مستندات.
+    // …ومنتقي الصورِ للصورِ وحدَها: لا مستندات. الفيديو (`WR-52`) منتقٍ مستقلٌّ بأنواعِ الخادمِ
+    // الثلاثةِ وحدَها وخلفَ `videoMaxBytes` — يُفحَصُ في `wr-52-chat.test.tsx`.
     expect(code).not.toMatch(/accept="[^"]*(video|application|\*\/\*)/);
+    expect(code).not.toMatch(/accept=\{[^}]*(application|\*\/\*)/);
     // والوصولُ إلى الميكروفونِ في وحدةِ الالتقاطِ وحدَها، لا في الشاشة.
     expect(code).not.toMatch(/getUserMedia|new MediaRecorder/);
   });

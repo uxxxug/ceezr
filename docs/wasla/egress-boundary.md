@@ -53,6 +53,7 @@
 |---|---|---|---|---|---|
 | `deepl-translation` | ترجمةٌ آليّةٌ — `TRANSLATION_PROVIDER=deepl`، ومُعطَّلٌ بـ`none` افتراضيّاً | حرفاً: `api.deepl.com` · `api-free.deepl.com` | `packages/infrastructure/i18n-translation/translation-providers.ts` | نعم — `createGuardedFetch` | لا |
 | `google-translation` | ترجمةٌ آليّةٌ عبرَ Google — نهايتُها الرسميّةُ ونهايةُ الويبِ المجّانيّةُ | حرفاً: `translation.googleapis.com` · `translate.googleapis.com` | `packages/infrastructure/i18n-translation/translation-providers.ts` | نعم — `createGuardedFetch` | لا |
+| `cloudflare-calls-turn` | `WR-52` (ADR 0314) — إصدارُ أوراقِ TURN قصيرةِ العمرِ لمكالمةِ الصوتِ بينَ طرفَي الطلب؛ الصوتُ نفسُه لا يمرُّ بالخادم. مُعطَّلٌ إلّا بـ`ORDER_CHAT_CALLS=enabled` ومفتاحِ TURN | حرفاً: `rtc.live.cloudflare.com` | `packages/infrastructure/messaging/turn-credentials.ts` | نعم — `createGuardedFetch` | لا |
 | `mymemory-translation` | ترجمةٌ آليّةٌ مجّانيّةٌ بلا مفتاحٍ — مزوّدُ تجربةٍ لا إنتاجٍ | حرفاً: `api.mymemory.translated.net` | `packages/infrastructure/i18n-translation/translation-providers.ts` | نعم — `createGuardedFetch` | لا |
 | `osrm-routing` | حسابُ المسارِ والمسافةِ — `ROUTING_PROVIDER=osrm`، ومُعطَّلٌ افتراضيّاً | بيئةٌ: `OSRM_BASE_URL` | `packages/maps/providers/osrm/osrm-provider.ts` | نعم — `createGuardedFetch` | لا |
 | `map-tiles` | بلاطاتُ الخريطةِ ونمطُها للوحةِ الإدارةِ — مُعطَّلٌ بلا رابطٍ مضبوطٍ | بيئةٌ: `MAP_STYLE_URL` · `MAP_TILES_PUBLIC_KEY` | `packages/maps/providers/maplibre/maplibre-style.ts` | لا تنطبقُ: بلاطاتٌ ونمطٌ يُحمَّلانِ في متصفّحِ المُشرِفِ، فالنداءُ من جهازِه لا من هذه العمليّةِ؛ والبوّابةُ تحرسُ صادرَ العمليّةِ وحدَه. | لا |
@@ -76,5 +77,5 @@
 | المضيفُ | السببُ |
 |---|---|
 
-**العدُّ**: 25 مقصداً مُعلَناً · 2 تكاملاً تجاريّاً مباشراً ينتظرُ التسليمَ · 0 مضيفاً معفًى · **صفرَ مقصدٍ في MARKET**.
+**العدُّ**: 26 مقصداً مُعلَناً · 2 تكاملاً تجاريّاً مباشراً ينتظرُ التسليمَ · 0 مضيفاً معفًى · **صفرَ مقصدٍ في MARKET**.
 <!-- END GENERATED: egress-boundary -->

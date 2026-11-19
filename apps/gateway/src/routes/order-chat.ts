@@ -16,6 +16,16 @@
 
 import { type Context, Hono } from "hono";
 import {
+  answerOrderCall,
+  endOrderCall,
+  type OrderCallDeps,
+  type OrderCallPublicErrorCode,
+  type OrderCallSession,
+  type OrderCallView,
+  readOrderCall,
+  startOrderCall,
+} from "../../../../packages/application/messaging/order-call.ts";
+import {
   markOrderChatRead,
   type OrderChatDeps,
   type OrderChatMessage,
@@ -33,6 +43,56 @@ import { readBounded } from "./telegram-webhook.ts";
 export interface OrderChatRouteDependencies {
   /** غيابُها يُعطِّلُ المساراتِ بـ503 ولا يجعلُها تُجيبُ بلا تحقّق. */
   readonly chat?: OrderChatDeps;
+  /** `WR-52` (ADR 0314) — مكالماتُ الصوت. غيابُها ⇒ `CALLS_DISABLED`. */
+  readonly calls?: OrderCallDeps;
+}
+
+const CALL_STATUS_BY_ERROR: Readonly<
+  Record<OrderCallPublicErrorCode, 401 | 404 | 409 | 422 | 503>
+> = {
+  SESSION_REQUIRED: 401,
+  SESSION_EXPIRED: 401,
+  SESSION_INVALID: 401,
+  SESSION_NOT_AVAILABLE: 503,
+  MALFORMED: 422,
+  ORDER_ID_INVALID: 422,
+  CHAT_NOT_FOUND: 404,
+  CHAT_CLOSED: 409,
+  CHAT_STORE_NOT_AVAILABLE: 503,
+  CALLS_DISABLED: 503,
+  CALL_BUSY: 409,
+  CALL_NOT_FOUND: 404,
+  CALL_ENDED: 409,
+  CALL_REASON_INVALID: 422,
+  CALL_RELAY_UNAVAILABLE: 503,
+};
+
+export function wireCall(call: OrderCallView) {
+  return {
+    id: call.id,
+    state: call.state,
+    outcome: call.outcome,
+    caller_role: call.callerRole,
+    outgoing: call.outgoing,
+    created_at: call.createdAt,
+    answered_at: call.answeredAt,
+    ended_at: call.endedAt,
+    ring_seconds: call.ringSeconds,
+  };
+}
+
+function wireCallSession(session: OrderCallSession) {
+  return {
+    ok: true,
+    status: session.status,
+    call: wireCall(session.call),
+    // أوراقُ TURN قصيرةُ العمرِ لهذا الطرفِ وحدَه — لا تُخزَّنُ ولا تُسجَّل.
+    ice_servers: session.iceServers.map((server) => ({
+      urls: server.urls,
+      ...(server.username === undefined ? {} : { username: server.username }),
+      ...(server.credential === undefined ? {} : { credential: server.credential }),
+    })),
+  };
 }
 
 /** رسالةٌ بألفِ محرفٍ عربيٍّ ومعرّفٍ — والحدُّ حدُّ نقلٍ لا قيمةٌ تجاريّة. */
@@ -215,7 +275,11 @@ export function createOrderChatRoutes(deps: OrderChatRouteDependencies): Hono {
         image_max_bytes: thread.media?.imageMaxBytes ?? 0,
         voice_max_bytes: thread.media?.voiceMaxBytes ?? 0,
         voice_max_ms: thread.media?.voiceMaxMs ?? 0,
+        video_max_bytes: thread.media?.videoMaxBytes ?? 0,
+        video_max_ms: thread.media?.videoMaxMs ?? 0,
       },
+      // `WR-52` — زرُّ الاتّصالِ يظهرُ حينَ تكونُ الميزةُ مفتوحةً وحدَها.
+      calls: { enabled: deps.calls?.enabled === true },
     });
   });
 
@@ -284,6 +348,67 @@ export function createOrderChatRoutes(deps: OrderChatRouteDependencies): Hono {
     });
     if (!result.ok) return rejected(c, result.error);
     return c.json({ ok: true, status: "read" });
+  });
+
+  // `WR-52` (ADR 0314) — المكالمات.
+  const callRejected = (c: Context, code: OrderCallPublicErrorCode) =>
+    c.json({ ok: false, error: code }, CALL_STATUS_BY_ERROR[code]);
+
+  app.get("/v1/orders/:orderId/call", async (c) => {
+    c.header("Cache-Control", "no-store");
+    if (deps.calls === undefined) return callRejected(c, "CALLS_DISABLED");
+    const result = await readOrderCall(deps.calls, {
+      accessToken: bearerTokenFrom(c.req.header("authorization")),
+      orderId: c.req.param("orderId"),
+    });
+    if (!result.ok) return callRejected(c, result.error);
+    return c.json({
+      ok: true,
+      enabled: result.value.enabled,
+      call: result.value.call === null ? null : wireCall(result.value.call),
+    });
+  });
+
+  app.post("/v1/orders/:orderId/call", async (c) => {
+    c.header("Cache-Control", "no-store");
+    if (deps.calls === undefined) return callRejected(c, "CALLS_DISABLED");
+    const result = await startOrderCall(deps.calls, {
+      accessToken: bearerTokenFrom(c.req.header("authorization")),
+      orderId: c.req.param("orderId"),
+    });
+    if (!result.ok) return callRejected(c, result.error);
+    return c.json(wireCallSession(result.value), result.value.status === "started" ? 201 : 200);
+  });
+
+  app.post("/v1/orders/:orderId/call/:callId/answer", async (c) => {
+    c.header("Cache-Control", "no-store");
+    if (deps.calls === undefined) return callRejected(c, "CALLS_DISABLED");
+    const result = await answerOrderCall(deps.calls, {
+      accessToken: bearerTokenFrom(c.req.header("authorization")),
+      orderId: c.req.param("orderId"),
+      callId: c.req.param("callId"),
+    });
+    if (!result.ok) return callRejected(c, result.error);
+    return c.json(wireCallSession(result.value));
+  });
+
+  app.post("/v1/orders/:orderId/call/:callId/end", async (c) => {
+    if (deps.calls === undefined) return callRejected(c, "CALLS_DISABLED");
+    const body = await readJson(c);
+    if (body === "TOO_LARGE") return c.json({ ok: false, error: "PAYLOAD_TOO_LARGE" }, 413);
+    if (body === "INVALID") return callRejected(c, "MALFORMED");
+    const reason =
+      typeof body === "object" && body !== null && !Array.isArray(body)
+        ? (body as Record<string, unknown>).reason
+        : undefined;
+    const result = await endOrderCall(deps.calls, {
+      accessToken: bearerTokenFrom(c.req.header("authorization")),
+      orderId: c.req.param("orderId"),
+      callId: c.req.param("callId"),
+      reason,
+    });
+    if (!result.ok) return callRejected(c, result.error);
+    return c.json({ ok: true, status: "ended", call: wireCall(result.value.call) });
   });
 
   return app;

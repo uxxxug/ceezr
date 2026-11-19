@@ -554,6 +554,6 @@ describe("WR-04 — قراءةُ صفِّ المحادثةِ بنوعِه ولغ
     expect(
       readChatThread({ ...base, messages: [{ ...row, payload: { lat: 999, lng: 1 } }] }),
     ).toBeNull();
-    expect(readChatThread({ ...base, messages: [{ ...row, kind: "video" }] })).toBeNull();
+    expect(readChatThread({ ...base, messages: [{ ...row, kind: "sticker" }] })).toBeNull();
   });
 });

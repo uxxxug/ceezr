@@ -470,6 +470,14 @@ export const TABLE_ERASURE: Readonly<Record<string, ErasureRule>> = {
    * (`order_messages`) تُمحى، فينقطعُ الربطُ بالنصِّ. **دينٌ مُعلَن**: محوٌ فوريٌّ
    * عندَ حذفِ الحسابِ يمرُّ بعاملِ الكنسِ لا بـSQL وحدَه — قرارُ مالكٍ.
    */
+  order_calls: {
+    disposition: D.erase,
+    subjects: [S.rider, S.driver],
+    linkedBy: "order_calls.caller_user_id",
+    basis: null,
+    exportSection: "orderMessages",
+    deferredTo: null,
+  },
   order_chat_attachments: {
     disposition: D.retainLegalBasis,
     subjects: [S.rider, S.driver],

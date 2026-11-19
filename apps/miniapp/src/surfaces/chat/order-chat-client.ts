@@ -19,7 +19,14 @@ import { ApiError, ApiNetworkError, apiFetch } from "../../api/client.ts";
 
 export type ChatRole = "rider" | "driver";
 
-export type ChatMessageKind = "text" | "location" | "image" | "voice";
+export type ChatMessageKind = "text" | "location" | "image" | "voice" | "video" | "call";
+
+/** `WR-52` — أنواعُ الوسائطِ ذاتِ الملفّ. */
+export type ChatMediaKind = "image" | "voice" | "video";
+
+function isMediaKind(value: unknown): value is ChatMediaKind {
+  return value === "image" || value === "voice" || value === "video";
+}
 
 /**
  * `WR-34` (ADR 0305) — سجلُّ ملفِّ الوسيط: لا رابطَ فيه. الرابطُ الموقَّعُ القصيرُ يُطلَبُ
@@ -27,7 +34,7 @@ export type ChatMessageKind = "text" | "location" | "image" | "voice";
  */
 export interface ChatAttachment {
   readonly id: string;
-  readonly kind: "image" | "voice";
+  readonly kind: ChatMediaKind;
   readonly mimeType: string;
   readonly byteSize: number;
   readonly width: number | null;
@@ -43,6 +50,9 @@ export interface ChatMediaCapability {
   readonly imageMaxBytes: number;
   readonly voiceMaxBytes: number;
   readonly voiceMaxMs: number;
+  /** `WR-52` — الفيديو (غيابُها من خادمٍ أقدمَ ⇒ صفر ⇒ لا زرَّ فيديو). */
+  readonly videoMaxBytes: number;
+  readonly videoMaxMs: number;
 }
 
 export const MEDIA_DISABLED: ChatMediaCapability = Object.freeze({
@@ -50,6 +60,8 @@ export const MEDIA_DISABLED: ChatMediaCapability = Object.freeze({
   imageMaxBytes: 0,
   voiceMaxBytes: 0,
   voiceMaxMs: 0,
+  videoMaxBytes: 0,
+  videoMaxMs: 0,
 });
 
 /** `WR-04` — نقطةٌ واحدةٌ اختارَ المستخدمُ إرسالَها. */
@@ -104,11 +116,13 @@ export interface ChatSnapshot {
   /** `WR-34` — في الخادمِ رسائلُ أقدمُ ممّا حُمِّل. */
   readonly hasOlder: boolean;
   readonly media: ChatMediaCapability;
+  /** `WR-52` — زرُّ الاتّصالِ يظهرُ حينَ يفتحُه الخادم. */
+  readonly callsEnabled: boolean;
 }
 
 /** `WR-34` — وسيطٌ محلّيٌّ ينتظرُ الرفع: البايتاتُ في الذاكرةِ وحدَها (لا تخزينَ في الجهاز). */
 export interface PendingMedia {
-  readonly kind: "image" | "voice";
+  readonly kind: ChatMediaKind;
   readonly blob: Blob;
   /** `blob:` للمعاينةِ والتشغيلِ قبلَ التأكيد — يُحرَّرُ عندَ إسقاطِ المعلَّق. */
   readonly previewUrl: string | null;
@@ -156,7 +170,7 @@ interface WireMessage {
   readonly translation?: ChatTranslation | null;
   readonly attachment?: {
     readonly id: string;
-    readonly kind: "image" | "voice";
+    readonly kind: ChatMediaKind;
     readonly mime_type: string;
     readonly byte_size: number;
     readonly width: number | null;
@@ -190,7 +204,10 @@ interface WireThread {
     readonly image_max_bytes: number;
     readonly voice_max_bytes: number;
     readonly voice_max_ms: number;
+    readonly video_max_bytes?: number;
+    readonly video_max_ms?: number;
   };
+  readonly calls?: { readonly enabled: boolean };
 }
 
 export type { WireMessage as ChatWireMessage, WireThread as ChatWireThread };
@@ -224,7 +241,7 @@ export function fromWireMessage(m: WireMessage): ChatMessage {
       : null;
   const wireAttachment = m.attachment;
   const attachment: ChatAttachment | null =
-    (m.kind === "image" || m.kind === "voice") &&
+    isMediaKind(m.kind) &&
     wireAttachment !== undefined &&
     wireAttachment !== null &&
     typeof wireAttachment.id === "string" &&
@@ -242,7 +259,7 @@ export function fromWireMessage(m: WireMessage): ChatMessage {
       : null;
   // `WR-34`: وسيطٌ بلا سجلِّ مرفقٍ يبقى بنوعِه ويُعرَضُ «غيرَ متاح» — لا نصًّا رمزيًّا.
   const kind: ChatMessageKind =
-    m.kind === "image" || m.kind === "voice" ? m.kind : location === null ? "text" : "location";
+    isMediaKind(m.kind) || m.kind === "call" ? m.kind : location === null ? "text" : "location";
   return {
     id: m.id,
     seq: m.seq,
@@ -283,7 +300,7 @@ export interface ChatApi {
     orderId: string,
     clientMessageId: string,
     media: {
-      readonly kind: "image" | "voice";
+      readonly kind: ChatMediaKind;
       readonly blob: Blob;
       readonly durationMs: number | null;
     },
@@ -400,7 +417,11 @@ export function applyThread(previous: ChatSnapshot | null, wire: WireThread): Ch
             imageMaxBytes: finite(wire.media.image_max_bytes) ?? 0,
             voiceMaxBytes: finite(wire.media.voice_max_bytes) ?? 0,
             voiceMaxMs: finite(wire.media.voice_max_ms) ?? 0,
+            videoMaxBytes: finite(wire.media.video_max_bytes) ?? 0,
+            videoMaxMs: finite(wire.media.video_max_ms) ?? 0,
           },
+    callsEnabled:
+      wire.calls === undefined ? (previous?.callsEnabled ?? false) : wire.calls.enabled === true,
   };
 }
 
@@ -435,4 +456,135 @@ export function chatFailureOf(error: unknown): ChatFailure {
 export function newClientMessageId(): string {
   const source = globalThis.crypto;
   return source.randomUUID();
+}
+
+// ── `WR-52` (ADR 0314) — مكالمةُ الصوت ────────────────────────────────────────
+
+export type CallState = "ringing" | "active" | "ended";
+export type CallOutcome = "completed" | "missed" | "declined" | "failed";
+export type CallEndReason = "hangup" | "decline" | "cancel" | "timeout" | "failed";
+
+export interface CallView {
+  readonly id: string;
+  readonly state: CallState;
+  readonly outcome: CallOutcome | null;
+  readonly callerRole: ChatRole;
+  readonly outgoing: boolean;
+  readonly createdAt: string;
+  readonly answeredAt: string | null;
+  readonly ringSeconds: number;
+}
+
+export interface CallIceServer {
+  readonly urls: readonly string[];
+  readonly username?: string;
+  readonly credential?: string;
+}
+
+export interface CallSession {
+  readonly status: "started" | "incoming" | "active";
+  readonly call: CallView;
+  readonly iceServers: readonly CallIceServer[];
+}
+
+interface WireCall {
+  readonly id: string;
+  readonly state: CallState;
+  readonly outcome: CallOutcome | null;
+  readonly caller_role: ChatRole;
+  readonly outgoing: boolean;
+  readonly created_at: string;
+  readonly answered_at: string | null;
+  readonly ring_seconds: number;
+}
+
+export function fromWireCall(wire: WireCall): CallView {
+  return {
+    id: wire.id,
+    state: wire.state,
+    outcome: wire.outcome,
+    callerRole: wire.caller_role,
+    outgoing: wire.outgoing === true,
+    createdAt: wire.created_at,
+    answeredAt: wire.answered_at,
+    // المهلةُ من الخادمِ وحدَه (`order_call_ring_seconds`)؛ غيابُها ⇒ 0 فلا مؤقّتَ محلّيّاً
+    // ويبقى الانتهاءُ الكسولُ في الخادمِ حكماً.
+    ringSeconds: finite(wire.ring_seconds) ?? 0,
+  };
+}
+
+interface WireCallSession {
+  readonly status: "started" | "incoming" | "active";
+  readonly call: WireCall;
+  readonly ice_servers: readonly CallIceServer[];
+}
+
+function fromWireSession(wire: WireCallSession): CallSession {
+  return {
+    status: wire.status,
+    call: fromWireCall(wire.call),
+    iceServers: Array.isArray(wire.ice_servers) ? wire.ice_servers : [],
+  };
+}
+
+export interface CallApi {
+  readonly current: (orderId: string) => Promise<CallView | null>;
+  readonly start: (orderId: string) => Promise<CallSession>;
+  readonly answer: (orderId: string, callId: string) => Promise<CallSession>;
+  readonly end: (orderId: string, callId: string, reason: CallEndReason) => Promise<CallView>;
+}
+
+export const productionCallApi: CallApi = {
+  current: async (orderId) => {
+    const wire = await apiFetch<{ call: WireCall | null }>(`/v1/orders/${orderId}/call`, {
+      method: "GET",
+    });
+    return wire.call === null ? null : fromWireCall(wire.call);
+  },
+  start: async (orderId) =>
+    fromWireSession(
+      await apiFetch<WireCallSession>(`/v1/orders/${orderId}/call`, { method: "POST", body: {} }),
+    ),
+  answer: async (orderId, callId) =>
+    fromWireSession(
+      await apiFetch<WireCallSession>(`/v1/orders/${orderId}/call/${callId}/answer`, {
+        method: "POST",
+        body: {},
+      }),
+    ),
+  end: async (orderId, callId, reason) => {
+    const wire = await apiFetch<{ call: WireCall }>(`/v1/orders/${orderId}/call/${callId}/end`, {
+      method: "POST",
+      body: { reason },
+    });
+    return fromWireCall(wire.call);
+  },
+};
+
+export type CallFailure = "busy" | "relay" | "disabled" | "closed" | "network";
+
+export function callFailureOf(error: unknown): CallFailure {
+  if (error instanceof ApiError) {
+    if (error.code === "CALL_BUSY") return "busy";
+    if (error.code === "CALL_RELAY_UNAVAILABLE") return "relay";
+    if (error.code === "CALLS_DISABLED") return "disabled";
+    if (error.code === "CHAT_CLOSED" || error.status === 409 || error.status === 404)
+      return "closed";
+  }
+  return "network";
+}
+
+/**
+ * سطرُ المكالمةِ في المحادثة — `body` يكتبُه الخادم: `📞 m:ss` (تمّت) · `📞 ✕` (فائتة) ·
+ * `📞 ⊘` (مرفوضة) · `📞 !` (تعذّرت).
+ */
+export function callLineOf(body: string): {
+  readonly outcome: CallOutcome;
+  readonly duration: string | null;
+} {
+  const rest = body.replace(/^📞\s*/u, "").trim();
+  if (/^\d+:\d{2}$/.test(rest)) return { outcome: "completed", duration: rest };
+  if (rest === "✕") return { outcome: "missed", duration: null };
+  if (rest === "⊘") return { outcome: "declined", duration: null };
+  return { outcome: "failed", duration: null };
 }

@@ -67,9 +67,62 @@ export function useBackButton(
   latest.current = onBack;
   useEffect(() => {
     if (!native) return;
-    return bindNativeBack(port, () => latest.current?.());
+    screenBackBindings += 1;
+    const unbind = bindNativeBack(port, () => {
+      // `WR-52`: طبقةٌ مفتوحةٌ فوقَ الشاشة (غرفةُ المحادثة) تُغلَقُ أوّلاً ولا تُغادَرُ الشاشة.
+      const top = backOverrides.at(-1);
+      if (top !== undefined) top.handler();
+      else latest.current?.();
+    });
+    return () => {
+      screenBackBindings -= 1;
+      unbind();
+    };
   }, [native, port]);
   return native;
+}
+
+// ─── `WR-52` (ADR 0314) — رجوعٌ يُغلِقُ طبقةً فوقَ الشاشة ──────────────────────
+
+interface BackOverride {
+  readonly handler: () => void;
+}
+
+/** مكدّسُ الطبقاتِ المفتوحة؛ الأحدثُ يأخذُ الرجوعَ الأصليَّ قبلَ الشاشة. */
+const backOverrides: BackOverride[] = [];
+/** كم شاشةً ربطت الزرَّ الأصليّ — إن لم تربطه شاشةٌ تربطُه الطبقةُ بنفسِها. */
+let screenBackBindings = 0;
+
+/** للاختبار: حالةُ المكدّس. */
+export function backOverrideDepth(): number {
+  return backOverrides.length;
+}
+
+/**
+ * ما دامَ `active`: زرُّ تيليجرامَ للرجوعِ يستدعي `handler` بدلَ رجوعِ الشاشة.
+ * إن لم تكن للشاشةِ رجوعٌ أصليٌّ يُظهَرُ الزرُّ لهذه الطبقةِ ويُخفى عندَ إغلاقِها.
+ */
+export function useBackOverride(
+  active: boolean,
+  handler: () => void,
+  port: BackButtonPort = TELEGRAM_BACK_BUTTON,
+): void {
+  const latest = useRef(handler);
+  latest.current = handler;
+  useEffect(() => {
+    if (!active) return;
+    const entry: BackOverride = { handler: () => latest.current() };
+    backOverrides.push(entry);
+    const own =
+      screenBackBindings === 0 && port.available()
+        ? bindNativeBack(port, () => backOverrides.at(-1)?.handler())
+        : null;
+    return () => {
+      const at = backOverrides.lastIndexOf(entry);
+      if (at >= 0) backOverrides.splice(at, 1);
+      own?.();
+    };
+  }, [active, port]);
 }
 
 // ─── RootTabBar (التبويبُ الجذريُّ · §6) ──────────────────────────────────────

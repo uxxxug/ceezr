@@ -38,6 +38,8 @@ import {
  */
 interface ChatSocketHandle {
   readonly close: () => void;
+  /** `WR-52` — إشارةُ WebRTC للطرفِ الآخر. */
+  readonly sendCallSignal?: (callId: string, data: Record<string, unknown>) => void;
 }
 type ChatSocketFactory = (
   orderId: string,
@@ -45,6 +47,12 @@ type ChatSocketFactory = (
     readonly onUpdate: (lastSeq: number) => void;
     readonly onJoined: () => void;
     readonly onLost: () => void;
+    readonly onCallState?: (callId: string, state: string) => void;
+    readonly onCallSignal?: (
+      callId: string,
+      fromRole: string,
+      data: Record<string, unknown>,
+    ) => void;
   },
 ) => ChatSocketHandle;
 const MINIAPP = "../../apps/miniapp/src";
@@ -311,5 +319,126 @@ describeIf("WR-25 — عميلُ Mini App الحقيقيُّ ينضمُّ إلى
     });
     expect(listed.ok && listed.value.messages.map((m) => m.body)).toEqual(["وصلت؟"]);
     expect(driver.updates).toEqual([]);
+  });
+});
+
+// ─── WR-52 (ADR 0314) — إشاراتُ المكالمةِ عبرَ القناةِ نفسِها ─────────────────────
+
+interface CallProbe {
+  readonly joined: Promise<void>;
+  readonly lost: Promise<void>;
+  readonly states: [string, string][];
+  readonly signals: [string, string, Record<string, unknown>][];
+  readonly nextSignal: () => Promise<[string, string, Record<string, unknown>]>;
+  readonly nextState: () => Promise<[string, string]>;
+  readonly handle: ChatSocketHandle;
+}
+
+function openCall(tg: number, bot: "rider" | "driver"): CallProbe {
+  setSession(token(tg, bot));
+  let onJoined: () => void = () => undefined;
+  let onLost: () => void = () => undefined;
+  const joined = new Promise<void>((r) => {
+    onJoined = r;
+  });
+  const lost = new Promise<void>((r) => {
+    onLost = r;
+  });
+  const states: [string, string][] = [];
+  const signals: [string, string, Record<string, unknown>][] = [];
+  let signalWaiters: ((s: [string, string, Record<string, unknown>]) => void)[] = [];
+  let stateWaiters: ((s: [string, string]) => void)[] = [];
+  const handle = productionChatSocket(orderId, {
+    onJoined: () => onJoined(),
+    onLost: () => onLost(),
+    onUpdate: () => undefined,
+    onCallState: (callId, state) => {
+      states.push([callId, state]);
+      const w = stateWaiters;
+      stateWaiters = [];
+      for (const f of w) f([callId, state]);
+    },
+    onCallSignal: (callId, fromRole, data) => {
+      signals.push([callId, fromRole, data]);
+      const w = signalWaiters;
+      signalWaiters = [];
+      for (const f of w) f([callId, fromRole, data]);
+    },
+  });
+  setSession(null);
+  sockets.push(handle);
+  return {
+    joined,
+    lost,
+    states,
+    signals,
+    nextSignal: () => new Promise((r) => signalWaiters.push(r)),
+    nextState: () => new Promise((r) => stateWaiters.push(r)),
+    handle,
+  };
+}
+
+describeIf("WR-52 — إشاراتُ المكالمةِ بعميلِ Mini App الحقيقيّ", () => {
+  it("الإشارةُ تصلُ الطرفَ الآخرَ وحدَه بدورِ مُرسِلِها من الخادم، والغريبُ لا يرى شيئاً", async () => {
+    const rider = openCall(RIDER_TG, "rider");
+    const driver = openCall(DRIVER_TG, "driver");
+    const stranger = openCall(STRANGER_TG, "rider");
+    await within(Promise.all([rider.joined, driver.joined]), 10_000, "انضمامِ الطرفين");
+    await within(stranger.lost, 10_000, "رفضِ الغريب");
+    const callId = crypto.randomUUID();
+
+    const atDriver = driver.nextSignal();
+    rider.handle.sendCallSignal?.(callId, { type: "offer", sdp: "v=0 OFFER" });
+    const [gotCall, fromRole, data] = await within(atDriver, 10_000, "وصولِ العرض");
+    expect(gotCall).toBe(callId);
+    // الدورُ يُختَمُ في الخادمِ من عضويّةِ المقبس — لا ممّا يقولُه العميل.
+    expect(fromRole).toBe("rider");
+    expect(data).toEqual({ type: "offer", sdp: "v=0 OFFER" });
+
+    const atRider = rider.nextSignal();
+    driver.handle.sendCallSignal?.(callId, {
+      type: "answer",
+      sdp: "v=0 ANSWER",
+      from_role: "rider",
+    });
+    const [, answerRole] = await within(atRider, 10_000, "وصولِ الرد");
+    expect(answerRole).toBe("driver");
+
+    await Bun.sleep(300);
+    // المُرسِلُ لا يتلقّى إشارتَه، والغريبُ لا شيء.
+    expect(rider.signals.map(([, role]) => role)).toEqual(["driver"]);
+    expect(driver.signals.map(([, role]) => role)).toEqual(["rider"]);
+    expect(stranger.signals).toEqual([]);
+  });
+
+  it("الإشارةُ المشوَّهةُ أو الكبيرةُ تُسقَطُ بصمت", async () => {
+    const rider = openCall(RIDER_TG, "rider");
+    const driver = openCall(DRIVER_TG, "driver");
+    await within(Promise.all([rider.joined, driver.joined]), 10_000, "انضمامِ الطرفين");
+    const callId = crypto.randomUUID();
+    rider.handle.sendCallSignal?.(callId, { type: "evil" });
+    rider.handle.sendCallSignal?.("not-a-uuid", { type: "offer", sdp: "x" });
+    rider.handle.sendCallSignal?.(callId, { type: "offer", sdp: "x".repeat(20_000) });
+    const good = driver.nextSignal();
+    rider.handle.sendCallSignal?.(callId, {
+      type: "candidate",
+      candidate: { candidate: "c", sdpMid: "0" },
+    });
+    const [, , data] = await within(good, 10_000, "وصولِ المرشَّح");
+    expect(data.type).toBe("candidate");
+    await Bun.sleep(300);
+    expect(driver.signals).toHaveLength(1);
+  });
+
+  it("«تغيّرت المكالمة» من الخادمِ تصلُ الطرفين", async () => {
+    const rider = openCall(RIDER_TG, "rider");
+    const driver = openCall(DRIVER_TG, "driver");
+    await within(Promise.all([rider.joined, driver.joined]), 10_000, "انضمامِ الطرفين");
+    const callId = crypto.randomUUID();
+    const both = Promise.all([rider.nextState(), driver.nextState()]);
+    channel.publishCall({ type: "state", orderId, callId, state: "ringing" });
+    const [a, b] = await within(both, 10_000, "حالةِ المكالمة");
+    expect(a).toEqual([callId, "ringing"]);
+    expect(b).toEqual([callId, "ringing"]);
   });
 });

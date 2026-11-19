@@ -114,14 +114,23 @@ export function readChatMessage(value: unknown): OrderChatMessage | null {
     return null;
   }
   const kind = value.kind === undefined || value.kind === null ? "text" : value.kind;
-  if (kind !== "text" && kind !== "location" && kind !== "image" && kind !== "voice") return null;
+  if (
+    kind !== "text" &&
+    kind !== "location" &&
+    kind !== "image" &&
+    kind !== "voice" &&
+    kind !== "video" &&
+    kind !== "call"
+  ) {
+    return null;
+  }
   let location: OrderChatLocation | null = null;
   if (kind === "location") {
     location = readStoredLocation(value.payload);
     if (location === null) return null;
   }
   let attachment: OrderChatAttachment | null = null;
-  if (kind === "image" || kind === "voice") {
+  if (kind === "image" || kind === "voice" || kind === "video") {
     // `WR-34` — وسيطٌ بلا سجلِّ مرفقٍ مقروءٍ ⇒ يُعرَضُ «غيرَ متاح» لا يُسقِطُ المحادثة.
     attachment = readStoredAttachment(value.attachment, kind);
   }
@@ -135,7 +144,7 @@ export function readChatMessage(value: unknown): OrderChatMessage | null {
     createdAt,
     kind,
     location,
-    ...(kind === "image" || kind === "voice" ? { attachment } : {}),
+    ...(kind === "image" || kind === "voice" || kind === "video" ? { attachment } : {}),
   };
 }
 
@@ -146,12 +155,15 @@ const MEDIA_MIME = new Set([
   "audio/webm",
   "audio/mp4",
   "audio/ogg",
+  "video/mp4",
+  "video/webm",
+  "video/quicktime",
 ]);
 
 /** `WR-34` — سجلُّ المرفقِ من مردِّ القاعدة؛ ما لا يُقرأُ يصيرُ «غيرَ متاح» بلا رابط. */
 export function readStoredAttachment(
   value: unknown,
-  kind: "image" | "voice",
+  kind: "image" | "voice" | "video",
 ): OrderChatAttachment | null {
   if (!isRecord(value) || typeof value.id !== "string" || value.kind !== kind) return null;
   const mimeType =

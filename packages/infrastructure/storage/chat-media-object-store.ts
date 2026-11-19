@@ -61,7 +61,8 @@ export function chatMediaEnabled(env: Record<string, string | undefined>): boole
 }
 
 /** حدُّ الدلوِ (حاجزٌ ثانٍ بعدَ فحصِ البوّابة) وأنواعُه — يقرؤها سكربتُ التهيئة. */
-export const CHAT_MEDIA_BUCKET_MAX_BYTES = 5_242_880;
+/** `WR-52`: 50 MiB — أكبرُ وسيطٍ هوَ الفيديو (`CHAT_MEDIA_LIMITS.videoMaxBytes`). */
+export const CHAT_MEDIA_BUCKET_MAX_BYTES = 52_428_800;
 export const CHAT_MEDIA_BUCKET_MIME = [
   "image/jpeg",
   "image/png",
@@ -69,6 +70,9 @@ export const CHAT_MEDIA_BUCKET_MIME = [
   "audio/webm",
   "audio/mp4",
   "audio/ogg",
+  "video/mp4",
+  "video/webm",
+  "video/quicktime",
 ] as const;
 
 /** اسمُ الدلو، أو `null` إن كانَ غيرَ صالحٍ أو يطابقُ دلوَ وثائقِ السائق. */
