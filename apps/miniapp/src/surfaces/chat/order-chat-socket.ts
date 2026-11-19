@@ -23,10 +23,16 @@ export interface ChatSocketHandlers {
   readonly onJoined: () => void;
   /** انقطعَ أو رُفِضَ — يعودُ المنادي إلى الاستطلاعِ الدوريّ. */
   readonly onLost: () => void;
+  /** `WR-52` — تغيّرت المكالمةُ في القاعدة (رنينٌ، ردٌّ، إنهاء). */
+  readonly onCallState?: (callId: string, state: string) => void;
+  /** `WR-52` — إشارةُ WebRTC من الطرفِ الآخر (الدورُ ختمُ الخادم). */
+  readonly onCallSignal?: (callId: string, fromRole: string, data: Record<string, unknown>) => void;
 }
 
 export interface ChatSocketHandle {
   readonly close: () => void;
+  /** `WR-52` — يُرسِلُ إشارةَ WebRTC إلى الطرفِ الآخرِ عبرَ الغرفة. */
+  readonly sendCallSignal?: (callId: string, data: Record<string, unknown>) => void;
 }
 
 export type ChatSocketFactory = (orderId: string, handlers: ChatSocketHandlers) => ChatSocketHandle;
@@ -60,10 +66,40 @@ export const productionChatSocket: ChatSocketFactory = (orderId, handlers) => {
       handlers.onUpdate(payload.lastSeq);
     }
   });
+  socket.on("call:state", (payload: { orderId?: unknown; callId?: unknown; state?: unknown }) => {
+    if (
+      payload?.orderId === orderId &&
+      typeof payload.callId === "string" &&
+      typeof payload.state === "string"
+    ) {
+      handlers.onCallState?.(payload.callId, payload.state);
+    }
+  });
+  socket.on(
+    "call:signal",
+    (payload: { orderId?: unknown; callId?: unknown; from_role?: unknown; data?: unknown }) => {
+      if (
+        payload?.orderId === orderId &&
+        typeof payload.callId === "string" &&
+        typeof payload.from_role === "string" &&
+        typeof payload.data === "object" &&
+        payload.data !== null
+      ) {
+        handlers.onCallSignal?.(
+          payload.callId,
+          payload.from_role,
+          payload.data as Record<string, unknown>,
+        );
+      }
+    },
+  );
   socket.on("chat:error", () => handlers.onLost());
   socket.on("disconnect", () => handlers.onLost());
   socket.on("connect_error", () => handlers.onLost());
   return {
+    sendCallSignal: (callId, data) => {
+      socket.emit("call:signal", { orderId, callId, data });
+    },
     close: () => {
       socket.emit("chat:leave", { orderId });
       socket.close();

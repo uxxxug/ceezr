@@ -25,11 +25,13 @@
  *     الملف. ومسجّلاتُ المتصفّحِ لا تكتبُ موقعاً في الصوت؛ والقيدُ المتبقّي موثَّقٌ.
  */
 
-export type ChatMediaKind = "image" | "voice";
+export type ChatMediaKind = "image" | "voice" | "video";
 
 export type ChatImageMime = "image/jpeg" | "image/png" | "image/webp";
 export type ChatVoiceMime = "audio/webm" | "audio/mp4" | "audio/ogg";
-export type ChatMediaMime = ChatImageMime | ChatVoiceMime;
+/** `WR-52` (ADR 0314) — مقطعُ فيديو من معرضِ الهاتفِ أو كاميرتِه. */
+export type ChatVideoMime = "video/mp4" | "video/webm" | "video/quicktime";
+export type ChatMediaMime = ChatImageMime | ChatVoiceMime | ChatVideoMime;
 
 /** الحدودُ في مصدرٍ واحدٍ (تُطابقُ قيودَ `order_chat_attachments` والدلو). */
 export const CHAT_MEDIA_LIMITS = Object.freeze({
@@ -41,6 +43,10 @@ export const CHAT_MEDIA_LIMITS = Object.freeze({
   voiceMaxMs: 120_000,
   /** هامشٌ بينَ مدّةِ الحاويةِ والحدّ: المسجِّلُ يتوقّفُ عندَ 120 ث فقد تزيدُ الحاويةُ قليلاً. */
   voiceContainerSlackMs: 2_000,
+  /** `WR-52` — الفيديو: 50 MiB ودقيقتان (تُطابقُ قيودَ `order_chat_attachments`). */
+  videoMaxBytes: 50 * 1024 * 1024,
+  videoMinMs: 300,
+  videoMaxMs: 120_000,
   /** عمرُ رابطِ القراءةِ الموقَّع. */
   readTtlSeconds: 300,
   /** حصّةُ كلِّ مُرسِلٍ في الطلبِ الواحد (تُطابقُ `order_chat_media_quota()`). */
@@ -50,6 +56,7 @@ export const CHAT_MEDIA_LIMITS = Object.freeze({
 export const CHAT_MEDIA_MAX_BYTES: Readonly<Record<ChatMediaKind, number>> = Object.freeze({
   image: CHAT_MEDIA_LIMITS.imageMaxBytes,
   voice: CHAT_MEDIA_LIMITS.voiceMaxBytes,
+  video: CHAT_MEDIA_LIMITS.videoMaxBytes,
 });
 
 export const CHAT_MEDIA_MIME_TYPES: readonly ChatMediaMime[] = Object.freeze([
@@ -59,6 +66,9 @@ export const CHAT_MEDIA_MIME_TYPES: readonly ChatMediaMime[] = Object.freeze([
   "audio/webm",
   "audio/mp4",
   "audio/ogg",
+  "video/mp4",
+  "video/webm",
+  "video/quicktime",
 ]);
 
 export type ChatMediaRejection =
@@ -69,7 +79,8 @@ export type ChatMediaRejection =
   | "malformed"
   | "dimensions"
   | "duration"
-  | "not_audio";
+  | "not_audio"
+  | "not_video";
 
 export interface InspectedImage {
   readonly ok: true;
@@ -93,9 +104,22 @@ export interface InspectedVoice {
   readonly bytes: Uint8Array;
 }
 
+export interface InspectedVideo {
+  readonly ok: true;
+  readonly kind: "video";
+  readonly mime: ChatVideoMime;
+  readonly durationMs: number;
+  readonly durationSource: "container" | "declared";
+  /** البايتاتُ بعدَ تعطيلِ صناديقِ الوصف (`udta`/`meta`/`uuid` ⇐ `free`) — بالطولِ نفسِه. */
+  readonly bytes: Uint8Array;
+  /** كم بايتاً من الوصفِ عُطِّل (للاختبارِ والدليل). */
+  readonly strippedBytes: number;
+}
+
 export type ChatMediaVerdict =
   | InspectedImage
   | InspectedVoice
+  | InspectedVideo
   | { readonly ok: false; readonly reason: ChatMediaRejection };
 
 const reject = (reason: ChatMediaRejection) => ({ ok: false as const, reason });
@@ -115,7 +139,7 @@ function asciiAt(b: Uint8Array, offset: number, text: string): boolean {
 }
 
 /** النوعُ من البايتاتِ الأولى وحدَها — `null` لما ليسَ من الستّةِ المسموحة. */
-export function sniffChatMediaMime(b: Uint8Array): ChatMediaMime | null {
+export function sniffChatMediaMime(b: Uint8Array): ChatImageMime | ChatVoiceMime | null {
   if (bytesAt(b, 0, [0xff, 0xd8, 0xff])) return "image/jpeg";
   if (bytesAt(b, 0, [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])) return "image/png";
   if (asciiAt(b, 0, "RIFF") && asciiAt(b, 8, "WEBP")) return "image/webp";
@@ -126,7 +150,8 @@ export function sniffChatMediaMime(b: Uint8Array): ChatMediaMime | null {
 }
 
 export function chatMediaKindOf(mime: ChatMediaMime): ChatMediaKind {
-  return mime.startsWith("image/") ? "image" : "voice";
+  if (mime.startsWith("image/")) return "image";
+  return mime.startsWith("video/") ? "video" : "voice";
 }
 
 // ── أدواتُ القراءة ────────────────────────────────────────────────────────────
@@ -643,6 +668,206 @@ function inspectOgg(
   return { ok: true, durationMs: null };
 }
 
+// ── الفيديو (`WR-52` · ADR 0314) ────────────────────────────────────────────────
+//
+// لا يُعادُ ترميزُ الفيديو في البوّابة (لا ffmpeg). الموقعُ في فيديو الهاتف يُكتَبُ في
+// صناديقِ الوصف: `moov/udta` (‏©xyz) و`moov/meta` (‏com.apple.quicktime.location.ISO6709)
+// و`trak/udta|meta`، و`uuid` (XMP) في الأعلى. تُعادُ تسميتُها `free` **بالحجمِ نفسِه**
+// وتُصفَّرُ حمولتُها: لا إزاحةَ تتغيّرُ فلا يتلفُ `stco`/`co64`، والمشغّلُ يتخطّى `free`.
+// وفي WebM: عنصرُ `Tags` (‏0x1254C367) يصيرُ `Void` (‏0xEC) بالطولِ نفسِه.
+
+const MP4_STRIP = new Set(["udta", "meta", "uuid"]);
+
+function boxType(b: Uint8Array, at: number): string {
+  return String.fromCharCode(b[at + 4] ?? 0, b[at + 5] ?? 0, b[at + 6] ?? 0, b[at + 7] ?? 0);
+}
+
+/** يعطّلُ صناديقَ الوصفِ في المستوى الأعلى و`moov` و`trak`؛ يُعيدُ عددَ البايتاتِ المعطَّلة. */
+function blankMp4Metadata(b: Uint8Array, start: number, end: number, depth: number): number {
+  let at = start;
+  let blanked = 0;
+  while (at + 8 <= end) {
+    let size = u32be(b, at);
+    let header = 8;
+    if (size === 1) {
+      size = u32be(b, at + 12);
+      header = 16;
+    } else if (size === 0) size = end - at;
+    if (size < header || at + size > end) return blanked;
+    const type = boxType(b, at);
+    if (MP4_STRIP.has(type)) {
+      b[at + 4] = 0x66; // f
+      b[at + 5] = 0x72; // r
+      b[at + 6] = 0x65; // e
+      b[at + 7] = 0x65; // e
+      b.fill(0, at + header, at + size);
+      blanked += size;
+    } else if ((type === "moov" || type === "trak") && depth < 4) {
+      blanked += blankMp4Metadata(b, at + header, at + size, depth + 1);
+    }
+    at += size;
+  }
+  return blanked;
+}
+
+const EBML_TAGS = 0x1254c367;
+const EBML_VOID = 0xec;
+
+/** `Info/Title` و`Info/DateUTC` — عنوانُ المقطعِ ووقتُ تسجيلِه. */
+const EBML_INFO_STRIP = new Set([0x7ba9, 0x4461]);
+
+/**
+ * يستبدلُ عنصراً بـ`Void` بالطولِ نفسِه: المعرّفُ (n بايت) + الحجمُ (m) ⇐ `0xEC` + حجمٌ بطولِ
+ * n+m-1. يُعيدُ عددَ البايتاتِ المعطَّلة، أو 0 إن تعذّرَ الترميزُ بالطولِ نفسِه.
+ */
+function voidEbmlElement(
+  b: Uint8Array,
+  at: number,
+  idLength: number,
+  sizeLength: number,
+  size: number,
+): number {
+  const vintLength = idLength + sizeLength - 1;
+  if (vintLength < 1 || vintLength > 8) return 0;
+  // الحجمُ يجبُ أن يتّسعَ في `7·vintLength` بتّاً، ولا يساوي «مجهولاً» (كلُّها آحاد).
+  if (size >= 2 ** (7 * vintLength) - 1) return 0;
+  b[at] = EBML_VOID;
+  let value = size;
+  for (let i = vintLength - 1; i >= 0; i -= 1) {
+    b[at + 1 + i] = value & 0xff;
+    value = Math.floor(value / 256);
+  }
+  b[at + 1] = (b[at + 1] as number) | (0x80 >> (vintLength - 1));
+  const total = idLength + sizeLength + size;
+  b.fill(0, at + idLength + sizeLength, at + total);
+  return total;
+}
+
+/**
+ * `Tags` في مستوى المقطع، و`Title`/`DateUTC` داخلَ `Info` ⇐ `Void` بالطولِ نفسِه، فلا تتحرّكُ
+ * الإزاحاتُ (`SeekHead`/`Cues`) ويبقى الملفُّ صالحاً للتشغيل.
+ */
+function blankWebmTags(b: Uint8Array): number {
+  const header = readVint(b, 0, true);
+  if (header === null || header.value !== EBML_HEADER) return 0;
+  const headerSize = readVint(b, header.length, false);
+  if (headerSize === null) return 0;
+  let at = header.length + headerSize.length + headerSize.value;
+  const segment = readVint(b, at, true);
+  if (segment === null || segment.value !== EBML_SEGMENT) return 0;
+  const segmentSize = readVint(b, at + segment.length, false);
+  if (segmentSize === null) return 0;
+  at += segment.length + segmentSize.length;
+  const end = segmentSize.unknown ? b.length : Math.min(b.length, at + segmentSize.value);
+  let blanked = 0;
+  while (at < end) {
+    const id = readVint(b, at, true);
+    if (id === null) break;
+    const size = readVint(b, at + id.length, false);
+    if (size === null || size.unknown) break;
+    const total = id.length + size.length + size.value;
+    if (at + total > b.length) break;
+    if (id.value === EBML_TAGS) {
+      blanked += voidEbmlElement(b, at, id.length, size.length, size.value);
+    } else if (id.value === EBML_INFO) {
+      let child = at + id.length + size.length;
+      const infoEnd = at + total;
+      while (child < infoEnd) {
+        const cid = readVint(b, child, true);
+        if (cid === null) break;
+        const csize = readVint(b, child + cid.length, false);
+        if (csize === null || csize.unknown) break;
+        const ctotal = cid.length + csize.length + csize.value;
+        if (child + ctotal > infoEnd) break;
+        if (EBML_INFO_STRIP.has(cid.value)) {
+          blanked += voidEbmlElement(b, child, cid.length, csize.length, csize.value);
+        }
+        child += ctotal;
+      }
+    }
+    // المُشفِّراتُ (ffmpeg/mkvmerge) تكتبُ `Tags` بعدَ العناقيدِ أحياناً: يُتجاوَزُ كلُّ عنقودٍ
+    // معلومِ الحجم؛ وعنقودٌ مجهولُ الحجمِ (تسجيلٌ حيّ) يوقفُ المسحَ أعلاه — ولا وسومَ بعدَه.
+    at += total;
+  }
+  return blanked;
+}
+
+function videoMimeOf(b: Uint8Array): ChatVideoMime | null {
+  if (bytesAt(b, 0, [0x1a, 0x45, 0xdf, 0xa3])) return "video/webm";
+  if (asciiAt(b, 4, "ftyp")) return asciiAt(b, 8, "qt  ") ? "video/quicktime" : "video/mp4";
+  return null;
+}
+
+function inspectVideo(input: {
+  readonly bytes: Uint8Array;
+  readonly declaredDurationMs?: number | null;
+}): InspectedVideo | { ok: false; reason: ChatMediaRejection } {
+  const mime = videoMimeOf(input.bytes);
+  if (mime === null) {
+    return sniffChatMediaMime(input.bytes) === null
+      ? reject("unknown_type")
+      : reject("kind_mismatch");
+  }
+  // نسخةٌ تُعدَّلُ — البايتاتُ الأصليّةُ لا تُمَسّ.
+  const bytes = input.bytes.slice();
+  let durationMs: number | null = null;
+  let strippedBytes = 0;
+  if (mime === "video/webm") {
+    const facts: WebmFacts = {
+      docType: null,
+      trackTypes: [],
+      duration: null,
+      timecodeScale: 1_000_000,
+    };
+    if (!walkEbml(bytes, 0, bytes.length, facts, 0)) return reject("malformed");
+    if (facts.docType !== "webm" && facts.docType !== "matroska") return reject("malformed");
+    if (!facts.trackTypes.includes(1)) return reject("not_video");
+    durationMs =
+      facts.duration !== null && Number.isFinite(facts.duration) && facts.duration > 0
+        ? Math.round((facts.duration * facts.timecodeScale) / 1_000_000)
+        : null;
+    strippedBytes = blankWebmTags(bytes);
+  } else {
+    const facts: Mp4Facts = { handlers: [], durationMs: null };
+    if (!walkMp4(bytes, 0, bytes.length, facts, 0)) return reject("malformed");
+    if (!facts.handlers.includes("vide")) return reject("not_video");
+    durationMs = facts.durationMs;
+    strippedBytes = blankMp4Metadata(bytes, 0, bytes.length, 0);
+  }
+  const { videoMinMs, videoMaxMs, voiceContainerSlackMs } = CHAT_MEDIA_LIMITS;
+  if (durationMs !== null) {
+    if (durationMs > videoMaxMs + voiceContainerSlackMs) return reject("duration");
+    const clamped = Math.min(videoMaxMs, Math.max(videoMinMs, durationMs));
+    return {
+      ok: true,
+      kind: "video",
+      mime,
+      durationMs: clamped,
+      durationSource: "container",
+      bytes,
+      strippedBytes,
+    };
+  }
+  const declared = input.declaredDurationMs ?? null;
+  if (
+    declared === null ||
+    !Number.isInteger(declared) ||
+    declared < videoMinMs ||
+    declared > videoMaxMs
+  ) {
+    return reject("duration");
+  }
+  return {
+    ok: true,
+    kind: "video",
+    mime,
+    durationMs: declared,
+    durationSource: "declared",
+    bytes,
+    strippedBytes,
+  };
+}
+
 // ── الواجهةُ العامّة ────────────────────────────────────────────────────────────
 
 /**
@@ -658,6 +883,7 @@ export function inspectChatMedia(input: {
   const { bytes } = input;
   if (bytes.length === 0) return reject("empty");
   if (bytes.length > CHAT_MEDIA_MAX_BYTES[input.kind]) return reject("too_large");
+  if (input.kind === "video") return inspectVideo(input);
   const mime = sniffChatMediaMime(bytes);
   if (mime === null) return reject("unknown_type");
   if (chatMediaKindOf(mime) !== input.kind) return reject("kind_mismatch");

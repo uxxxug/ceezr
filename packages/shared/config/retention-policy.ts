@@ -261,6 +261,11 @@ export const TABLE_RETENTION: Readonly<Record<string, RetentionClass>> = {
    * (المحلّيّةِ والخارجيّةِ) — الحذفُ نهائيٌّ لا عودةَ منه من الأرشيف، وأسبقيّةُ
    * المحوِ الفوريِّ (ADR 0306) على هذا الاستبقاءِ موثّقةٌ في `erasure-policy.ts`.
    */
+  /**
+   * `WR-52` (ADR 0314) — سجلُّ المكالمةِ الصوتيّةِ بينَ طرفَي الطلب: حالةٌ وتوقيتاتٌ بلا صوت.
+   * يتبعُ الطلبَ (`on delete cascade`) وسطرُه في المحادثةِ رسالةٌ كأخواتِها — `pendingDecision` كـ`order_messages`.
+   */
+  order_calls: RETENTION_CLASSES.pendingDecision,
   order_chat_attachments: RETENTION_CLASSES.selfGoverned,
   order_messages: RETENTION_CLASSES.pendingDecision,
   order_offers: RETENTION_CLASSES.pendingDecision,

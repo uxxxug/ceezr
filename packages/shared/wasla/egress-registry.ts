@@ -350,6 +350,17 @@ export const WASLA_EGRESS_REGISTRY: readonly EgressPeer[] = [
     removed: false,
   },
   {
+    id: "cloudflare-calls-turn",
+    purpose:
+      "`WR-52` (ADR 0314) — إصدارُ أوراقِ TURN قصيرةِ العمرِ لمكالمةِ الصوتِ بينَ طرفَي الطلب؛ الصوتُ نفسُه لا يمرُّ بالخادم. مُعطَّلٌ إلّا بـ`ORDER_CHAT_CALLS=enabled` ومفتاحِ TURN",
+    peerClass: "OPTIONAL_AUXILIARY",
+    system: "NONE",
+    source: { kind: "literal", hosts: ["rtc.live.cloudflare.com"] },
+    callSite: "packages/infrastructure/messaging/turn-credentials.ts",
+    runtimeGate: { kind: "gated" },
+    removed: false,
+  },
+  {
     id: "mymemory-translation",
     purpose: "ترجمةٌ آليّةٌ مجّانيّةٌ بلا مفتاحٍ — مزوّدُ تجربةٍ لا إنتاجٍ",
     peerClass: "OPTIONAL_AUXILIARY",

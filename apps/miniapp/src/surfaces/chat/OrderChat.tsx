@@ -30,9 +30,20 @@ import {
   useRef,
   useState,
 } from "react";
+import { createPortal } from "react-dom";
+import { useBackOverride } from "../../shell/ScreenFrame.tsx";
 import { openExternalLink } from "../../tg/index.ts";
 import { type DeviceFixResult, readFreshDeviceFix } from "../rider/destination/device-fix.ts";
-import { ChatImage, type ChatMediaLabels, ChatVoice, createLinkCache } from "./ChatMedia.tsx";
+import { type AttentionSource, DOCUMENT_ATTENTION, useAttention } from "./attention.ts";
+import {
+  ChatImage,
+  type ChatMediaLabels,
+  ChatVideo,
+  ChatVoice,
+  createLinkCache,
+  probeVideo,
+} from "./ChatMedia.tsx";
+import type { CallPeerPorts } from "./call-peer.ts";
 import {
   formatDuration,
   type PreparedImage,
@@ -46,8 +57,16 @@ import {
   voiceRecordingSupported,
 } from "./chat-media-capture.ts";
 import {
+  type CallBus,
+  type CallBusListener,
+  type CallLabels,
+  callLineText,
+  useOrderCall,
+} from "./OrderCall.tsx";
+import {
   applyHistoryPage,
   applyThread,
+  type CallApi,
   type ChatApi,
   type ChatAttachmentLink,
   type ChatFailure,
@@ -55,6 +74,7 @@ import {
   type ChatMediaFailure,
   type ChatMessage,
   type ChatSnapshot,
+  callLineOf,
   chatFailureOf,
   fromWireMessage,
   mediaFailureOf,
@@ -62,10 +82,15 @@ import {
   newClientMessageId,
   type PendingMedia,
   type PendingMessage,
+  productionCallApi,
   productionChatApi,
   settlePending,
 } from "./order-chat-client.ts";
-import { type ChatSocketFactory, productionChatSocket } from "./order-chat-socket.ts";
+import {
+  type ChatSocketFactory,
+  type ChatSocketHandle,
+  productionChatSocket,
+} from "./order-chat-socket.ts";
 
 export interface OrderChatLabels extends ChatMediaLabels {
   readonly title: string;
@@ -138,6 +163,18 @@ export interface OrderChatLabels extends ChatMediaLabels {
   readonly driverSafetyDismiss?: string;
   readonly driverSafetyGate?: string;
   readonly driverSafetyConfirm?: string;
+  /** `WR-52` (ADR 0314) — الفيديو، ورأسُ الغرفةِ بملءِ الشاشة، والفواصلُ، والمكالمة. */
+  readonly attachVideo?: string;
+  readonly videoPreview?: string;
+  readonly sendVideo?: string;
+  readonly preparingVideo?: string;
+  /** «{max}» يُستبدَلُ بأطولِ مدّة. */
+  readonly videoTooLong?: string;
+  readonly back?: string;
+  readonly today?: string;
+  readonly yesterday?: string;
+  readonly delivered?: string;
+  readonly call?: CallLabels;
 }
 
 type LocationDraft =
@@ -145,6 +182,19 @@ type LocationDraft =
   | { readonly state: "locating" }
   | { readonly state: "preview"; readonly location: ChatLocation }
   | { readonly state: "failed" };
+
+type VideoDraft =
+  | { readonly state: "idle" }
+  | { readonly state: "preparing" }
+  | {
+      readonly state: "preview";
+      readonly blob: Blob;
+      readonly url: string | null;
+      readonly durationMs: number;
+      readonly width: number | null;
+      readonly height: number | null;
+    }
+  | { readonly state: "failed"; readonly reason: "too_large" | "too_long" | "unsupported" };
 
 type ImageDraft =
   | { readonly state: "idle" }
@@ -167,9 +217,13 @@ type VoiceDraft =
   | { readonly state: "failed"; readonly reason: VoiceStartFailure | "too_short" };
 
 /** ما ينتظرُ إقرارَ السائقِ قبلَ أن يبدأ. */
-type GatedAction = "image" | "voice" | null;
+type GatedAction = "image" | "voice" | "video" | null;
+
+/** `WR-52` — الأنواعُ التي يقبلُها الخادم (`CHAT_MEDIA_LIMITS`)؛ غيرُها يُرفَضُ قبلَ الرفع. */
+export const CHAT_VIDEO_TYPES = ["video/mp4", "video/webm", "video/quicktime"] as const;
 
 /** `WR-05` — سطرُ السعرِ بمعناه، أو `null` لطلبٍ أقدمَ من السياسة. */
+
 export function chatOfferLine(
   labels: Pick<OrderChatLabels, "offerFixed" | "offerSuggested" | "offerOpen">,
   offerMode: "fixed" | "suggested" | "open" | null,
@@ -200,6 +254,13 @@ export interface OrderChatProps {
   readonly startRecording?: StartVoiceRecording;
   readonly canRecordVoice?: () => boolean;
   readonly prepareImage?: (file: Blob, maxBytes: number) => Promise<PreparedImage>;
+  /** `WR-52` — «المستخدمُ أمامَ الشاشة» (تُعلَّمُ الرسائلُ مقروءةً حينَها وحدَها). */
+  readonly attention?: AttentionSource;
+  /** `WR-52` — المكالمات (تُستبدَلُ في الاختبار). */
+  readonly callApi?: CallApi;
+  readonly callPorts?: CallPeerPorts;
+  readonly callsSupported?: () => boolean;
+  readonly probeVideoFile?: typeof probeVideo;
 }
 
 const MESSAGE_MAX = 1000;
@@ -207,6 +268,50 @@ const MESSAGE_MAX = 1000;
 const VOICE_MIN_MS = 1000;
 const NEAR_BOTTOM_PX = 96;
 const TEXTAREA_MAX_PX = 128;
+
+/**
+ * `WR-52` — متى يتقدّمُ موضعُ القراءة: الغرفةُ مفتوحةٌ **والمستخدمُ أمامَها** وثمّةَ جديد.
+ * لوحةٌ مفتوحةٌ في الخلفيّةِ لا تُعلِّمُ شيئاً — وإلّا أُلغيَ إشعارُ تيليجرام قبلَ إرسالِه.
+ */
+export function shouldMarkRead(input: {
+  readonly open: boolean;
+  readonly attended: boolean;
+  readonly lastSeq: number;
+  readonly myRead: number;
+}): boolean {
+  return input.open && input.attended && input.lastSeq > 0 && input.lastSeq > input.myRead;
+}
+
+/** `WR-52` — مفتاحُ اليومِ المحلّيّ لفواصلِ التاريخ. */
+export function dayKeyOf(iso: string): string {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return "";
+  return `${String(date.getFullYear())}-${String(date.getMonth() + 1)}-${String(date.getDate())}`;
+}
+
+export function dayLabelOf(
+  iso: string,
+  labels: Pick<OrderChatLabels, "today" | "yesterday">,
+  now: Date = new Date(),
+): string {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return "";
+  const key = dayKeyOf(iso);
+  if (key === dayKeyOf(now.toISOString())) return labels.today ?? "";
+  const yesterday = new Date(now.getTime() - 86_400_000);
+  if (key === dayKeyOf(yesterday.toISOString())) return labels.yesterday ?? "";
+  return `${String(date.getDate()).padStart(2, "0")}/${String(date.getMonth() + 1).padStart(2, "0")}/${String(date.getFullYear())}`;
+}
+
+/** رسائلُ متتاليةٌ من المرسِلِ نفسِه في غضونِ ثلاثِ دقائقَ تُجمَعُ في كتلةٍ واحدة. */
+const GROUP_GAP_MS = 180_000;
+
+export function continuesGroup(previous: ChatMessage | undefined, current: ChatMessage): boolean {
+  if (previous === undefined || previous.mine !== current.mine) return false;
+  if (previous.kind === "call" || current.kind === "call") return false;
+  if (dayKeyOf(previous.createdAt) !== dayKeyOf(current.createdAt)) return false;
+  return Date.parse(current.createdAt) - Date.parse(previous.createdAt) < GROUP_GAP_MS;
+}
 
 function timeOf(iso: string): string {
   const date = new Date(iso);
@@ -264,6 +369,8 @@ interface RowProps {
   readonly getLink: LinkGetter | null;
   readonly onToggleOriginal: (id: string) => void;
   readonly renderLocation: (location: ChatLocation) => ReactNode;
+  /** `WR-52` — امتدادُ كتلةِ المرسِلِ نفسِه (بلا ذيلٍ ولا فراغ). */
+  readonly grouped?: boolean;
 }
 
 /** سطرٌ مؤكَّد — `memo` كي لا يُعادَ رسمُ مئاتِ الفقاعاتِ عندَ كلِّ حرفٍ في الحقل. */
@@ -276,8 +383,30 @@ export const MessageRow = memo(function MessageRow({
   getLink,
   onToggleOriginal,
   renderLocation,
+  grouped = false,
 }: RowProps) {
   let body: ReactNode;
+  if (m.kind === "call") {
+    const line = callLineOf(m.body);
+    const lineFailed = line.outcome === "failed";
+    const lineMissed = line.outcome === "missed" || line.outcome === "declined";
+    const text = labels.call === undefined ? m.body : callLineText(labels.call, line, m.mine);
+    return (
+      <li
+        className={
+          lineFailed
+            ? "ocht__call-line ocht__call-line--failed"
+            : lineMissed
+              ? "ocht__call-line ocht__call-line--missed"
+              : "ocht__call-line"
+        }
+      >
+        <span aria-hidden="true">📞</span>
+        <span dir="auto">{text}</span>
+        <span className="ocht__time">{timeOf(m.createdAt)}</span>
+      </li>
+    );
+  }
   if (m.kind === "location" && m.location !== null) {
     body = renderLocation(m.location);
   } else if (m.kind === "image") {
@@ -285,6 +414,16 @@ export const MessageRow = memo(function MessageRow({
       <ChatImage
         attachment={m.attachment ?? null}
         localUrl={localUrl}
+        getLink={getLink}
+        labels={labels}
+      />
+    );
+  } else if (m.kind === "video") {
+    body = (
+      <ChatVideo
+        attachment={m.attachment ?? null}
+        localUrl={localUrl}
+        durationMs={m.attachment?.durationMs ?? null}
         getLink={getLink}
         labels={labels}
       />
@@ -320,15 +459,21 @@ export const MessageRow = memo(function MessageRow({
       </>
     );
   }
-  const media = m.kind === "image" || m.kind === "voice";
+  const media = m.kind === "image" || m.kind === "voice" || m.kind === "video";
   return (
     <li
-      className={`ocht__msg ${m.mine ? "ocht__msg--mine" : "ocht__msg--theirs"}${media ? " ocht__msg--media" : ""}`}
+      className={`ocht__msg ${m.mine ? "ocht__msg--mine" : "ocht__msg--theirs"}${media ? " ocht__msg--media" : ""}${grouped ? " ocht__msg--cont" : ""}`}
     >
       {body}
       <span className="ocht__time">
         {timeOf(m.createdAt)}
-        {m.mine ? <span className="ocht__tick">{seen ? ` · ${labels.seen}` : " ✓"}</span> : null}
+        {m.mine ? (
+          // ✓ وصلَت الخادم · ✓✓ قرأَها الطرفُ الآخر — والكلمةُ لقارئِ الشاشة.
+          <span className={`ocht__tick${seen ? " ocht__tick--seen" : ""}`}>
+            <span aria-hidden="true">{seen ? " ✓✓" : " ✓"}</span>
+            <span className="ocht__sr">{seen ? labels.seen : (labels.delivered ?? "")}</span>
+          </span>
+        ) : null}
       </span>
     </li>
   );
@@ -346,6 +491,11 @@ export function OrderChat({
   startRecording = startBrowserVoiceRecording,
   canRecordVoice = voiceRecordingSupported,
   prepareImage = prepareChatImage,
+  attention = DOCUMENT_ATTENTION,
+  callApi = productionCallApi,
+  callPorts,
+  callsSupported: callsSupportedProbe,
+  probeVideoFile = probeVideo,
 }: OrderChatProps) {
   const baseId = useId();
   const [open, setOpen] = useState(initiallyOpen);
@@ -356,6 +506,7 @@ export function OrderChat({
   const [live, setLive] = useState(false);
   const [locationDraft, setLocationDraft] = useState<LocationDraft>({ state: "idle" });
   const [imageDraft, setImageDraft] = useState<ImageDraft>({ state: "idle" });
+  const [videoDraft, setVideoDraft] = useState<VideoDraft>({ state: "idle" });
   const [voiceDraft, setVoiceDraft] = useState<VoiceDraft>({ state: "idle" });
   const [menuOpen, setMenuOpen] = useState(false);
   const [originals, setOriginals] = useState<ReadonlySet<string>>(new Set());
@@ -370,6 +521,10 @@ export function OrderChat({
   const listRef = useRef<HTMLOListElement | null>(null);
   const inputRef = useRef<HTMLTextAreaElement | null>(null);
   const fileRef = useRef<HTMLInputElement | null>(null);
+  const videoFileRef = useRef<HTMLInputElement | null>(null);
+  const socketRef = useRef<ChatSocketHandle | null>(null);
+  const callListeners = useRef(new Set<CallBusListener>());
+  const attended = useAttention(attention);
   const recordingRef = useRef<VoiceRecording | null>(null);
   const nearBottom = useRef(true);
   const restoreFrom = useRef<number | null>(null);
@@ -447,9 +602,31 @@ export function OrderChat({
         if (lastSeq > (snapshotRef.current?.lastSeq ?? 0)) void refresh();
       },
       onLost: () => setLive(false),
+      // `WR-52` — أحداثُ المكالمةِ تُوزَّعُ على المستمعين (`useOrderCall`).
+      onCallState: (callId, state) => {
+        for (const listener of callListeners.current) listener.onState(callId, state);
+      },
+      onCallSignal: (callId, fromRole, data) => {
+        for (const listener of callListeners.current) listener.onSignal(callId, fromRole, data);
+      },
     });
-    return () => handle.close();
+    socketRef.current = handle;
+    return () => {
+      socketRef.current = null;
+      handle.close();
+    };
   }, [orderId, refresh, socket]);
+
+  const callBus = useMemo<CallBus>(
+    () => ({
+      subscribe: (listener) => {
+        callListeners.current.add(listener);
+        return () => callListeners.current.delete(listener);
+      },
+      sendSignal: (callId, data) => socketRef.current?.sendCallSignal?.(callId, data),
+    }),
+    [],
+  );
 
   // لا استقصاءَ دوريّاً (`ADR 0035` §4): ما فاتَ يُسترجَعُ عندَ (إعادةِ) الانضمامِ
   // إلى الغرفة، وعندَ عودةِ المستخدمِ إلى التطبيق، وبزرِّ «تحديث».
@@ -472,11 +649,13 @@ export function OrderChat({
     };
   }, []);
 
-  // المفتوحةُ تُقرأُ: يتقدّمُ موضعُ القراءةِ إلى آخرِ رسالة.
+  // المفتوحةُ **والمستخدمُ أمامَها** تُقرأُ: يتقدّمُ موضعُ القراءةِ إلى آخرِ رسالة.
+  // `WR-52`: لوحةٌ مفتوحةٌ والتطبيقُ في الخلفيّةِ أو تيليجرامُ مصغَّرٌ لا تُعلِّمُ شيئاً مقروءاً —
+  // وإلّا ألغى العاملُ إشعارَ تيليجرام قبلَ إرسالِه فلا يصلُ الطرفَ الآخرَ شيء.
   const lastSeq = snapshot?.lastSeq ?? 0;
   const myRead = snapshot?.myLastReadSeq ?? 0;
   useEffect(() => {
-    if (!open || lastSeq === 0 || lastSeq <= myRead) return;
+    if (!shouldMarkRead({ open, attended, lastSeq, myRead })) return;
     api
       .markRead(orderId, lastSeq)
       .then(() => {
@@ -487,7 +666,7 @@ export function OrderChat({
         setSnapshot(next);
       })
       .catch(() => undefined);
-  }, [api, lastSeq, myRead, open, orderId]);
+  }, [api, attended, lastSeq, myRead, open, orderId]);
 
   // الصفحةُ الأقدمُ تُضافُ فوقَ القارئِ ولا تُحرِّكُه.
   useLayoutEffect(() => {
@@ -679,7 +858,7 @@ export function OrderChat({
   const sendMedia = (media: PendingMedia) => {
     const item: PendingMessage = {
       clientMessageId: newClientMessageId(),
-      body: media.kind === "image" ? "📷" : "🎤",
+      body: media.kind === "image" ? "📷" : media.kind === "video" ? "🎬" : "🎤",
       state: "sending",
       kind: media.kind,
       media,
@@ -691,6 +870,69 @@ export function OrderChat({
 
   const isDriver = snapshot?.myRole === "driver";
   const needsSafetyAck = isDriver && !safetyAcked && labels.driverSafetyGate !== undefined;
+
+  const pickVideo = (acknowledged = false) => {
+    setMenuOpen(false);
+    if (needsSafetyAck && !acknowledged) {
+      setGated("video");
+      return;
+    }
+    videoFileRef.current?.click();
+  };
+
+  const onVideoFile = async (event: ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (file === undefined) return;
+    const media = snapshotRef.current?.media;
+    const maxBytes = media?.videoMaxBytes ?? 0;
+    const maxMs = media?.videoMaxMs ?? 0;
+    const type = (file.type.split(";")[0] ?? "").trim().toLowerCase();
+    if (!(CHAT_VIDEO_TYPES as readonly string[]).includes(type)) {
+      setVideoDraft({ state: "failed", reason: "unsupported" });
+      return;
+    }
+    if (maxBytes <= 0 || file.size > maxBytes) {
+      setVideoDraft({ state: "failed", reason: "too_large" });
+      return;
+    }
+    setVideoDraft({ state: "preparing" });
+    const probed = await probeVideoFile(file);
+    if (probed === null) {
+      setVideoDraft({ state: "failed", reason: "unsupported" });
+      return;
+    }
+    if (probed.durationMs > maxMs) {
+      setVideoDraft({ state: "failed", reason: "too_long" });
+      return;
+    }
+    setVideoDraft({
+      state: "preview",
+      blob: file,
+      url: objectUrl(file),
+      durationMs: probed.durationMs,
+      width: probed.width,
+      height: probed.height,
+    });
+  };
+
+  const cancelVideo = () => {
+    if (videoDraft.state === "preview") revoke(videoDraft.url);
+    setVideoDraft({ state: "idle" });
+  };
+
+  const sendVideo = () => {
+    if (videoDraft.state !== "preview") return;
+    sendMedia({
+      kind: "video",
+      blob: videoDraft.blob,
+      previewUrl: videoDraft.url,
+      durationMs: videoDraft.durationMs,
+      width: videoDraft.width,
+      height: videoDraft.height,
+    });
+    setVideoDraft({ state: "idle" });
+  };
 
   const pickImage = () => {
     setMenuOpen(false);
@@ -807,6 +1049,7 @@ export function OrderChat({
     // الإقرارُ فعلُ المستخدمِ نفسُه، فيمضي ما طلبَه مباشرةً (لا ضغطةَ ثالثةَ تُطيلُ النظرَ للشاشة).
     if (action === "image") fileRef.current?.click();
     if (action === "voice") void startVoice(true);
+    if (action === "video") pickVideo(true);
   };
 
   const toggleOriginal = useCallback(
@@ -849,6 +1092,32 @@ export function OrderChat({
     [labels, openLink],
   );
 
+  const counterpartName = snapshot?.counterpartFirstName ?? labels.counterpart;
+  const callsOn =
+    labels.call !== undefined && snapshot?.callsEnabled === true && snapshot.writable === true;
+  const call = useOrderCall({
+    orderId,
+    enabled: callsOn,
+    myRole: snapshot?.myRole ?? null,
+    counterpartName,
+    labels: labels.call ?? EMPTY_CALL_LABELS,
+    api: callApi,
+    bus: callBus,
+    ...(callPorts === undefined ? {} : { ports: callPorts }),
+    ...(callsSupportedProbe === undefined ? {} : { supported: callsSupportedProbe }),
+  });
+
+  // `WR-52` — زرُّ رجوعِ تيليجرام يُغلِقُ الغرفةَ أوّلاً ولا يغادرُ الشاشة.
+  const close = useCallback(() => setOpen(false), []);
+  useBackOverride(open, close);
+
+  // الغرفةُ بملءِ الشاشةِ تُرسَمُ في `body` بعدَ التركيب (لا `transform` من الحاضنةِ يحبسُها)،
+  // وفي الرسمِ الأوّلِ (والخادمِ والاختبار) في مكانِها.
+  const [portalTarget, setPortalTarget] = useState<HTMLElement | null>(null);
+  useEffect(() => {
+    if (typeof document !== "undefined" && document.body !== null) setPortalTarget(document.body);
+  }, []);
+
   // لا غرفةَ لهذا الطلب (لم يُسنَدْ بعدُ أو انقضت النافذة): لا بطاقةَ ألبتّة.
   if (failure === "not_found" && snapshot === null) return null;
 
@@ -857,405 +1126,568 @@ export function OrderChat({
   const writable = snapshot?.writable === true;
   const mediaOn = writable && snapshot?.media.enabled === true && api.uploadMedia !== undefined;
   const voiceOn = mediaOn && canRecordVoice();
+  const videoOn =
+    mediaOn && (snapshot?.media.videoMaxBytes ?? 0) > 0 && labels.attachVideo !== undefined;
   const composing = voiceDraft.state === "idle" || voiceDraft.state === "failed";
   const showMic = voiceOn && draft.trim().length === 0;
   const recordingElapsed =
     voiceDraft.state === "recording" ? Math.max(0, Date.now() - voiceDraft.startedAt) : 0;
 
-  return (
-    <section className="ocht" aria-labelledby={`${baseId}-title`}>
-      <button
-        type="button"
-        className="ocht__toggle"
-        aria-expanded={open}
-        aria-controls={panelId}
-        onClick={() => setOpen((v) => !v)}
-      >
-        <span id={`${baseId}-title`} className="ocht__title">
-          {labels.title}
-        </span>
-        {unread > 0 && !open ? (
-          <span className="ocht__badge">
-            <span className="ocht__sr">{labels.unread}: </span>
-            {String(unread)}
-          </span>
-        ) : null}
-        <span className="ocht__toggle-hint">{open ? labels.hide : labels.open}</span>
-      </button>
+  const callButton = callsOn ? (
+    <button
+      type="button"
+      className="ocht__call"
+      aria-label={labels.call?.call}
+      title={labels.call?.call}
+      disabled={call.phase.phase !== "idle"}
+      onClick={call.start}
+    >
+      <span aria-hidden="true">📞</span>
+    </button>
+  ) : null;
 
-      {open ? (
-        <div id={panelId} className="ocht__panel">
-          <p className="ocht__meta">
-            <span>
-              {labels.counterpart}: {snapshot?.counterpartFirstName ?? "—"}
-            </span>
-            <span className="ocht__status">
-              {labels.status}: {statusText}
-            </span>
-          </p>
-          {/* التنبيهُ يظهرُ لحظةَ الفتح (قبلَ أوّلِ قراءةٍ أيضاً) — النصوصُ تمرُّ من شاشةِ السائقِ وحدَها. */}
-          {(snapshot === null || isDriver) &&
-          !safetyDismissed &&
-          labels.driverSafetyNotice !== undefined ? (
-            <p className="ocht__safety" role="note">
-              <span>{labels.driverSafetyNotice}</span>
+  const lastPreview = lastMessage === undefined ? null : previewOf(lastMessage, labels);
+
+  const sheet = open ? (
+    <div
+      id={panelId}
+      className="ocht__panel ocht__sheet"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby={`${baseId}-head`}
+    >
+      <header className="ocht__head">
+        <button
+          type="button"
+          className="ocht__back"
+          aria-label={labels.back ?? labels.hide}
+          onClick={close}
+        >
+          <span aria-hidden="true">‹</span>
+        </button>
+        <span className="ocht__avatar" aria-hidden="true">
+          {counterpartName.slice(0, 1)}
+        </span>
+        <span className="ocht__head-text">
+          <span id={`${baseId}-head`} className="ocht__head-name" dir="auto">
+            <span className="ocht__sr">{labels.counterpart}: </span>
+            {snapshot?.counterpartFirstName ?? "—"}
+          </span>
+          <span className="ocht__head-status ocht__status">
+            {labels.status}: {statusText}
+          </span>
+        </span>
+        {callButton}
+      </header>
+      {/* التنبيهُ يظهرُ لحظةَ الفتح (قبلَ أوّلِ قراءةٍ أيضاً) — النصوصُ تمرُّ من شاشةِ السائقِ وحدَها. */}
+      {(snapshot === null || isDriver) &&
+      !safetyDismissed &&
+      labels.driverSafetyNotice !== undefined ? (
+        <p className="ocht__safety" role="note">
+          <span>{labels.driverSafetyNotice}</span>
+          <button type="button" className="ocht__retry" onClick={() => setSafetyDismissed(true)}>
+            {labels.driverSafetyDismiss ?? labels.hide}
+          </button>
+        </p>
+      ) : null}
+      {snapshot !== null &&
+      chatOfferLine(labels, snapshot.offerMode, snapshot.offerSar) !== null ? (
+        <p className="ocht__offer">
+          {chatOfferLine(labels, snapshot.offerMode, snapshot.offerSar)}
+        </p>
+      ) : null}
+      {snapshot?.translationActive === true ? (
+        <p className="ocht__offer ocht__privacy">{labels.translationNotice}</p>
+      ) : null}
+
+      {failure === "session" ? (
+        <p className="ocht__notice" role="alert">
+          {labels.unavailable}
+        </p>
+      ) : null}
+      {failure === "network" || failure === "rejected" ? (
+        <p className="ocht__notice" role="alert">
+          {labels.loadFailed}{" "}
+          <button type="button" className="ocht__retry" onClick={() => void refresh()}>
+            {labels.retry}
+          </button>
+        </p>
+      ) : null}
+
+      {live ? null : (
+        <button type="button" className="ocht__refresh" onClick={() => void refresh()}>
+          {labels.refresh}
+        </button>
+      )}
+
+      <div className="ocht__scroll">
+        <ol ref={listRef} className="ocht__list" aria-live="polite" onScroll={onListScroll}>
+          {snapshot?.hasOlder === true && api.fetchBefore !== undefined ? (
+            <li className="ocht__older">
               <button
                 type="button"
-                className="ocht__retry"
-                onClick={() => setSafetyDismissed(true)}
+                className="ocht__older-btn"
+                disabled={olderState === "loading"}
+                onClick={() => void loadOlder()}
               >
-                {labels.driverSafetyDismiss ?? labels.hide}
+                {olderState === "loading" ? labels.loadingOlder : labels.loadOlder}
               </button>
-            </p>
+              {olderState === "failed" ? (
+                <span className="ocht__media-note">{labels.loadFailed}</span>
+              ) : null}
+            </li>
           ) : null}
-          {snapshot !== null &&
-          chatOfferLine(labels, snapshot.offerMode, snapshot.offerSar) !== null ? (
-            <p className="ocht__offer">
-              {chatOfferLine(labels, snapshot.offerMode, snapshot.offerSar)}
-            </p>
+          {snapshot !== null && snapshot.messages.length === 0 && pending.length === 0 ? (
+            <li className="ocht__empty">{labels.empty}</li>
           ) : null}
-          {snapshot?.translationActive === true ? (
-            <p className="ocht__offer ocht__privacy">{labels.translationNotice}</p>
-          ) : null}
+          {(snapshot?.messages ?? []).flatMap((m, index, all) => {
+            const previous = index > 0 ? all[index - 1] : undefined;
+            const day = dayKeyOf(m.createdAt);
+            const rows: ReactNode[] = [];
+            if (
+              labels.today !== undefined &&
+              (previous === undefined || dayKeyOf(previous.createdAt) !== day)
+            ) {
+              rows.push(
+                <li key={`day-${day}`} className="ocht__day" aria-hidden="false">
+                  <span>{dayLabelOf(m.createdAt, labels)}</span>
+                </li>,
+              );
+            }
+            rows.push(
+              <MessageRow
+                key={m.id}
+                grouped={continuesGroup(previous, m)}
+                message={m}
+                seen={m.mine && snapshot !== null && m.seq <= snapshot.counterpartLastReadSeq}
+                showingOriginal={originals.has(m.id)}
+                localUrl={
+                  m.mine && m.clientMessageId !== null
+                    ? (previews.current.get(m.clientMessageId) ?? null)
+                    : null
+                }
+                labels={labels}
+                getLink={getLink}
+                onToggleOriginal={toggleOriginal}
+                renderLocation={locationCard}
+              />,
+            );
+            return rows;
+          })}
+          {pending.map((p) => (
+            <li
+              key={p.clientMessageId}
+              className={`ocht__msg ocht__msg--mine ocht__msg--pending${p.media ? " ocht__msg--media" : ""}`}
+            >
+              {p.kind === "location" && p.location !== undefined ? (
+                locationCard(p.location)
+              ) : p.media?.kind === "image" ? (
+                <ChatImage
+                  attachment={null}
+                  localUrl={p.media.previewUrl}
+                  getLink={null}
+                  labels={labels}
+                />
+              ) : p.media?.kind === "video" ? (
+                <ChatVideo
+                  attachment={null}
+                  localUrl={p.media.previewUrl}
+                  durationMs={p.media.durationMs}
+                  getLink={null}
+                  labels={labels}
+                />
+              ) : p.media?.kind === "voice" ? (
+                <ChatVoice
+                  attachment={null}
+                  localUrl={p.media.previewUrl}
+                  durationMs={p.media.durationMs}
+                  getLink={null}
+                  labels={labels}
+                />
+              ) : (
+                <span className="ocht__body" dir="auto">
+                  {p.body}
+                </span>
+              )}
+              <span className="ocht__time" role="status">
+                {p.state === "sending"
+                  ? labels.sending
+                  : p.mediaFailure !== undefined
+                    ? mediaFailureMessage(labels, p.mediaFailure)
+                    : labels.failed}
+                {p.state === "failed" && p.mediaFailure === undefined ? (
+                  <button type="button" className="ocht__retry" onClick={() => void deliver(p)}>
+                    {labels.retry}
+                  </button>
+                ) : null}
+                {p.state === "failed" && p.media !== undefined ? (
+                  <button type="button" className="ocht__retry" onClick={() => dropPending(p)}>
+                    {labels.remove}
+                  </button>
+                ) : null}
+              </span>
+            </li>
+          ))}
+        </ol>
+        {unseenBelow > 0 ? (
+          <button type="button" className="ocht__jump" onClick={jumpToBottom}>
+            {labels.newMessages} ({String(unseenBelow)})
+          </button>
+        ) : null}
+      </div>
 
-          {failure === "session" ? (
-            <p className="ocht__notice" role="alert">
-              {labels.unavailable}
-            </p>
-          ) : null}
-          {failure === "network" || failure === "rejected" ? (
-            <p className="ocht__notice" role="alert">
-              {labels.loadFailed}{" "}
-              <button type="button" className="ocht__retry" onClick={() => void refresh()}>
+      {gated !== null ? (
+        <div className="ocht__draft ocht__draft--safety" role="alertdialog" aria-live="assertive">
+          <p>{labels.driverSafetyGate}</p>
+          <div className="ocht__draft-actions">
+            <button type="button" className="ocht__send" onClick={confirmSafety}>
+              {labels.driverSafetyConfirm}
+            </button>
+            <button type="button" className="ocht__ghost" onClick={() => setGated(null)}>
+              {labels.cancel}
+            </button>
+          </div>
+        </div>
+      ) : null}
+
+      {writable && locationDraft.state !== "idle" ? (
+        <div className="ocht__locdraft ocht__draft" role="status">
+          {locationDraft.state === "locating" ? <p>{labels.locating}</p> : null}
+          {locationDraft.state === "failed" ? (
+            <p>
+              {labels.locationFailed}{" "}
+              <button type="button" className="ocht__retry" onClick={() => void startLocation()}>
                 {labels.retry}
               </button>
             </p>
           ) : null}
-
-          {live ? null : (
-            <button type="button" className="ocht__refresh" onClick={() => void refresh()}>
-              {labels.refresh}
-            </button>
-          )}
-
-          <div className="ocht__scroll">
-            <ol ref={listRef} className="ocht__list" aria-live="polite" onScroll={onListScroll}>
-              {snapshot?.hasOlder === true && api.fetchBefore !== undefined ? (
-                <li className="ocht__older">
-                  <button
-                    type="button"
-                    className="ocht__older-btn"
-                    disabled={olderState === "loading"}
-                    onClick={() => void loadOlder()}
-                  >
-                    {olderState === "loading" ? labels.loadingOlder : labels.loadOlder}
-                  </button>
-                  {olderState === "failed" ? (
-                    <span className="ocht__media-note">{labels.loadFailed}</span>
-                  ) : null}
-                </li>
-              ) : null}
-              {snapshot !== null && snapshot.messages.length === 0 && pending.length === 0 ? (
-                <li className="ocht__empty">{labels.empty}</li>
-              ) : null}
-              {(snapshot?.messages ?? []).map((m) => (
-                <MessageRow
-                  key={m.id}
-                  message={m}
-                  seen={m.mine && snapshot !== null && m.seq <= snapshot.counterpartLastReadSeq}
-                  showingOriginal={originals.has(m.id)}
-                  localUrl={
-                    m.mine && m.clientMessageId !== null
-                      ? (previews.current.get(m.clientMessageId) ?? null)
-                      : null
-                  }
-                  labels={labels}
-                  getLink={getLink}
-                  onToggleOriginal={toggleOriginal}
-                  renderLocation={locationCard}
-                />
-              ))}
-              {pending.map((p) => (
-                <li
-                  key={p.clientMessageId}
-                  className={`ocht__msg ocht__msg--mine ocht__msg--pending${p.media ? " ocht__msg--media" : ""}`}
-                >
-                  {p.kind === "location" && p.location !== undefined ? (
-                    locationCard(p.location)
-                  ) : p.media?.kind === "image" ? (
-                    <ChatImage
-                      attachment={null}
-                      localUrl={p.media.previewUrl}
-                      getLink={null}
-                      labels={labels}
-                    />
-                  ) : p.media?.kind === "voice" ? (
-                    <ChatVoice
-                      attachment={null}
-                      localUrl={p.media.previewUrl}
-                      durationMs={p.media.durationMs}
-                      getLink={null}
-                      labels={labels}
-                    />
-                  ) : (
-                    <span className="ocht__body" dir="auto">
-                      {p.body}
-                    </span>
-                  )}
-                  <span className="ocht__time" role="status">
-                    {p.state === "sending"
-                      ? labels.sending
-                      : p.mediaFailure !== undefined
-                        ? mediaFailureMessage(labels, p.mediaFailure)
-                        : labels.failed}
-                    {p.state === "failed" && p.mediaFailure === undefined ? (
-                      <button type="button" className="ocht__retry" onClick={() => void deliver(p)}>
-                        {labels.retry}
-                      </button>
-                    ) : null}
-                    {p.state === "failed" && p.media !== undefined ? (
-                      <button type="button" className="ocht__retry" onClick={() => dropPending(p)}>
-                        {labels.remove}
-                      </button>
-                    ) : null}
-                  </span>
-                </li>
-              ))}
-            </ol>
-            {unseenBelow > 0 ? (
-              <button type="button" className="ocht__jump" onClick={jumpToBottom}>
-                {labels.newMessages} ({String(unseenBelow)})
-              </button>
-            ) : null}
-          </div>
-
-          {gated !== null ? (
-            <div
-              className="ocht__draft ocht__draft--safety"
-              role="alertdialog"
-              aria-live="assertive"
-            >
-              <p>{labels.driverSafetyGate}</p>
-              <div className="ocht__draft-actions">
-                <button type="button" className="ocht__send" onClick={confirmSafety}>
-                  {labels.driverSafetyConfirm}
-                </button>
-                <button type="button" className="ocht__ghost" onClick={() => setGated(null)}>
-                  {labels.cancel}
-                </button>
-              </div>
-            </div>
-          ) : null}
-
-          {writable && locationDraft.state !== "idle" ? (
-            <div className="ocht__locdraft ocht__draft" role="status">
-              {locationDraft.state === "locating" ? <p>{labels.locating}</p> : null}
-              {locationDraft.state === "failed" ? (
-                <p>
-                  {labels.locationFailed}{" "}
-                  <button
-                    type="button"
-                    className="ocht__retry"
-                    onClick={() => void startLocation()}
-                  >
-                    {labels.retry}
-                  </button>
-                </p>
-              ) : null}
-              {locationDraft.state === "preview" ? (
-                <>
-                  <p className="ocht__locdraft-title">{labels.locationPreview}</p>
-                  {locationCard(locationDraft.location)}
-                  <button
-                    type="button"
-                    className="ocht__send"
-                    onClick={() => sendLocation(locationDraft.location)}
-                  >
-                    {labels.sendLocation}
-                  </button>
-                </>
-              ) : null}
-              {locationDraft.state !== "locating" ? (
-                <button
-                  type="button"
-                  className="ocht__retry"
-                  onClick={() => setLocationDraft({ state: "idle" })}
-                >
-                  {labels.cancel}
-                </button>
-              ) : null}
-            </div>
-          ) : null}
-
-          {writable && imageDraft.state !== "idle" ? (
-            <div className="ocht__draft" role="status">
-              {imageDraft.state === "preparing" ? <p>{labels.preparingImage}</p> : null}
-              {imageDraft.state === "failed" ? (
-                <p>
-                  {imageDraft.reason === "too_large"
-                    ? labels.mediaTooLarge
-                    : labels.mediaUnsupported}
-                </p>
-              ) : null}
-              {imageDraft.state === "preview" ? (
-                <>
-                  <p className="ocht__locdraft-title">{labels.imagePreview}</p>
-                  {imageDraft.url !== null ? (
-                    <img
-                      className="ocht__draft-img"
-                      src={imageDraft.url}
-                      alt={labels.imagePreview}
-                    />
-                  ) : null}
-                </>
-              ) : null}
-              {imageDraft.state !== "preparing" ? (
-                <div className="ocht__draft-actions">
-                  {imageDraft.state === "preview" ? (
-                    <button type="button" className="ocht__send" onClick={sendImage}>
-                      {labels.sendImage}
-                    </button>
-                  ) : null}
-                  <button type="button" className="ocht__ghost" onClick={cancelImage}>
-                    {labels.cancel}
-                  </button>
-                </div>
-              ) : null}
-            </div>
-          ) : null}
-
-          {writable && voiceDraft.state === "failed" ? (
-            <div className="ocht__draft" role="alert">
-              <p>{micMessage(labels, voiceDraft.reason)}</p>
-              <div className="ocht__draft-actions">
-                <button type="button" className="ocht__ghost" onClick={cancelVoice}>
-                  {labels.cancel}
-                </button>
-              </div>
-            </div>
-          ) : null}
-
-          {writable && voiceDraft.state === "preview" ? (
-            <div className="ocht__draft" role="status">
-              <p className="ocht__locdraft-title">{labels.voicePreview}</p>
-              <ChatVoice
-                attachment={null}
-                localUrl={voiceDraft.url}
-                durationMs={voiceDraft.voice.durationMs}
-                getLink={null}
-                labels={labels}
-              />
-              <div className="ocht__draft-actions">
-                <button type="button" className="ocht__send" onClick={sendVoice}>
-                  {labels.sendVoice}
-                </button>
-                <button type="button" className="ocht__ghost" onClick={cancelVoice}>
-                  {labels.cancel}
-                </button>
-              </div>
-            </div>
-          ) : null}
-
-          {snapshot !== null && !snapshot.writable ? (
-            <p className="ocht__notice">{labels.closed}</p>
-          ) : voiceDraft.state === "starting" ||
-            voiceDraft.state === "recording" ||
-            voiceDraft.state === "stopping" ? (
-            <div className="ocht__recorder" role="status" aria-live="polite">
-              <span className="ocht__rec-dot" aria-hidden="true" />
-              <span className="ocht__rec-time">
-                {voiceDraft.state === "starting"
-                  ? labels.mediaLoading
-                  : labels.recording.replace("{time}", formatDuration(recordingElapsed))}
-              </span>
-              <button type="button" className="ocht__ghost" onClick={cancelVoice}>
-                {labels.cancelRecording}
-              </button>
+          {locationDraft.state === "preview" ? (
+            <>
+              <p className="ocht__locdraft-title">{labels.locationPreview}</p>
+              {locationCard(locationDraft.location)}
               <button
                 type="button"
                 className="ocht__send"
-                disabled={voiceDraft.state !== "recording"}
-                onClick={() => void stopVoice()}
+                onClick={() => sendLocation(locationDraft.location)}
               >
-                {labels.stopRecording}
+                {labels.sendLocation}
               </button>
-            </div>
-          ) : (
-            <form className="ocht__form" onSubmit={onSubmit}>
-              <div className="ocht__attach-wrap">
-                <button
-                  type="button"
-                  className="ocht__attach"
-                  aria-label={mediaOn ? labels.attach : labels.shareLocation}
-                  title={mediaOn ? labels.attach : labels.shareLocation}
-                  aria-expanded={mediaOn ? menuOpen : undefined}
-                  disabled={snapshot === null || locationDraft.state === "locating" || !composing}
-                  onClick={() => (mediaOn ? setMenuOpen((v) => !v) : void startLocation())}
-                >
-                  {mediaOn ? <span aria-hidden="true">＋</span> : labels.shareLocation}
-                </button>
-                {mediaOn && menuOpen ? (
-                  <div className="ocht__menu">
-                    <button type="button" className="ocht__menu-item" onClick={pickImage}>
-                      {labels.attachImage}
-                    </button>
-                    <button
-                      type="button"
-                      className="ocht__menu-item"
-                      onClick={() => void startLocation()}
-                    >
-                      {labels.shareLocation}
-                    </button>
-                  </div>
-                ) : null}
-              </div>
-              {mediaOn ? (
-                <input
-                  ref={fileRef}
-                  className="ocht__file"
-                  type="file"
-                  accept="image/jpeg,image/png,image/webp"
-                  tabIndex={-1}
-                  aria-hidden="true"
-                  onChange={(event) => void onFile(event)}
-                />
-              ) : null}
-              <textarea
-                ref={inputRef}
-                className="ocht__input"
-                value={draft}
-                maxLength={MESSAGE_MAX}
-                rows={1}
-                dir="auto"
-                aria-label={labels.placeholder}
-                placeholder={labels.placeholder}
-                onChange={(e) => setDraft(e.target.value)}
-                disabled={snapshot === null}
-              />
-              {showMic ? (
-                <button
-                  type="button"
-                  className="ocht__send ocht__mic"
-                  aria-label={labels.recordVoice}
-                  title={labels.recordVoice}
-                  disabled={!composing}
-                  onClick={() => void startVoice()}
-                >
-                  <span aria-hidden="true">🎙</span>
-                </button>
-              ) : (
-                <button
-                  type="submit"
-                  className="ocht__send"
-                  disabled={snapshot === null || draft.trim().length === 0}
-                >
-                  {labels.send}
-                </button>
-              )}
-            </form>
-          )}
+            </>
+          ) : null}
+          {locationDraft.state !== "locating" ? (
+            <button
+              type="button"
+              className="ocht__retry"
+              onClick={() => setLocationDraft({ state: "idle" })}
+            >
+              {labels.cancel}
+            </button>
+          ) : null}
         </div>
       ) : null}
+
+      {writable && imageDraft.state !== "idle" ? (
+        <div className="ocht__draft" role="status">
+          {imageDraft.state === "preparing" ? <p>{labels.preparingImage}</p> : null}
+          {imageDraft.state === "failed" ? (
+            <p>
+              {imageDraft.reason === "too_large" ? labels.mediaTooLarge : labels.mediaUnsupported}
+            </p>
+          ) : null}
+          {imageDraft.state === "preview" ? (
+            <>
+              <p className="ocht__locdraft-title">{labels.imagePreview}</p>
+              {imageDraft.url !== null ? (
+                <img className="ocht__draft-img" src={imageDraft.url} alt={labels.imagePreview} />
+              ) : null}
+            </>
+          ) : null}
+          {imageDraft.state !== "preparing" ? (
+            <div className="ocht__draft-actions">
+              {imageDraft.state === "preview" ? (
+                <button type="button" className="ocht__send" onClick={sendImage}>
+                  {labels.sendImage}
+                </button>
+              ) : null}
+              <button type="button" className="ocht__ghost" onClick={cancelImage}>
+                {labels.cancel}
+              </button>
+            </div>
+          ) : null}
+        </div>
+      ) : null}
+
+      {writable && videoDraft.state !== "idle" ? (
+        <div className="ocht__draft" role="status">
+          {videoDraft.state === "preparing" ? <p>{labels.preparingVideo}</p> : null}
+          {videoDraft.state === "failed" ? (
+            <p>
+              {videoDraft.reason === "too_large"
+                ? labels.mediaTooLarge
+                : videoDraft.reason === "too_long"
+                  ? (labels.videoTooLong ?? labels.mediaTooLarge).replace(
+                      "{max}",
+                      formatDuration(snapshot?.media.videoMaxMs ?? 0),
+                    )
+                  : labels.mediaUnsupported}
+            </p>
+          ) : null}
+          {videoDraft.state === "preview" ? (
+            <>
+              <p className="ocht__locdraft-title">{labels.videoPreview}</p>
+              <ChatVideo
+                attachment={null}
+                localUrl={videoDraft.url}
+                durationMs={videoDraft.durationMs}
+                getLink={null}
+                labels={labels}
+              />
+            </>
+          ) : null}
+          {videoDraft.state !== "preparing" ? (
+            <div className="ocht__draft-actions">
+              {videoDraft.state === "preview" ? (
+                <button type="button" className="ocht__send" onClick={sendVideo}>
+                  {labels.sendVideo}
+                </button>
+              ) : null}
+              <button type="button" className="ocht__ghost" onClick={cancelVideo}>
+                {labels.cancel}
+              </button>
+            </div>
+          ) : null}
+        </div>
+      ) : null}
+
+      {writable && voiceDraft.state === "failed" ? (
+        <div className="ocht__draft" role="alert">
+          <p>{micMessage(labels, voiceDraft.reason)}</p>
+          <div className="ocht__draft-actions">
+            <button type="button" className="ocht__ghost" onClick={cancelVoice}>
+              {labels.cancel}
+            </button>
+          </div>
+        </div>
+      ) : null}
+
+      {writable && voiceDraft.state === "preview" ? (
+        <div className="ocht__draft" role="status">
+          <p className="ocht__locdraft-title">{labels.voicePreview}</p>
+          <ChatVoice
+            attachment={null}
+            localUrl={voiceDraft.url}
+            durationMs={voiceDraft.voice.durationMs}
+            getLink={null}
+            labels={labels}
+          />
+          <div className="ocht__draft-actions">
+            <button type="button" className="ocht__send" onClick={sendVoice}>
+              {labels.sendVoice}
+            </button>
+            <button type="button" className="ocht__ghost" onClick={cancelVoice}>
+              {labels.cancel}
+            </button>
+          </div>
+        </div>
+      ) : null}
+
+      {snapshot !== null && !snapshot.writable ? (
+        <p className="ocht__notice">{labels.closed}</p>
+      ) : voiceDraft.state === "starting" ||
+        voiceDraft.state === "recording" ||
+        voiceDraft.state === "stopping" ? (
+        <div className="ocht__recorder" role="status" aria-live="polite">
+          <span className="ocht__rec-dot" aria-hidden="true" />
+          <span className="ocht__rec-time">
+            {voiceDraft.state === "starting"
+              ? labels.mediaLoading
+              : labels.recording.replace("{time}", formatDuration(recordingElapsed))}
+          </span>
+          <button type="button" className="ocht__ghost" onClick={cancelVoice}>
+            {labels.cancelRecording}
+          </button>
+          <button
+            type="button"
+            className="ocht__send"
+            disabled={voiceDraft.state !== "recording"}
+            onClick={() => void stopVoice()}
+          >
+            {labels.stopRecording}
+          </button>
+        </div>
+      ) : (
+        <form className="ocht__form" onSubmit={onSubmit}>
+          <div className="ocht__attach-wrap">
+            <button
+              type="button"
+              className="ocht__attach"
+              aria-label={mediaOn ? labels.attach : labels.shareLocation}
+              title={mediaOn ? labels.attach : labels.shareLocation}
+              aria-expanded={mediaOn ? menuOpen : undefined}
+              disabled={snapshot === null || locationDraft.state === "locating" || !composing}
+              onClick={() => (mediaOn ? setMenuOpen((v) => !v) : void startLocation())}
+            >
+              {mediaOn ? <span aria-hidden="true">＋</span> : labels.shareLocation}
+            </button>
+            {mediaOn && menuOpen ? (
+              <div className="ocht__menu">
+                <button type="button" className="ocht__menu-item" onClick={pickImage}>
+                  <span aria-hidden="true">📷 </span>
+                  {labels.attachImage}
+                </button>
+                {videoOn ? (
+                  <button type="button" className="ocht__menu-item" onClick={() => pickVideo()}>
+                    <span aria-hidden="true">🎬 </span>
+                    {labels.attachVideo}
+                  </button>
+                ) : null}
+                <button
+                  type="button"
+                  className="ocht__menu-item"
+                  onClick={() => void startLocation()}
+                >
+                  {labels.shareLocation}
+                </button>
+              </div>
+            ) : null}
+          </div>
+          {mediaOn ? (
+            <input
+              ref={fileRef}
+              className="ocht__file"
+              type="file"
+              accept="image/jpeg,image/png,image/webp"
+              tabIndex={-1}
+              aria-hidden="true"
+              onChange={(event) => void onFile(event)}
+            />
+          ) : null}
+          {videoOn ? (
+            <input
+              ref={videoFileRef}
+              className="ocht__file"
+              type="file"
+              accept={CHAT_VIDEO_TYPES.join(",")}
+              tabIndex={-1}
+              aria-hidden="true"
+              onChange={(event) => void onVideoFile(event)}
+            />
+          ) : null}
+          <textarea
+            ref={inputRef}
+            className="ocht__input"
+            value={draft}
+            maxLength={MESSAGE_MAX}
+            rows={1}
+            dir="auto"
+            aria-label={labels.placeholder}
+            placeholder={labels.placeholder}
+            onChange={(e) => setDraft(e.target.value)}
+            disabled={snapshot === null}
+          />
+          {showMic ? (
+            <button
+              type="button"
+              className="ocht__send ocht__mic"
+              aria-label={labels.recordVoice}
+              title={labels.recordVoice}
+              disabled={!composing}
+              onClick={() => void startVoice()}
+            >
+              <span aria-hidden="true">🎙</span>
+            </button>
+          ) : (
+            <button
+              type="submit"
+              className="ocht__send"
+              disabled={snapshot === null || draft.trim().length === 0}
+            >
+              {labels.send}
+            </button>
+          )}
+        </form>
+      )}
+    </div>
+  ) : null;
+
+  return (
+    <section className="ocht" aria-labelledby={`${baseId}-title`}>
+      <div className="ocht__launcher">
+        <button
+          type="button"
+          className="ocht__toggle"
+          aria-expanded={open}
+          aria-controls={panelId}
+          onClick={() => setOpen((v) => !v)}
+        >
+          <span className="ocht__launcher-icon" aria-hidden="true">
+            💬
+          </span>
+          <span className="ocht__launcher-text">
+            <span id={`${baseId}-title`} className="ocht__title">
+              {labels.title}
+            </span>
+            {lastPreview !== null ? (
+              <span className="ocht__launcher-last" dir="auto">
+                {lastPreview}
+              </span>
+            ) : null}
+          </span>
+          {unread > 0 && !open ? (
+            <span className="ocht__badge">
+              <span className="ocht__sr">{labels.unread}: </span>
+              {String(unread)}
+            </span>
+          ) : null}
+          <span className="ocht__toggle-hint">{open ? labels.hide : labels.open}</span>
+        </button>
+        {callButton}
+      </div>
+
+      {sheet !== null && portalTarget !== null ? createPortal(sheet, portalTarget) : sheet}
+      {portalTarget !== null && call.overlay !== null
+        ? createPortal(call.overlay, portalTarget)
+        : call.overlay}
     </section>
   );
+}
+
+const EMPTY_CALL_LABELS: CallLabels = {
+  call: "",
+  calling: "",
+  incoming: "",
+  answer: "",
+  decline: "",
+  hangup: "",
+  mute: "",
+  unmute: "",
+  connecting: "",
+  ended: "",
+  noAnswer: "",
+  busy: "",
+  failed: "",
+  micDenied: "",
+  unsupported: "",
+  relay: "",
+  lineCompleted: "",
+  lineMissedMine: "",
+  lineMissedTheirs: "",
+  lineDeclined: "",
+  lineFailed: "",
+};
+
+/** سطرُ آخرِ رسالةٍ في زرِّ المحادثة — لا نصَّ لوسيط، ورمزُه بدلَه. */
+function previewOf(m: ChatMessage, labels: OrderChatLabels): string {
+  const prefix = m.mine ? "✓ " : "";
+  if (m.kind === "image") return `${prefix}📷 ${labels.imageMessage}`;
+  if (m.kind === "voice") return `${prefix}🎤 ${labels.voiceMessage}`;
+  if (m.kind === "video") return `${prefix}🎬 ${labels.videoMessage}`;
+  if (m.kind === "location") return `${prefix}📍 ${labels.locationMessage}`;
+  if (m.kind === "call") {
+    return labels.call === undefined
+      ? m.body
+      : `📞 ${callLineText(labels.call, callLineOf(m.body), m.mine)}`;
+  }
+  const text = m.translation?.text ?? m.body;
+  return `${prefix}${text.length > 60 ? `${text.slice(0, 60)}…` : text}`;
 }

@@ -412,6 +412,7 @@ export const WASLA_MIGRATION_MATRIX: readonly MatrixEntry[] = [
     executed: false,
   },
   { ...noMigration("operational_jobs") },
+  { ...noMigration("order_calls") },
   { ...noMigration("order_chat_attachments") },
   { ...noMigration("order_message_reads") },
   { ...noMigration("order_messages") },

@@ -163,6 +163,9 @@ describe("WR-34 — رسائلُ الوسائطِ من الخادم", () => {
       imageMaxBytes: 5_242_880,
       voiceMaxBytes: 5_242_880,
       voiceMaxMs: 120_000,
+      // `WR-52`: خادمٌ لا يُعلِنُ الفيديو يُقرأُ «لا فيديو» — لا زرَّ له.
+      videoMaxBytes: 0,
+      videoMaxMs: 0,
     });
   });
 

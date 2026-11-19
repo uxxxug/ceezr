@@ -23,6 +23,7 @@
  *      معطَّلٌ لا مفتوحٌ لكلِّ أحدٍ).
  */
 import { Hono } from "hono";
+import { type OrderCallEvent, readCallSignal } from "../realtime/chat-channel.ts";
 
 export interface InternalOffersSignalDependencies {
   /** `LOAD-01 Recovery` — فحصُ الاتصالِ وبثُّ الإشارةِ (قناةُ العروضِ). */
@@ -44,6 +45,8 @@ export interface InternalOffersSignalDependencies {
   /** إشارةُ «جديدٌ» في محادثةِ طلبٍ وردت من نسخةٍ أخرى؛ غيابُها = المسارُ غيرُ مُركَّب. */
   readonly chat?: {
     readonly publish: (signal: { readonly orderId: string; readonly lastSeq: number }) => void;
+    /** `WR-52` — حدثُ مكالمةٍ من نسخةٍ أخرى (`call` في الجسم). */
+    readonly publishCall?: (event: OrderCallEvent) => void;
   };
 }
 
@@ -130,6 +133,14 @@ export function createInternalOffersSignalRoutes(deps: InternalOffersSignalDepen
       if (typeof orderId !== "string" || !UUID_RE.test(orderId)) {
         return c.json({ ok: false, error: "ORDER_ID_INVALID" }, 422);
       }
+      // `WR-52` — حدثُ مكالمةٍ بدلَ إشارةِ رسالة.
+      if (body?.call !== undefined) {
+        const event = readPeerCallEvent(orderId, body.call);
+        if (event === null) return c.json({ ok: false, error: "CALL_EVENT_INVALID" }, 422);
+        if (isOwnEcho(body)) return c.json({ ok: true, emitted: false });
+        chat.publishCall?.(event);
+        return c.json({ ok: true, emitted: chat.publishCall !== undefined });
+      }
       if (typeof lastSeq !== "number" || !Number.isSafeInteger(lastSeq) || lastSeq < 0) {
         return c.json({ ok: false, error: "LAST_SEQ_INVALID" }, 422);
       }
@@ -144,6 +155,27 @@ export function createInternalOffersSignalRoutes(deps: InternalOffersSignalDepen
   }
 
   return app;
+}
+
+/** `WR-52` — قراءةُ حدثِ المكالمةِ الواردِ من نسخةٍ أخرى؛ الإشارةُ بالفحصِ نفسِه في القناة. */
+export function readPeerCallEvent(orderId: string, value: unknown): OrderCallEvent | null {
+  if (typeof value !== "object" || value === null) return null;
+  const raw = value as Record<string, unknown>;
+  if (raw.type === "state") {
+    const callId = raw.call_id;
+    const state = raw.state;
+    if (typeof callId !== "string" || !UUID_RE.test(callId)) return null;
+    if (state !== "ringing" && state !== "active" && state !== "ended") return null;
+    return { type: "state", orderId: orderId.toLowerCase(), callId: callId.toLowerCase(), state };
+  }
+  if (raw.type === "signal") {
+    const role = raw.from_role;
+    if (role !== "rider" && role !== "driver") return null;
+    const signal = readCallSignal({ orderId, callId: raw.call_id, data: raw.data });
+    if (signal === null) return null;
+    return { type: "signal", ...signal, fromRole: role };
+  }
+  return null;
 }
 
 /** مقارنةٌ ثابتةُ الزمنِ — لا تتسربُ بالتوقيتِ. */

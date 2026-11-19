@@ -43,10 +43,11 @@ const REJECTION_CODE: Readonly<Record<ChatMediaRejection, OrderChatPublicErrorCo
   dimensions: "MEDIA_INVALID",
   duration: "MEDIA_DURATION_INVALID",
   not_audio: "MEDIA_TYPE_UNSUPPORTED",
+  not_video: "MEDIA_TYPE_UNSUPPORTED",
 };
 
 function readKind(value: unknown): ChatMediaKind | null {
-  return value === "image" || value === "voice" ? value : null;
+  return value === "image" || value === "voice" || value === "video" ? value : null;
 }
 
 function readDuration(value: unknown): number | null {
@@ -107,7 +108,7 @@ export async function postOrderChatMedia(
     byteSize: verdict.bytes.length,
     width: verdict.kind === "image" ? verdict.width : null,
     height: verdict.kind === "image" ? verdict.height : null,
-    durationMs: verdict.kind === "voice" ? verdict.durationMs : null,
+    durationMs: verdict.kind === "image" ? null : verdict.durationMs,
   });
   if (!reserved.ok) {
     if ("reason" in reserved.error) deps.log?.("order_chat.store_failed", { op: "reserve" });
@@ -164,7 +165,7 @@ export async function postOrderChatMedia(
     order_id: orderId,
     kind,
     bytes: verdict.bytes.length,
-    stripped_bytes: verdict.kind === "image" ? verdict.strippedBytes : 0,
+    stripped_bytes: verdict.kind === "voice" ? 0 : verdict.strippedBytes,
     status: attached.value.status,
     seq: attached.value.message.seq,
   });

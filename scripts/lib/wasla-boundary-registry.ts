@@ -378,6 +378,13 @@ export const WASLA_BOUNDARY_INVENTORY: readonly BoundaryEntry[] = [
       "التنفيذُ الميدانيُّ مِلكُ MOVE بحرفِ حدودِ الملكيّةِ؛ والجدولُ لا يحملُ مفهوماً من مفاهيمِ CORE بل مراجعَه مُعتِمةً (ADR 0081).",
   },
   {
+    table: "order_calls",
+    concern: "مكالمةٌ صوتيّةٌ بينَ طرفَي المهمّةِ داخلَ المحادثة (WR-52، ADR 0314) — حالةٌ وتوقيتاتٌ بلا صوت",
+    owner: "MOVE",
+    disposition: "KEEP",
+    rationale: "تواصلُ طرفَي المهمّةِ أثناءَ التنفيذ، فهوَ أثرُ تنفيذٍ يملكُه MOVE كأختِه `order_messages`.",
+  },
+  {
     table: "order_chat_attachments",
     concern: "صورُ وتسجيلاتُ محادثةِ طرفَي المهمّةِ (WR-34، ADR 0305) — صفُّ المرفقِ ومسارُه في الدلوِ الخاصّ",
     owner: "MOVE",

@@ -15,6 +15,8 @@ import type { ChatAttachment, ChatAttachmentLink } from "./order-chat-client.ts"
 export interface ChatMediaLabels {
   readonly imageMessage: string;
   readonly voiceMessage: string;
+  /** `WR-52` — مقطعُ الفيديو. */
+  readonly videoMessage: string;
   readonly openImage: string;
   readonly closeImage: string;
   readonly play: string;
@@ -333,4 +335,163 @@ export function ChatVoice({
       />
     </span>
   );
+}
+
+/**
+ * `WR-52` (ADR 0314) — مقطعُ فيديو في الفقاعة: لا يُحمَّلُ شيءٌ قبلَ أن يضغطَ القارئُ «تشغيل»
+ * (الرابطُ الموقَّعُ يُطلَبُ عندَها)، ثمَّ مشغِّلُ المتصفّحِ نفسُه بأدواتِه، داخلَ الصفحةِ
+ * (`playsInline`) لا ملءَ الشاشةِ قسراً على iOS. ولا تشغيلَ تلقائيَّ قبلَ الضغطة.
+ */
+export function ChatVideo({
+  attachment,
+  localUrl,
+  durationMs,
+  getLink,
+  labels,
+}: {
+  readonly attachment: ChatAttachment | null;
+  readonly localUrl?: string | null;
+  readonly durationMs: number | null;
+  readonly getLink: ((attachmentId: string, fresh?: boolean) => Promise<ChatAttachmentLink>) | null;
+  readonly labels: ChatMediaLabels;
+}) {
+  const [link, setLink] = useState<LinkState>({ state: "idle" });
+  const retried = useRef(false);
+  const playOnLoad = useRef(false);
+  const total = durationMs ?? attachment?.durationMs ?? null;
+  const ratio =
+    attachment?.width && attachment.height
+      ? `${String(attachment.width)} / ${String(attachment.height)}`
+      : "16 / 9";
+
+  const load = useCallback(
+    async (fresh: boolean) => {
+      if (attachment === null || getLink === null) return;
+      setLink({ state: "loading" });
+      try {
+        const next = await getLink(attachment.id, fresh);
+        setLink({ state: "ready", url: next.url });
+      } catch {
+        setLink({ state: "failed" });
+      }
+    },
+    [attachment, getLink],
+  );
+
+  if (!localUrl && attachment !== null && !attachment.available) {
+    return <span className="ocht__media-note">{labels.mediaExpired}</span>;
+  }
+
+  const src = localUrl ?? (link.state === "ready" ? link.url : null);
+
+  return (
+    <span className="ocht__video" style={{ aspectRatio: ratio }}>
+      {src !== null ? (
+        // biome-ignore lint/a11y/useMediaCaption: مقطعٌ بين طرفَي مشوارٍ — لا نصَّ مرافقًا له.
+        <video
+          className="ocht__video-el"
+          src={src}
+          controls
+          playsInline
+          preload="metadata"
+          onLoadedData={(event) => {
+            // التشغيلُ بعدَ ضغطةِ القارئِ وحدَها — لا تشغيلَ تلقائيَّ عندَ العرض.
+            if (!playOnLoad.current) return;
+            playOnLoad.current = false;
+            event.currentTarget.play().catch(() => undefined);
+          }}
+          aria-label={labels.videoMessage}
+          onError={() => {
+            if (localUrl || retried.current) {
+              setLink({ state: "failed" });
+              return;
+            }
+            retried.current = true;
+            void load(true);
+          }}
+        />
+      ) : link.state === "failed" ? (
+        <span className="ocht__media-note" role="status">
+          {labels.mediaLoadFailed}{" "}
+          <button
+            type="button"
+            className="ocht__retry"
+            onClick={() => {
+              retried.current = false;
+              void load(true);
+            }}
+          >
+            {labels.retry}
+          </button>
+        </span>
+      ) : (
+        <button
+          type="button"
+          className="ocht__video-play"
+          aria-label={`${labels.play} — ${labels.videoMessage}`}
+          disabled={link.state === "loading"}
+          onClick={() => {
+            playOnLoad.current = true;
+            void load(false);
+          }}
+        >
+          <span className="ocht__video-icon" aria-hidden="true">
+            {link.state === "loading" ? "…" : "▶"}
+          </span>
+          <span className="ocht__video-time" dir="ltr">
+            {link.state === "loading" ? labels.mediaLoading : formatDuration(total)}
+          </span>
+        </button>
+      )}
+    </span>
+  );
+}
+
+/** `WR-52` — قراءةُ مدّةِ المقطعِ وأبعادِه من الجهازِ قبلَ الرفع (لا رفعَ لمقطعٍ يرفضُه الخادم). */
+export function probeVideo(
+  blob: Blob,
+  timeoutMs = 8000,
+): Promise<{
+  readonly durationMs: number;
+  readonly width: number | null;
+  readonly height: number | null;
+} | null> {
+  if (
+    typeof document === "undefined" ||
+    typeof URL === "undefined" ||
+    typeof URL.createObjectURL !== "function"
+  ) {
+    return Promise.resolve(null);
+  }
+  return new Promise((resolve) => {
+    const video = document.createElement("video");
+    const url = URL.createObjectURL(blob);
+    let settled = false;
+    const finish = (
+      value: { durationMs: number; width: number | null; height: number | null } | null,
+    ) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      URL.revokeObjectURL(url);
+      resolve(value);
+    };
+    const timer = setTimeout(() => finish(null), timeoutMs);
+    video.preload = "metadata";
+    video.muted = true;
+    video.onloadedmetadata = () => {
+      const seconds = video.duration;
+      if (!Number.isFinite(seconds) || seconds <= 0) {
+        finish(null);
+        return;
+      }
+      finish({
+        durationMs: Math.round(seconds * 1000),
+        width: video.videoWidth > 0 ? video.videoWidth : null,
+        height: video.videoHeight > 0 ? video.videoHeight : null,
+      });
+    };
+    video.onerror = () => finish(null);
+    video.src = url;
+  });
 }

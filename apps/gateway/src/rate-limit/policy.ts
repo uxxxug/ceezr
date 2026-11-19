@@ -932,6 +932,43 @@ export const ROUTE_POLICIES: readonly RoutePolicy[] = [
 
   {
     method: "GET",
+    path: "/v1/orders/:orderId/call",
+    file: "apps/gateway/src/routes/order-chat.ts",
+    exposure: "مُصادَقٌ بجلسةٍ",
+    limits: [],
+    exemption: null,
+  },
+
+  {
+    // `WR-52` (ADR 0314) — مكالمةٌ واحدةٌ حيّةٌ لكلِّ طلبٍ في القاعدة (فهرسٌ فريدٌ جزئيّ)، فلا رنينَ متكرِّر.
+    method: "POST",
+    path: "/v1/orders/:orderId/call",
+    file: "apps/gateway/src/routes/order-chat.ts",
+    exposure: "مُصادَقٌ بجلسةٍ",
+    limits: [],
+    exemption: null,
+  },
+
+  {
+    method: "POST",
+    path: "/v1/orders/:orderId/call/:callId/answer",
+    file: "apps/gateway/src/routes/order-chat.ts",
+    exposure: "مُصادَقٌ بجلسةٍ",
+    limits: [],
+    exemption: null,
+  },
+
+  {
+    method: "POST",
+    path: "/v1/orders/:orderId/call/:callId/end",
+    file: "apps/gateway/src/routes/order-chat.ts",
+    exposure: "مُصادَقٌ بجلسةٍ",
+    limits: [],
+    exemption: null,
+  },
+
+  {
+    method: "GET",
     path: "/v1/driver/job",
     file: "apps/gateway/src/routes/driver-job.ts",
     exposure: "مُصادَقٌ بجلسةٍ",
@@ -2028,8 +2065,10 @@ export const ROUTE_POLICIES: readonly RoutePolicy[] = [
  *   ويبهوكُ بوتِ الدعمِ المستقلُّ بسرِّه، محدودٌ بعنوانِ المُخمِّنِ وبصاحبِ التحديثِ.
  * 175 → 176 في 2026-11-16 (WR-50): `POST /admin/users/:id/message` — رسالةُ الدعمِ من صفحةِ السائقِ
  *   أو العميلِ، مُصادَقةٌ بجلسةِ مسؤولٍ كأخيها `/blocked`.
+ * 176 → 180 في 2026-11-19 (WR-52، ADR 0314): `GET`/`POST /v1/orders/:orderId/call` و`POST …/answer`
+ *   و`POST …/end` — مكالمةُ الصوتِ بينَ طرفَي الطلب، مُصادَقةٌ بجلسةٍ، ومكالمةٌ حيّةٌ واحدةٌ في القاعدة.
  */
-export const ROUTE_POLICY_COUNT = 176;
+export const ROUTE_POLICY_COUNT = 180;
 export const LIMITED_ROUTE_COUNT = 17;
 /** 4 → 5 في 2026-10-18 (ADR 0287): `/internal/realtime/rider-trip-signal` بسرٍّ مشتركٍ كأختِه.
  *  5 → 6 في 2026-10-30: `/internal/realtime/chat-signal` بسرٍّ مشتركٍ كأختَيه. */

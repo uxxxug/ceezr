@@ -23,8 +23,13 @@ import {
   sweepChatMedia,
 } from "../../apps/workers/src/jobs/sweep-chat-media.ts";
 import type { MiniAppSessionReader } from "../../packages/application/identity/ports.ts";
+import type {
+  OrderCallDeps,
+  OrderCallSignal,
+} from "../../packages/application/messaging/order-call.ts";
 import type { OrderChatDeps } from "../../packages/application/messaging/order-chat.ts";
 import { createSql, type Sql } from "../../packages/infrastructure/db/client.ts";
+import { createOrderCallStore } from "../../packages/infrastructure/messaging/order-call-store.ts";
 import {
   createOrderChatMediaStore,
   createOrderChatStore,
@@ -166,7 +171,7 @@ let app: ReturnType<typeof createOrderChatRoutes>;
 async function upload(
   tg: number,
   orderId: string,
-  kind: "image" | "voice",
+  kind: "image" | "voice" | "video",
   bytes: Uint8Array,
   options: { clientId?: string; durationMs?: number; contentType?: string } = {},
 ) {
@@ -376,6 +381,9 @@ describeIf("WR-34 — وسائطُ المحادثةِ: المسارُ الكام
       image_max_bytes: 5 * 1024 * 1024,
       voice_max_bytes: 5 * 1024 * 1024,
       voice_max_ms: 120_000,
+      // `WR-52` (ADR 0314): الفيديو معلَنٌ بحدودِه (50 MiB ودقيقتان).
+      video_max_bytes: 50 * 1024 * 1024,
+      video_max_ms: 120_000,
     });
     expect(view.body.has_older).toBe(false);
   });
@@ -621,9 +629,10 @@ describeIf("WR-34 — وسائطُ المحادثةِ: المسارُ الكام
     const big = new Uint8Array(5 * 1024 * 1024 + 1);
     big.set(fixture("photo-gps.jpg").slice(0, 64));
     expect((await upload(RIDER_TG, orderId, "image", big)).status).toBe(413);
+    // `WR-52`: نوعُ `video` صارَ مقبولاً — وصورةٌ مصرَّحٌ بها فيديو انتحالُ نوعٍ (415) بلا أثر.
     expect(
       (await upload(RIDER_TG, orderId, "video" as "image", fixture("photo-gps.jpg"))).status,
-    ).toBe(422);
+    ).toBe(415);
     expect(await attachmentRows(orderId)).toHaveLength(0);
     expect(objectsOf(orderId)).toHaveLength(0);
   });
@@ -770,5 +779,279 @@ describeIf("WR-34 — وسائطُ المحادثةِ: المسارُ الكام
     expect(blocked.body.error).toBe("MEDIA_DISABLED");
     expect((await thread(RIDER_TG, orderId)).body.media).toMatchObject({ enabled: false });
     expect((await retrieve(DRIVER_TG, orderId, attachmentId)).bytes).not.toBeNull();
+  });
+});
+
+// ─── WR-52 (ADR 0314) — الفيديو والمكالمةُ على القاعدةِ الحقيقيّة ─────────────────
+
+const callSignals: OrderCallSignal[] = [];
+const chatChanged: string[] = [];
+let relayUp = true;
+
+function callDeps(enabled = true): OrderCallDeps {
+  return {
+    sessions,
+    store: createOrderCallStore(sql),
+    issueIceServers: async () =>
+      relayUp
+        ? [{ urls: ["turn:turn.example:3478?transport=udp"], username: "u", credential: "c" }]
+        : null,
+    enabled,
+    now: () => new Date(),
+    onChanged: (signal) => callSignals.push(signal),
+    onChatChanged: (orderId) => chatChanged.push(orderId),
+  };
+}
+
+async function callReq(tg: number, path: string, method = "POST", body?: unknown) {
+  const response = await app.request(path, {
+    method,
+    headers: {
+      authorization: `Bearer tok-${String(tg)}`,
+      ...(body === undefined ? {} : { "content-type": "application/json" }),
+    },
+    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+  });
+  // biome-ignore lint/suspicious/noExplicitAny: ردُّ JSON يُقرأُ متداخلاً في التوقّعاتِ وحدَها، والتوقّعُ نفسُه هوَ الفحص.
+  return { status: response.status, body: (await response.json()) as Record<string, any> };
+}
+
+async function callNotices(orderId: string) {
+  return sql<
+    {
+      status: string;
+      dedup_key: string | null;
+      recipient_user_id: string;
+      payload: Record<string, unknown>;
+    }[]
+  >`
+    select status, dedup_key, recipient_user_id, payload from notification_outbox
+     where order_id = ${orderId} and kind = 'order_chat_message' order by created_at, id
+  `;
+}
+
+describeIf("WR-52 — الفيديو والمكالمةُ على قاعدةٍ حقيقيّة", () => {
+  beforeEach(() => {
+    app = createOrderChatRoutes({ chat: chatDeps(), calls: callDeps() });
+    callSignals.length = 0;
+    chatChanged.length = 0;
+    relayUp = true;
+  });
+
+  it("فيديو MP4 بموقعٍ من الراكبة: يُخزَّنُ بلا موقع، ويراه السائقُ نوعاً ومدّةً ويُسترجَع", async () => {
+    await clearOrders();
+    const orderId = await seedOrder();
+    const clip = fixture("clip-gps.mp4");
+    expect(has(clip, "+21.5433")).toBe(true);
+    const sent = await upload(RIDER_TG, orderId, "video", clip, {
+      durationMs: 1500,
+      contentType: "video/mp4",
+    });
+    expect(sent.status).toBe(201);
+    const message = sent.body.message as WireMsg;
+    expect(message.kind).toBe("video");
+    expect(message.attachment?.mime_type).toBe("video/mp4");
+    expect(message.attachment?.duration_ms).toBeGreaterThanOrEqual(1400);
+
+    const [stored] = objectsOf(orderId);
+    const bytes = objects.get(stored ?? "")?.bytes ?? new Uint8Array();
+    expect(bytes.length).toBe(clip.length);
+    expect(has(bytes, "+21.5433")).toBe(false);
+    expect(has(bytes, "SECRET-TITLE")).toBe(false);
+
+    const atDriver = await thread(DRIVER_TG, orderId);
+    const seen = atDriver.messages.find((m) => m.kind === "video");
+    expect(seen?.mine).toBe(false);
+    const got = await retrieve(DRIVER_TG, orderId, seen?.attachment?.id ?? "");
+    expect(got.bytes).toEqual(bytes);
+    expect(got.type).toBe("video/mp4");
+
+    // إشعارُ السائقِ يقولُ «فيديو» دونَ محتوى.
+    const notices = await callNotices(orderId);
+    expect(notices.some((n) => n.payload.message_kind === "video")).toBe(true);
+  });
+
+  it("فيديو أطولُ من دقيقتَين يُرفَضُ بلا أثر", async () => {
+    await clearOrders();
+    const orderId = await seedOrder();
+    const long = await upload(RIDER_TG, orderId, "video", fixture("clip-long.mp4"), {
+      durationMs: 60_000,
+      contentType: "video/mp4",
+    });
+    expect(long.status).toBe(422);
+    expect(await attachmentRows(orderId)).toHaveLength(0);
+    expect(objectsOf(orderId)).toHaveLength(0);
+  });
+
+  it("الخيطُ يعلنُ المكالماتِ؛ والميزةُ المطفأةُ تُرفَضُ ولا تمسُّ القاعدة", async () => {
+    await clearOrders();
+    const orderId = await seedOrder();
+    expect((await thread(RIDER_TG, orderId)).body.calls).toEqual({ enabled: true });
+    app = createOrderChatRoutes({ chat: chatDeps(), calls: callDeps(false) });
+    expect((await thread(RIDER_TG, orderId)).body.calls).toEqual({ enabled: false });
+    const off = await callReq(RIDER_TG, `/v1/orders/${orderId}/call`);
+    expect(off.body.error).toBe("CALLS_DISABLED");
+    expect(await sql`select 1 from order_calls where order_id = ${orderId}`).toHaveLength(0);
+  });
+
+  it("مكالمةٌ كاملة: رنينٌ يُشعِرُ السائقَ فوراً، والردُّ يلغي الإشعار، والإنهاءُ يكتبُ سطرَ المدّة", async () => {
+    await clearOrders();
+    const orderId = await seedOrder();
+    const started = await callReq(RIDER_TG, `/v1/orders/${orderId}/call`);
+    expect(started.status).toBe(201);
+    expect(started.body.status).toBe("started");
+    expect(started.body.call.outgoing).toBe(true);
+    expect(started.body.call.caller_role).toBe("rider");
+    expect(started.body.ice_servers[0].urls).toEqual(["turn:turn.example:3478?transport=udp"]);
+    const callId = started.body.call.id as string;
+    expect(callSignals.at(-1)).toEqual({ orderId, callId, state: "ringing" });
+
+    const ring = (await callNotices(orderId)).filter((n) => n.dedup_key === `order_call:${callId}`);
+    expect(ring).toHaveLength(1);
+    expect(ring[0]?.status).toBe("pending");
+    expect(ring[0]?.payload.message_kind).toBe("call_ringing");
+
+    // السائقُ يرى مكالمةً واردة؛ والراكبةُ نفسُها لا تُجيبُ مكالمتَها.
+    const atDriver = await callReq(DRIVER_TG, `/v1/orders/${orderId}/call`, "GET");
+    expect(atDriver.body.call.outgoing).toBe(false);
+    expect(atDriver.body.call.state).toBe("ringing");
+    const selfAnswer = await callReq(RIDER_TG, `/v1/orders/${orderId}/call/${callId}/answer`);
+    expect(selfAnswer.body.error).toBe("CALL_NOT_FOUND");
+
+    const answered = await callReq(DRIVER_TG, `/v1/orders/${orderId}/call/${callId}/answer`);
+    expect(answered.status).toBe(200);
+    expect(answered.body.call.state).toBe("active");
+    expect(answered.body.ice_servers.length).toBe(1);
+    expect(
+      (await callNotices(orderId)).find((n) => n.dedup_key === `order_call:${callId}`)?.status,
+    ).toBe("canceled");
+
+    // مكالمةٌ ثانيةٌ أثناءَ النشطة ⇒ مشغول.
+    const busy = await callReq(DRIVER_TG, `/v1/orders/${orderId}/call`);
+    expect(busy.status).toBe(409);
+    expect(busy.body.error).toBe("CALL_BUSY");
+
+    await sql`update order_calls set answered_at = now() - interval '65 seconds' where id = ${callId}`;
+    const ended = await callReq(DRIVER_TG, `/v1/orders/${orderId}/call/${callId}/end`, "POST", {
+      reason: "hangup",
+    });
+    expect(ended.status).toBe(200);
+    expect(ended.body.call.outcome).toBe("completed");
+    expect(chatChanged).toContain(orderId);
+    // الإعادةُ آمنة: لا سطرَ ثانٍ.
+    await callReq(RIDER_TG, `/v1/orders/${orderId}/call/${callId}/end`, "POST", {
+      reason: "hangup",
+    });
+
+    const lines = (await thread(RIDER_TG, orderId)).messages.filter((m) => m.kind === "call");
+    expect(lines).toHaveLength(1);
+    expect(lines[0]?.body).toBe("📞 1:05");
+    expect(lines[0]?.mine).toBe(true);
+    const atDriverLines = (await thread(DRIVER_TG, orderId)).messages.filter(
+      (m) => m.kind === "call",
+    );
+    expect(atDriverLines[0]?.mine).toBe(false);
+    // مكالمةٌ مكتملةٌ لا تُشعِرُ أحداً بـ«فائتة».
+    expect((await callNotices(orderId)).some((n) => n.payload.message_kind === "call_missed")).toBe(
+      false,
+    );
+  });
+
+  it("رنينٌ بلا ردّ ⇒ «فائتة» للمتلقّي بإشعارٍ نوعُه call_missed؛ والرفضُ ⇒ «مرفوضة» بلا إشعار", async () => {
+    await clearOrders();
+    const orderId = await seedOrder();
+    const first = await callReq(DRIVER_TG, `/v1/orders/${orderId}/call`);
+    const firstId = first.body.call.id as string;
+    const timeout = await callReq(DRIVER_TG, `/v1/orders/${orderId}/call/${firstId}/end`, "POST", {
+      reason: "timeout",
+    });
+    expect(timeout.body.call.outcome).toBe("missed");
+    const missed = (await callNotices(orderId)).filter(
+      (n) => n.payload.message_kind === "call_missed",
+    );
+    expect(missed).toHaveLength(1);
+    const [riderUser] = await sql<
+      { user_id: string }[]
+    >`select user_id from riders where id = ${riderId}`;
+    expect(missed[0]?.recipient_user_id).toBe(riderUser?.user_id ?? "");
+    // إشعارُ الرنينِ لم يُرسَلْ بعدُ ⇒ أُلغي.
+    expect(
+      (await callNotices(orderId)).find((n) => n.dedup_key === `order_call:${firstId}`)?.status,
+    ).toBe("canceled");
+
+    const second = await callReq(DRIVER_TG, `/v1/orders/${orderId}/call`);
+    const secondId = second.body.call.id as string;
+    const declined = await callReq(RIDER_TG, `/v1/orders/${orderId}/call/${secondId}/end`, "POST", {
+      reason: "decline",
+    });
+    expect(declined.body.call.outcome).toBe("declined");
+    const bodies = (await thread(RIDER_TG, orderId)).messages
+      .filter((m) => m.kind === "call")
+      .map((m) => m.body);
+    expect(bodies).toEqual(["📞 ✕", "📞 ⊘"]);
+    expect(
+      (await callNotices(orderId)).filter((n) => n.payload.message_kind === "call_missed"),
+    ).toHaveLength(1);
+  });
+
+  it("اتّصلا معاً ⇒ الثاني يلتقطُ الرنينَ الواردَ (incoming) ولا تُنشأُ مكالمةٌ ثانية", async () => {
+    await clearOrders();
+    const orderId = await seedOrder();
+    const a = await callReq(RIDER_TG, `/v1/orders/${orderId}/call`);
+    const b = await callReq(DRIVER_TG, `/v1/orders/${orderId}/call`);
+    expect(b.status).toBe(200);
+    expect(b.body.status).toBe("incoming");
+    expect(b.body.call.id).toBe(a.body.call.id);
+    expect(await sql`select 1 from order_calls where order_id = ${orderId}`).toHaveLength(1);
+  });
+
+  it("المهلةُ الكسولة: رنينٌ تجاوزَ 45 ث يُغلَقُ «فائتة» عندَ أوّلِ قراءة", async () => {
+    await clearOrders();
+    const orderId = await seedOrder();
+    const started = await callReq(RIDER_TG, `/v1/orders/${orderId}/call`);
+    await sql`update order_calls set created_at = now() - interval '2 minutes' where id = ${started.body.call.id}`;
+    const live = await callReq(DRIVER_TG, `/v1/orders/${orderId}/call`, "GET");
+    expect(live.body.call).toBeNull();
+    const [row] = await sql<{ state: string; outcome: string }[]>`
+      select state, outcome from order_calls where id = ${started.body.call.id}
+    `;
+    expect(row).toEqual({ state: "ended", outcome: "missed" });
+  });
+
+  it("الطرفُ الثالثُ والمحادثةُ المغلقةُ والمُرحِّلُ المعطَّلُ والسببُ الخاطئ", async () => {
+    await clearOrders();
+    const orderId = await seedOrder();
+    expect((await callReq(STRANGER_TG, `/v1/orders/${orderId}/call`)).status).toBe(404);
+    relayUp = false;
+    const noRelay = await callReq(RIDER_TG, `/v1/orders/${orderId}/call`);
+    expect(noRelay.body.error).toBe("CALL_RELAY_UNAVAILABLE");
+    expect(await sql`select 1 from order_calls where order_id = ${orderId}`).toHaveLength(0);
+    relayUp = true;
+    const started = await callReq(RIDER_TG, `/v1/orders/${orderId}/call`);
+    const bad = await callReq(
+      RIDER_TG,
+      `/v1/orders/${orderId}/call/${started.body.call.id}/end`,
+      "POST",
+      {
+        reason: "explode",
+      },
+    );
+    expect(bad.body.error).toBe("CALL_REASON_INVALID");
+    // إنهاءٌ والميزةُ مطفأة: مسموحٌ كي لا تعلقَ مكالمة.
+    app = createOrderChatRoutes({ chat: chatDeps(), calls: callDeps(false) });
+    const ended = await callReq(
+      RIDER_TG,
+      `/v1/orders/${orderId}/call/${started.body.call.id}/end`,
+      "POST",
+      {
+        reason: "cancel",
+      },
+    );
+    expect(ended.status).toBe(200);
+    expect(ended.body.call.outcome).toBe("missed");
+    // بعدَ الإكمال: لا مكالمة.
+    await sql`update orders set status = 'completed'::order_status, completed_at = now() where id = ${orderId}`;
+    app = createOrderChatRoutes({ chat: chatDeps(), calls: callDeps() });
+    expect((await callReq(RIDER_TG, `/v1/orders/${orderId}/call`)).body.error).toBe("CHAT_CLOSED");
   });
 });
