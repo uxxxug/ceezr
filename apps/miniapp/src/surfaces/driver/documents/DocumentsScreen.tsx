@@ -140,6 +140,12 @@ function codeOf(thrown: unknown): string {
   return "UNKNOWN";
 }
 
+/**
+ * `UI-LOOP-02` (كشفَه E2E في WR-51) — ساعةٌ ثابتةُ الهويّة: القيمةُ الافتراضيّةُ السهميّةُ تُولَدُ في كلِّ
+ * رسمٍ وهيَ في تبعيّاتِ `useCallback` المُنادى من `useEffect` — فحلقةُ طلباتٍ لا تنتهي.
+ */
+const systemNow = (): Date => new Date();
+
 export function DocumentsScreen({
   language = MINIAPP_DEFAULT_LANGUAGE,
   onBack,
@@ -151,7 +157,7 @@ export function DocumentsScreen({
   record = recordDocument,
   submit = submitDocumentsForReview,
   capturePhoto,
-  now = () => new Date(),
+  now = systemNow,
 }: DocumentsScreenProps) {
   const t = miniAppTranslator(language);
   const formId = useId();

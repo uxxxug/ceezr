@@ -223,6 +223,12 @@ function deviceTimeZone(): string {
   }
 }
 
+/**
+ * `UI-LOOP-02` (كشفَه E2E في WR-51) — ساعةٌ ثابتةُ الهويّة: القيمةُ الافتراضيّةُ السهميّةُ تُولَدُ في كلِّ
+ * رسمٍ وهيَ في تبعيّاتِ `useCallback` المُنادى من `useEffect` — فحلقةُ طلباتٍ لا تنتهي.
+ */
+const systemNowMs = (): number => Date.now();
+
 export function ActiveRideScreen({
   orderId,
   read = readViaApi,
@@ -231,7 +237,7 @@ export function ActiveRideScreen({
   showTitle = true,
   onFinished,
   initialLanguage = MINIAPP_DEFAULT_LANGUAGE,
-  now = () => Date.now(),
+  now = systemNowMs,
   channelTransport,
   sessionReader,
   channelBaseUrl = "",

@@ -525,7 +525,10 @@ export function QuoteScreen({
         </h1>
       ) : null}
       <p className="qt__destination">
-        {t("rider.quote.destination").replace("{label}", destination.label)}
+        {/* WR-51 (E2E) — في التوصيلِ «التسليم» لا «الوجهة»: المصطلحُ نفسُه في كلِّ شاشات التوصيل. */}
+        {t(
+          service === "delivery" ? "rider.quote.dropoff.delivery" : "rider.quote.destination",
+        ).replace("{label}", destination.label)}
       </p>
       {body()}
       {onBack === undefined ? null : (

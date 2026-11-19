@@ -232,6 +232,7 @@ export function isRetryableDestinationError(code: string): boolean {
 
 const LOCATION_REFUSAL_KEYS: Readonly<Record<string, string>> = {
   declined: "rider.destination.location.declined",
+  "browser-declined": "rider.destination.location.browserDeclined",
   "no-telegram": "rider.destination.location.unsupported",
   "unsupported-version": "rider.destination.location.unsupported",
   "missing-api": "rider.destination.location.unsupported",

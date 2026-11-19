@@ -10609,3 +10609,26 @@ body {
   font-size: var(--ui-size-caption);
   line-height: 1.6;
 }
+
+/* WR-51 (E2E) — إقرارُ «تحققت على الخريطة»: المربّعُ ونصُّه في سطرٍ واحد بحشوةٍ لا تلتصقُ بالإطار. */
+.rd__check {
+  display: flex;
+  flex-direction: row;
+  align-items: flex-start;
+  gap: 0.625rem;
+  padding: 0.75rem;
+  cursor: pointer;
+}
+
+.rd__check > input[type="checkbox"] {
+  flex: none;
+  inline-size: 1.25rem;
+  block-size: 1.25rem;
+  margin: 0.125rem 0 0;
+  accent-color: var(--ui-brand);
+}
+
+.rd__check > .sys__hint {
+  margin: 0;
+  color: var(--tg-text-color);
+}

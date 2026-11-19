@@ -36,6 +36,8 @@ function finite(value: unknown): number | null {
 export function readBrowserFix(
   geo: GeoLike | undefined = (globalThis as { navigator?: { geolocation?: GeoLike } }).navigator
     ?.geolocation,
+  /** `WR-51` — رمزُ إخفاقِ المتصفّح (1 = رفضَ المستخدمُ الإذن) كي لا يُنسَبَ الرفضُ إلى «الإصدار». */
+  onFailure?: (code: number) => void,
 ): Promise<DeviceFix | null> {
   if (geo === undefined || typeof geo.getCurrentPosition !== "function") {
     return Promise.resolve(null);
@@ -64,7 +66,10 @@ export function readBrowserFix(
             capturedAtMs: finite(position.timestamp),
           });
         },
-        () => finish(null),
+        (error) => {
+          if (typeof error?.code === "number") onFailure?.(error.code);
+          finish(null);
+        },
         { enableHighAccuracy: true, maximumAge: 0, timeout: BROWSER_FIX_TIMEOUT_MS },
       );
     } catch {

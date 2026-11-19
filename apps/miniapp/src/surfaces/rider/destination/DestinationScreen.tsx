@@ -751,7 +751,9 @@ export function DestinationScreen({
             {" · "}
             {ageSeconds === null
               ? t("rider.place.fix.freshnessUnknown")
-              : t("rider.place.fix.age").replace("{seconds}", String(ageSeconds))}
+              : ageSeconds < 5
+                ? t("rider.place.fix.ageNow")
+                : t("rider.place.fix.age").replace("{seconds}", String(ageSeconds))}
           </p>
         ) : null}
         {origin.source === "SUGGESTION" ? (
@@ -781,7 +783,7 @@ export function DestinationScreen({
                 label={t("rider.destination.guide.ack")}
                 jumpLabel={jump}
               >
-                <label className="rd__field">
+                <label className="rd__check">
                   <input
                     type="checkbox"
                     checked={acknowledged}

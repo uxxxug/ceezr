@@ -452,3 +452,75 @@ describe("WR-51 §9 — المصطلحاتُ الموحَّدة", () => {
     expect(AR["rider.home.guide.go"]).not.toContain("التالي");
   });
 });
+
+describe("WR-51 — ما كشفَه اختبارُ المتصفّحِ الحقيقيّ (E2E)", () => {
+  it("رقمُ الطلبِ معزولُ الاتّجاهِ داخلَ الجملةِ العربيّة فلا تنقلبُ أجزاؤه", () => {
+    expect(SEARCH).toContain('<bdi dir="ltr">{reference}</bdi>');
+    expect(SEARCH).not.toContain('t("rider.search.reference").replace("{ref}", reference)');
+    expect(AR["rider.search.reference"]?.split("{ref}").length).toBe(2);
+  });
+
+  it("عنوانُ الشاشةِ لا يدّعي البحثَ قبلَ بدءِ التوزيع", () => {
+    expect(AR["rider.frame.search"]).not.toMatch(/يبحث|البحث/);
+    expect(ROOT).toContain('title={t("rider.frame.search")}');
+  });
+
+  it("قراءةٌ عمرُها ثوانٍ قليلة تُقالُ «الآن» لا «قبل 0 ث»", () => {
+    expect(AR["rider.place.fix.ageNow"]).toBe("التُقطت الآن");
+    expect((en as Record<string, string>)["rider.place.fix.ageNow"]).toBeTruthy();
+    expect((ur as Record<string, string>)["rider.place.fix.ageNow"]).toBeTruthy();
+    expect(DEST_SCREEN).toContain("ageSeconds < 5");
+  });
+});
+
+describe("WR-51 — نقطةٌ بلا اسمٍ لا يُدَّعى مصدرُها (E2E)", () => {
+  it("الانطلاقُ من الموقعِ الحاليّ لا يوصَفُ «نقطة على الخريطة»", () => {
+    expect(AR["rider.active.point.unlabeled"]).not.toContain("الخريطة");
+    expect(ACTIVE).toContain('t("rider.active.point.unlabeled")');
+  });
+});
+
+describe("WR-51 — رفضُ إذنِ المتصفّحِ لا يُنسَبُ إلى إصدارِ Telegram (E2E)", () => {
+  it("رفضٌ في المتصفّح + مُضيفٌ عاجز ⇒ «لم يُسمح»، لا «إصدارك لا يتيح»", async () => {
+    const { refusalAfterBrowser } = await import("./destination/device-fix.ts");
+    const { locationRefusalKey, offersLocationSettings } = await import(
+      "./destination/destination-view.ts"
+    );
+    for (const reason of ["unsupported-version", "missing-api", "no-telegram"]) {
+      expect(refusalAfterBrowser(reason, true)).toBe("browser-declined");
+      expect(refusalAfterBrowser(reason, false)).toBe(reason);
+    }
+    expect(refusalAfterBrowser("declined", true)).toBe("declined");
+    expect(refusalAfterBrowser("failed", true)).toBe("failed");
+    expect(locationRefusalKey("browser-declined")).toBe(
+      "rider.destination.location.browserDeclined",
+    );
+    // لا زرَّ إعداداتٍ لِما قد لا يفتحُه المُضيف — والبدائلُ مذكورةٌ في النصّ.
+    expect(offersLocationSettings("browser-declined")).toBe(false);
+    expect(AR["rider.destination.location.browserDeclined"]).toContain("الخريطة");
+    expect(AR["rider.destination.location.browserDeclined"]).not.toContain("إصدار");
+  });
+
+  it("رمزُ رفضِ المتصفّحِ يُبلَّغُ به ولا يُختلَقُ موقع", async () => {
+    const { readBrowserFix } = await import("./destination/browser-fix.ts");
+    const codes: number[] = [];
+    const geo = {
+      getCurrentPosition: (_ok: unknown, fail: (e: { code: number }) => void) => fail({ code: 1 }),
+    };
+    expect(await readBrowserFix(geo as never, (c) => codes.push(c))).toBeNull();
+    expect(codes).toEqual([1]);
+  });
+});
+
+describe("WR-51 — مصطلحاتُ التوصيلِ في نموذجِ الطلب (E2E)", () => {
+  it("التوصيلُ يقولُ «التسليم» والمشوارُ يقولُ «الوجهة»", () => {
+    expect(AR["rider.quote.dropoff.delivery"]).toBe("التسليم: {label}");
+    expect(AR["rider.quote.destination"]).toBe("الوجهة: {label}");
+    expect(QUOTE).toContain('service === "delivery" ? "rider.quote.dropoff.delivery"');
+  });
+
+  it("الإقرارُ بالتحقّقِ على الخريطةِ سطرٌ واحدٌ لا حقلٌ عموديّ", () => {
+    expect(DEST_SCREEN).toContain('<label className="rd__check">');
+    expect(read("../../styles/global.css")).toMatch(/\.rd__check \{[^}]*flex-direction: row/);
+  });
+});

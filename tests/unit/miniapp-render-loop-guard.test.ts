@@ -32,7 +32,7 @@ export function unstableDefaultsInDeps(source: string): string[] {
   const found: string[] = [];
   for (const match of source.matchAll(UNSTABLE_DEFAULT)) {
     const name = match[1] ?? "";
-    const inDeps = new RegExp(`[}\\]]\\s*,\\s*\\[[^\\]]*\\b${name}\\b[^\\]]*\\]\\s*\\)`);
+    const inDeps = new RegExp(`[}\\]]\\s*,\\s*\\[[^\\]]*\\b${name}\\b[^\\]]*\\]\\s*,?\\s*\\)`);
     if (inDeps.test(source)) found.push(name);
   }
   return found;
@@ -41,6 +41,12 @@ export function unstableDefaultsInDeps(source: string): string[] {
 describe("UI-LOOP-02 — لا هويّةَ تُولَدُ في كلِّ رسمٍ داخلَ تبعيّاتِ خطّافٍ", () => {
   test("الحاجزُ يُسقِطُ النمطَ الذي أومضَ الشاشةَ", () => {
     const bad = `export function S({\n  now = () => Date.now(),\n}) {\n  const load = useCallback(async () => {}, [now]);\n}`;
+    expect(unstableDefaultsInDeps(bad)).toEqual(["now"]);
+  });
+
+  test("ويُسقِطُه بتنسيقِ Prettier متعدّدِ الأسطرِ (فاصلةٌ بعدَ المصفوفة) — WR-51 E2E", () => {
+    // فاتَ الحاجزَ هذا الشكلُ فبقيَت شاشةُ الرحلةِ القائمةِ تُرسِلُ ~2000 طلبٍ في ثوانٍ.
+    const bad = `export function S({\n  now = () => Date.now(),\n}) {\n  const refresh = useCallback(\n    async () => {},\n    [now, read],\n  );\n}`;
     expect(unstableDefaultsInDeps(bad)).toEqual(["now"]);
   });
 

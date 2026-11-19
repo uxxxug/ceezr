@@ -515,7 +515,12 @@ export function SearchScreen({
     return (
       <div className="rs__freshness">
         {reference === null ? null : (
-          <p className="rs__reference">{t("rider.search.reference").replace("{ref}", reference)}</p>
+          <p className="rs__reference" data-reference={reference}>
+            {/* رقمٌ لاتينيّ داخلَ جملةٍ عربيّة: يُعزَلُ اتّجاهُه كي لا تنقلبَ أجزاؤه (E2E WR-51). */}
+            {t("rider.search.reference").split("{ref}")[0]}
+            <bdi dir="ltr">{reference}</bdi>
+            {t("rider.search.reference").split("{ref}")[1] ?? ""}
+          </p>
         )}
         <p className="sys__hint rs__updated">{lastUpdateText(t, measuredAtMs, nowMs)}</p>
         {stale ? (
