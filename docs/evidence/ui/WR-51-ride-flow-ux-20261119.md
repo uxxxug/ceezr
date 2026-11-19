@@ -29,7 +29,11 @@
 
 - `apps/miniapp/src/surfaces/rider/wr-51-ride-flow-ux.test.tsx` — جديد، 36 اختباراً.
 - اختباراتُ WR-16d وWR-17 وWR-33 وWR-44 ومكدّسِ الشاشات — أُعيدَت إلى السلوكِ الجديد (كانت تُثبِتُ القراءةَ التلقائيّةَ والنصَّ القديم).
-- `bun test apps/miniapp/src`: 995 pass / 0 fail · `bun run typecheck` نظيف · `bun run ci` (JOB_NAME=verify).
+- `bun test apps/miniapp/src`: 995 pass / 0 fail · `bun run typecheck` نظيف.
+- `bun run ci` (JOB_NAME=verify) محلّيّاً: كلُّ الحواجزِ ناجحةٌ و`bun run test` 8667 pass / 0 fail، عدا ثلاثةٍ بيئيّة:
+  بصمةُ التشغيلِ تكتبُها خطوةٌ سابقةٌ في GitHub (كُتبَت يدويّاً بـ`emit-run-manifest.ts` فنجح)، و`verify-container-build.sh`
+  (bun المحلّيُّ 1.4.5 والحاويةُ 1.4.2)، و`check:coverage` في ثلاثِ مناطقَ خارجَ هذا الفرع (اختباراتُ القاعدةِ مُتخطّاةٌ محلّيّاً: 2149 skip).
+- GitHub Actions لم يُشغِّل أيَّ وظيفةٍ على #772: «recent account payments have failed or your spending limit needs to be increased».
 
 ## حدود
 
