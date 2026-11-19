@@ -85,3 +85,20 @@ Chromium headless (390×844) على الحزمةِ المبنيّةِ، وتُم
 - اختباراتُ المستودعِ بلا DOM؛ النقرُ الحقيقيُّ في القسمِ أعلاه (أداةٌ مؤقّتةٌ غيرُ مُودَعة).
 - لقطةُ الرئيسيّةِ غيرُ مُدرَجة: الرسمُ الثابتُ يقفُ عندَ حالةِ التحميل؛ حذفُ المكرَّرِ مُثبَتٌ باختبار §7.
 - بوّابةُ اتفاقِ الأجرةِ في الواجهةِ وحدَها؛ المدينةُ والحيُّ والمداخلُ غيرُ متاحةٍ في بياناتِ البحث.
+
+## النشر على الإنتاج (2026-11-19، بتفويضِ المالكِ «ادمج وانشر لا تنتظر CI»)
+
+- **الدمج:** #772 ← `main` بالتزامِ الدمج `cc827d59` (GitHub Actions معطَّلٌ بسببِ الفوترة؛ البديلُ الاختبارُ المحلّيُّ الكاملُ أعلاه).
+- **النطاق:** حزمةُ Mini App وحدَها — لا هجراتٍ ولا تغييرَ في البوّابة (الفرقُ `apps/miniapp/**` و`packages/shared/i18n/miniapp/*` و`tests/unit` ووثائق)، فالبوّابتانِ لم تُمَسّا.
+- **الخطوات:** `/opt/wasla/src` ← `cc827d59` عبرَ git bundle (fetch + reset --hard، الشجرةُ نظيفة)؛ البناءُ داخلَ
+  `oven/bun:1.4.2` (`bun install --frozen-lockfile` ثمّ `build:miniapp` بـ`VITE_WASLAH_API_BASE=`) من نسخةٍ
+  `git archive` منفصلة؛ وتحقّقٌ قبلَ التثبيتِ أنّ الحزمةَ تحملُ «تأكيد وإرسال الطلب» و«حالة طلبك» و`rd__check`
+  و`browser-declined` و«التُقطت الآن» و«التسليم: {label}»؛ ثمّ `/opt/wasla/miniapp/releases/cc827d59…` وتبديلُ
+  `current` ذرّيّاً (`ln -sfn` + `mv -T`) وإعادةُ تشغيلِ `wasla-miniapp-1` حتّى healthy.
+- **التحقّقُ من الإنترنت:** `index.html` المُخدَمُ md5 `499cf32c…` = البناء؛ `assets/shell-V2aZRHSP.js` و`rider-home-CP09e9NT.js`
+  و`vendor-react-DrXkdir3.js` و`identity-COU68xtF.js` = 200 والأوّلُ يحملُ «حالة طلبك»؛ `/start` = 200؛
+  `https://api.waslareev.dpdns.org/ready` = 200؛ سجلّا البوّابتينِ: صفرُ أسطرِ error في 15 دقيقة، وصفرُ 5xx في miniapp؛
+  الحاوياتُ كلُّها healthy.
+- **التراجع:** `current` كانَ يشيرُ إلى `releases/36f7a23d396fcf1d93e4aeff5be71fcbf0a1c9cf` (باقٍ على القرص):
+  `sudo ln -sfn /opt/wasla/miniapp/releases/36f7a23d396fcf1d93e4aeff5be71fcbf0a1c9cf /opt/wasla/miniapp/current.new && sudo mv -T /opt/wasla/miniapp/current.new /opt/wasla/miniapp/current && sudo docker restart wasla-miniapp-1`.
+- **لم يُختبَر بعدُ على الإنتاج:** رحلةٌ حقيقيّةٌ من هاتفٍ داخلَ Telegram (الدخولُ يحتاجُ initData موقّعاً من البوتِ الحقيقيّ).
