@@ -64,6 +64,10 @@ const CAPABILITIES = {
     minVersion: "7.2",
     present: (h) => typeof h.BiometricManager?.init === "function",
   },
+  verticalSwipes: {
+    minVersion: "7.7",
+    present: (h) => typeof h.disableVerticalSwipes === "function",
+  },
   bottomBarColor: { minVersion: "7.10", present: (h) => typeof h.setBottomBarColor === "function" },
   secondaryButton: {
     minVersion: "7.10",

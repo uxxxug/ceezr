@@ -478,6 +478,36 @@ export const TABLE_ERASURE: Readonly<Record<string, ErasureRule>> = {
     exportSection: "orderMessages",
     deferredTo: null,
   },
+  /**
+   * `WR-55` (ADR 0317): علاقةُ راكبٍ بسائقٍ جمعَهما طلب — المفضّلةُ وإعداداتُ المراسلة. تُمحى كلُّها
+   * في `erase_my_account` لأيِّ الطرفين (`20261120150300`)، ومعَها رسائلُها ومكالماتُها بالتتابع.
+   */
+  direct_threads: {
+    disposition: D.erase,
+    subjects: [S.rider, S.driver],
+    linkedBy: "direct_threads.rider_user_id",
+    basis: null,
+    exportSection: "orderMessages",
+    deferredTo: null,
+  },
+  /** `WR-55`: رسائلُ المحادثةِ المباشرة — تُمحى رسائلُ المحذوفِ، والعلاقةُ نفسُها تُمحى فيتبعُها الباقي. */
+  direct_messages: {
+    disposition: D.erase,
+    subjects: [S.rider, S.driver],
+    linkedBy: "direct_messages.sender_user_id",
+    basis: null,
+    exportSection: "orderMessages",
+    deferredTo: null,
+  },
+  /** `WR-55`: سجلُّ مكالمةِ المحادثةِ المباشرة — حالةٌ وتوقيتاتٌ بلا صوت (كـ`order_calls`). */
+  direct_calls: {
+    disposition: D.erase,
+    subjects: [S.rider, S.driver],
+    linkedBy: "direct_calls.caller_user_id",
+    basis: null,
+    exportSection: "orderMessages",
+    deferredTo: null,
+  },
   order_chat_attachments: {
     disposition: D.retainLegalBasis,
     subjects: [S.rider, S.driver],

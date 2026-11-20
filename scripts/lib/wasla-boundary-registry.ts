@@ -225,6 +225,28 @@ export const WASLA_BOUNDARY_INVENTORY: readonly BoundaryEntry[] = [
       "بديلُ مُرمِّزٍ جغرافيٍّ خارجيٍّ (`O-7` والاستقلالُ التامُّ): بيانةُ مرجعٍ يملكُها المستودعُ ومصادرُها مكتوبةٌ صفّاً صفّاً. ولا داتَ مستخدمٍ فيها فلا تخصُّ CORE، وهيَ اليومَ سطحُ بحثِ الوجهةِ في MOVE وحدَه. وإن احتاجَها لاحقاً سطحٌ آخرُ فالنقلُ قرارٌ يُسجَّلُ حينَه لا يُستبَقُ ههنا.",
   },
   {
+    table: "direct_calls",
+    concern: "مكالمةٌ صوتيّةٌ في المحادثةِ المباشرة (WR-55، ADR 0317) — حالةٌ وتوقيتاتٌ بلا صوت",
+    owner: "MOVE",
+    disposition: "KEEP",
+    rationale: "تابعةٌ للعلاقةِ `direct_threads` كأختِها `order_calls` لمحادثةِ المهمّة.",
+  },
+  {
+    table: "direct_messages",
+    concern: "رسائلُ المحادثةِ المباشرةِ بينَ الراكبِ والسائقِ المفضّل (WR-55، ADR 0317)",
+    owner: "MOVE",
+    disposition: "KEEP",
+    rationale: "تابعةٌ للعلاقةِ `direct_threads` ولا معنى لها خارجَها.",
+  },
+  {
+    table: "direct_threads",
+    concern: "علاقةُ راكبٍ وسائقٍ جمعَهما طلب — المفضّلةُ وإعداداتُ المراسلةِ المباشرة (WR-55، ADR 0317)",
+    owner: "MOVE",
+    disposition: "KEEP",
+    rationale:
+      "تواصلُ طرفَي مهمّةٍ سابقةٍ امتدادٌ لمحادثةِ المهمّة، فهوَ أثرُ تنفيذٍ يملكُه MOVE كأختِه `order_messages`.",
+  },
+  {
     table: "driver_availability",
     concern: "توفُّرُ السائقِ الآنيُّ",
     owner: "MOVE",

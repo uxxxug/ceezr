@@ -37,12 +37,18 @@ export type DriverFlowScreen =
   | { readonly kind: "subscription" }
   | { readonly kind: "activity" }
   | { readonly kind: "support" }
-  | { readonly kind: "deductionTrace" };
+  | { readonly kind: "deductionTrace" }
+  /** `WR-55` (ADR 0317): «عملائي» — من أضافَ السائقَ إلى مفضّلتِه أو راسلَه. */
+  | { readonly kind: "clients" }
+  /** `WR-55`: غرفةُ محادثةٍ مباشرةٍ مع عميل — فوقَ «عملائي» دائماً كي يعودَ الرجوعُ إليها. */
+  | { readonly kind: "client"; readonly threadId: string; readonly openChat: boolean };
 
 /** ما يُفتَحُ بفعلٍ عامٍّ من جذرٍ أو تدفّق — والبقيّةُ لها أفعالُها المقيَّدة. */
 export type DriverOpenable = Extract<
   DriverFlowScreen,
-  { readonly kind: "documents" | "vehicle" | "subscription" | "activity" | "support" }
+  {
+    readonly kind: "documents" | "vehicle" | "subscription" | "activity" | "support" | "clients";
+  }
 >;
 
 export type DriverFlowState = ScreenStackState<DriverRootTab, DriverFlowScreen>;
@@ -69,6 +75,8 @@ export type DriverFlowAction =
   | { readonly type: "open"; readonly screen: DriverOpenable }
   /** D13: كشفُ الخصومِ من شاشةِ دعمِ السائقِ وحدَها. */
   | { readonly type: "openDeductionTrace" }
+  /** `WR-55`: غرفةُ عميلٍ من «عملائي» وحدَها. */
+  | { readonly type: "openClient"; readonly threadId: string }
   | { readonly type: "back" }
   | { readonly type: "selectTab"; readonly tab: DriverRootTab };
 
@@ -104,6 +112,15 @@ export function initialDriverFlow(entry: DriverEntryView): DriverFlowState {
       return push(at("offers"), { kind: "support" });
     case "vehicle":
       return push(at("account"), { kind: "vehicle" });
+    case "clients":
+      return push(at("account"), { kind: "clients" });
+    case "direct":
+      // الإشعارُ يفتحُ الغرفةَ، والرجوعُ منها إلى «عملائي» ثمَّ «حسابي» — لا إلى تيليجرام.
+      return push(push(at("account"), { kind: "clients" }), {
+        kind: "client",
+        threadId: entry.threadId,
+        openChat: true,
+      });
   }
 }
 
@@ -139,6 +156,9 @@ export function driverFlowReducer(
     case "openDeductionTrace":
       if (top?.kind !== "support") return state;
       return push(state, { kind: "deductionTrace" });
+    case "openClient":
+      if (top?.kind !== "clients") return state;
+      return push(state, { kind: "client", threadId: action.threadId, openChat: false });
     case "back":
       return screenStackReducer(state, { type: "pop" });
     case "selectTab":
@@ -180,6 +200,8 @@ export interface DriverFlowHandlers {
   readonly openActivity: () => void;
   readonly openSupport: () => void;
   readonly openDeductionTrace: () => void;
+  readonly openClients: () => void;
+  readonly openClient: (threadId: string) => void;
 }
 
 export function driverFlowHandlers(
@@ -202,6 +224,8 @@ export function driverFlowHandlers(
     openActivity: () => dispatch({ type: "open", screen: { kind: "activity" } }),
     openSupport: () => dispatch({ type: "open", screen: { kind: "support" } }),
     openDeductionTrace: () => dispatch({ type: "openDeductionTrace" }),
+    openClients: () => dispatch({ type: "open", screen: { kind: "clients" } }),
+    openClient: (threadId) => dispatch({ type: "openClient", threadId }),
   };
 }
 
@@ -220,4 +244,6 @@ export const DRIVER_TITLE_KEY: Readonly<Record<DriverRootTab | DriverFlowScreen[
     activity: "driver.activity.title",
     support: "driver.support.title",
     deductionTrace: "driver.support.deductionTrace.title",
+    clients: "driver.clients.title",
+    client: "driver.clients.thread.title",
   };

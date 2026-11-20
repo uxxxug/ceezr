@@ -18,6 +18,9 @@ export type DriverEntryView =
   | { readonly kind: "documents" }
   | { readonly kind: "support" }
   | { readonly kind: "account" }
+  | { readonly kind: "clients" }
+  /** `WR-55` (ADR 0317): إشعارُ رسالةٍ مباشرةٍ من عميل ⇒ غرفتُها مفتوحة. */
+  | { readonly kind: "direct"; readonly threadId: string }
   | { readonly kind: "summary"; readonly orderId: string };
 
 /** هدفٌ مجهولٌ أو لجمهورٍ آخرَ ⇒ لوحُ العروضِ، الشاشةُ الأولى كما كانت. */
@@ -25,9 +28,9 @@ export function driverEntryView(raw: string | null | undefined): DriverEntryView
   const target = decodeMiniAppTarget(raw, "driver");
   if (target === null || target.audience !== "driver") return { kind: "offers" };
   if ("id" in target) {
-    return target.screen === "offer"
-      ? { kind: "offer", offerId: target.id }
-      : { kind: "summary", orderId: target.id };
+    if (target.screen === "offer") return { kind: "offer", offerId: target.id };
+    if (target.screen === "direct") return { kind: "direct", threadId: target.id };
+    return { kind: "summary", orderId: target.id };
   }
   return { kind: target.screen };
 }

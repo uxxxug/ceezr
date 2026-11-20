@@ -96,8 +96,10 @@ import {
 import type { ROOT_TABS } from "../../shell/root-tabs.ts";
 import { RootTabBar, ScreenFrame, ScreenTransition } from "../../shell/ScreenFrame.tsx";
 import { currentScreenKey } from "../../shell/screen-stack.ts";
+import { closeApp } from "../../tg/index.ts";
 import { AccountScreen } from "./account/AccountScreen.tsx";
 import { ActivityScreen } from "./activity/ActivityScreen.tsx";
+import { ClientsScreen } from "./clients/ClientsScreen.tsx";
 import { DriverConsentGate } from "./consent/DriverConsentGate.tsx";
 import { DeductionTraceScreen } from "./deductions/DeductionTraceScreen.tsx";
 import { DocumentsScreen } from "./documents/DocumentsScreen.tsx";
@@ -210,6 +212,12 @@ export function DriverSurface({ language, onLanguageChanged, entry }: LanguageSu
             onSelect={go.selectTab}
           />
         }
+        // `WR-55`: رجوعُ الهاتفِ يعيدُ إلى العروض (الرئيسيّة)، ومنها ضغطتانِ للعودةِ إلى تيليجرام.
+        rootBack={{
+          atHome: flow.tab === "offers",
+          onHome: () => go.selectTab("offers"),
+          exitHint: t("driver.nav.exitHint"),
+        }}
       >
         <ScreenTransition screenKey={screenKey} motion={flow.motion}>
           {renderRoot(view.tab)}
@@ -258,6 +266,8 @@ export function DriverSurface({ language, onLanguageChanged, entry }: LanguageSu
             onOpenVehicle={go.openVehicle}
             onOpenSubscription={go.openSubscription}
             onOpenActivity={go.openActivity}
+            onOpenClients={go.openClients}
+            onBackToTelegram={closeApp}
           />
         );
     }
@@ -317,6 +327,19 @@ export function DriverSurface({ language, onLanguageChanged, entry }: LanguageSu
       case "deductionTrace":
         // D13: كشفُ الخصومِ (من الدعمِ وحدَه).
         return <DeductionTraceScreen language={language} showTitle={false} />;
+      case "clients":
+        // `WR-55` (ADR 0317): «عملائي» — قائمةُ من فضّلَ السائقَ أو راسلَه.
+        return <ClientsScreen language={language} threadId={null} onSelect={go.openClient} />;
+      case "client":
+        // `WR-55`: غرفةُ العميلِ فوقَ «عملائي» — الرجوعُ يعيدُ إلى القائمة.
+        return (
+          <ClientsScreen
+            language={language}
+            threadId={screen.threadId}
+            openChat={screen.openChat}
+            onSelect={go.openClient}
+          />
+        );
     }
   }
 }

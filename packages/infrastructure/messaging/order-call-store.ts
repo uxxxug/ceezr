@@ -113,15 +113,37 @@ async function call(
   }
 }
 
-export function createOrderCallStore(sql: Sql): OrderCallStore {
+/** `WR-55` (ADR 0317) — دوالُّ المكالمة: الطلبُ أو المحادثةُ المباشرة، بالشكلِ نفسِه. */
+export interface CallStoreFunctions {
+  readonly start: string;
+  readonly answer: string;
+  readonly end: string;
+  readonly get: string;
+}
+
+export const ORDER_CALL_FUNCTIONS: CallStoreFunctions = {
+  start: "select start_order_call($1::bigint, $2::uuid) as result",
+  answer: "select answer_order_call($1::bigint, $2::uuid, $3::uuid) as result",
+  end: "select end_order_call($1::bigint, $2::uuid, $3::uuid, $4::text) as result",
+  get: "select get_order_call($1::bigint, $2::uuid) as result",
+};
+
+export const DIRECT_CALL_FUNCTIONS: CallStoreFunctions = {
+  start: "select start_direct_call($1::bigint, $2::uuid) as result",
+  answer: "select answer_direct_call($1::bigint, $2::uuid, $3::uuid) as result",
+  end: "select end_direct_call($1::bigint, $2::uuid, $3::uuid, $4::text) as result",
+  get: "select get_direct_call($1::bigint, $2::uuid) as result",
+};
+
+export function createOrderCallStore(
+  sql: Sql,
+  fns: CallStoreFunctions = ORDER_CALL_FUNCTIONS,
+): OrderCallStore {
   return {
     start: async (input) => {
       if (!TELEGRAM_ID_PATTERN.test(input.telegramUserId))
         return err({ rejection: "CHAT_NOT_FOUND" });
-      const result = await call(sql, "select start_order_call($1::bigint, $2::uuid) as result", [
-        input.telegramUserId,
-        input.orderId,
-      ]);
+      const result = await call(sql, fns.start, [input.telegramUserId, input.orderId]);
       if (!result.ok) return result;
       if (result.value.ok !== true) return err(rejectionFrom(result.value));
       const view = readCallView(result.value.call);
@@ -132,11 +154,11 @@ export function createOrderCallStore(sql: Sql): OrderCallStore {
     answer: async (input) => {
       if (!TELEGRAM_ID_PATTERN.test(input.telegramUserId))
         return err({ rejection: "CHAT_NOT_FOUND" });
-      const result = await call(
-        sql,
-        "select answer_order_call($1::bigint, $2::uuid, $3::uuid) as result",
-        [input.telegramUserId, input.orderId, input.callId],
-      );
+      const result = await call(sql, fns.answer, [
+        input.telegramUserId,
+        input.orderId,
+        input.callId,
+      ]);
       if (!result.ok) return result;
       if (result.value.ok !== true) return err(rejectionFrom(result.value));
       const view = readCallView(result.value.call);
@@ -145,11 +167,12 @@ export function createOrderCallStore(sql: Sql): OrderCallStore {
     end: async (input) => {
       if (!TELEGRAM_ID_PATTERN.test(input.telegramUserId))
         return err({ rejection: "CHAT_NOT_FOUND" });
-      const result = await call(
-        sql,
-        "select end_order_call($1::bigint, $2::uuid, $3::uuid, $4::text) as result",
-        [input.telegramUserId, input.orderId, input.callId, input.reason],
-      );
+      const result = await call(sql, fns.end, [
+        input.telegramUserId,
+        input.orderId,
+        input.callId,
+        input.reason,
+      ]);
       if (!result.ok) return result;
       if (result.value.ok !== true) return err(rejectionFrom(result.value));
       const view = readCallView(result.value.call);
@@ -158,10 +181,7 @@ export function createOrderCallStore(sql: Sql): OrderCallStore {
     get: async (input) => {
       if (!TELEGRAM_ID_PATTERN.test(input.telegramUserId))
         return err({ rejection: "CHAT_NOT_FOUND" });
-      const result = await call(sql, "select get_order_call($1::bigint, $2::uuid) as result", [
-        input.telegramUserId,
-        input.orderId,
-      ]);
+      const result = await call(sql, fns.get, [input.telegramUserId, input.orderId]);
       if (!result.ok) return result;
       if (result.value.ok !== true) return err(rejectionFrom(result.value));
       const myRole = readRole(result.value.my_role);

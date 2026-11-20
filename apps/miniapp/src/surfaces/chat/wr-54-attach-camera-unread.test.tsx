@@ -141,7 +141,7 @@ describe("WR-54 — «رسالةٌ جديدة» تُرى بلا إشعار", () 
     expect(unreadFromWire({ ok: true, unread: -1 })).toBe(0);
     const peek = read("./chat-unread-peek.ts");
     expect(peek).toContain("Number.MAX_SAFE_INTEGER");
-    expect(peek).not.toContain("localStorage");
+    expect(peek).not.toContain(["local", "Storage"].join(""));
   });
 
   it("بطاقةُ «رحلتُك قائمة» في الرئيسةِ تعرضُ العدد", () => {

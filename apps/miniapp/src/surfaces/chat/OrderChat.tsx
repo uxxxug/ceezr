@@ -409,6 +409,14 @@ export interface OrderChatProps {
    * الهادئ (`QuietGuide`) ويشيرُ إليه. غيابُه ⇒ لا إشارة.
    */
   readonly nudgeLabel?: string;
+  /**
+   * `WR-55` (ADR 0317) — المحادثةُ المباشرة: سطرُ الحالِ في رأسِ الغرفةِ بدلَ «الحالة: …»،
+   * ونصُّ القفلِ بدلَ «انتهت المحادثة» (السببُ من القاعدة)، وإبلاغُ الحاضنةِ بكلِّ لقطةٍ
+   * لتعرضَ الإعداداتِ بحالِها الأخير.
+   */
+  readonly headStatus?: string;
+  readonly closedText?: string;
+  readonly onSnapshot?: (snapshot: ChatSnapshot) => void;
 }
 
 const MESSAGE_MAX = 1000;
@@ -812,6 +820,9 @@ export function OrderChat({
   canRecordVideo = videoRecordingSupported,
   openCameraStream,
   nudgeLabel,
+  headStatus,
+  closedText,
+  onSnapshot,
 }: OrderChatProps) {
   const baseId = useId();
   const [open, setOpen] = useState(initiallyOpen);
@@ -828,6 +839,12 @@ export function OrderChat({
   const [cameraMode, setCameraMode] = useState<"photo" | "video" | null>(null);
   const [originals, setOriginals] = useState<ReadonlySet<string>>(new Set());
   const [olderState, setOlderState] = useState<"idle" | "loading" | "failed">("idle");
+  // `WR-55` — الحاضنةُ تقرأُ حالَ العلاقةِ من اللقطةِ نفسِها (لا قراءةٌ ثانيةٌ للخادم).
+  const onSnapshotRef = useRef(onSnapshot);
+  onSnapshotRef.current = onSnapshot;
+  useEffect(() => {
+    if (snapshot !== null) onSnapshotRef.current?.(snapshot);
+  }, [snapshot]);
   const [unseenBelow, setUnseenBelow] = useState(0);
   const [safetyDismissed, setSafetyDismissed] = useState(false);
   const [safetyAcked, setSafetyAcked] = useState(false);
@@ -1842,7 +1859,7 @@ export function OrderChat({
               {online && acts !== undefined ? (
                 <span className="ocht__online">{acts.online} · </span>
               ) : null}
-              {labels.status}: {statusText}
+              {headStatus ?? `${labels.status}: ${statusText}`}
             </span>
           )}
         </span>
@@ -2162,7 +2179,7 @@ export function OrderChat({
         ) : null}
 
         {snapshot !== null && !snapshot.writable ? (
-          <p className="ocht__notice ocht__closed">{labels.closed}</p>
+          <p className="ocht__notice ocht__closed">{closedText ?? labels.closed}</p>
         ) : recordingNow ? (
           // `WR-53` — شريطُ التسجيلِ مكانَ الحقلِ وفي الشاشةِ دائمًا: حذفٌ · مؤقّتٌ · إيقافٌ للاستماع · إرسالٌ مباشر.
           <div className="ocht__recorder" role="status" aria-live="polite">

@@ -45,7 +45,13 @@ import { SystemScreen } from "../system/SystemScreen.tsx";
 import type { ScreenState } from "../system/state-text.ts";
 import { QuietGuide } from "../system/ui/QuietGuide.tsx";
 import type { Telemetry } from "../telemetry/telemetry.ts";
-import { bindTelegramTheme, closeApp, expandApp, notifyReady } from "../tg/index.ts";
+import {
+  bindTelegramTheme,
+  closeApp,
+  expandApp,
+  notifyReady,
+  setVerticalSwipes,
+} from "../tg/index.ts";
 import type { IdentityPort } from "./identity-port.ts";
 import { Layout } from "./Layout.tsx";
 
@@ -102,6 +108,8 @@ export function Shell({ identity, telemetry }: ShellProps) {
     const detachTheme = bindTelegramTheme();
     notifyReady();
     expandApp();
+    // `WR-55`: لا خروجَ بسحبةٍ عابرة — الخروجُ رجوعٌ مرّتانِ أو «العودة إلى تيليجرام».
+    setVerticalSwipes(false);
     return detachTheme;
   }, []);
 

@@ -21,7 +21,7 @@ import type { ChunkGraphNode } from "./assert-initial-dictionaries.ts";
  * مستورِدَها يستوردُ الحزمةَ كلَّها ثابتاً.
  */
 export const RIDER_RIDE =
-  /\/src\/surfaces\/rider\/(?:rider-ride-screens\.ts|search\/(?!search-view)|active\/|summary\/(?!ride-summary-view)|share\/)|\/src\/services\/(?:production-ride-channel|ride-channel-client|live-tracking-reducer)|[\\/]node_modules[\\/](?:socket\.io-client|socket\.io-parser|engine\.io-client|engine\.io-parser|@socket\.io)[\\/]/;
+  /\/src\/surfaces\/rider\/(?:rider-ride-screens\.ts|search\/(?!search-view)|active\/|favorites\/|summary\/(?!ride-summary-view)|share\/)|\/src\/services\/(?:production-ride-channel|ride-channel-client|live-tracking-reducer)|[\\/]node_modules[\\/](?:socket\.io-client|socket\.io-parser|engine\.io-client|engine\.io-parser|@socket\.io)[\\/]/;
 
 /**
  * شاشتا الدعمِ والحسابِ للراكبِ وأساسُهما المشتركُ — حزمتا `support` و`account` عندَ الطلبِ.

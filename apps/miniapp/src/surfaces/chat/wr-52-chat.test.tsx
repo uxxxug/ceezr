@@ -269,8 +269,8 @@ describe("WR-52 — سطورُ المكالمةِ في السجلّ", () => {
 
   it("الشاشتانِ تمرّرانِ تسمياتِ المكالمة", () => {
     for (const [file, prefix] of [
-      ["../rider/active/ActiveRideScreen.tsx", "rider.active.chat"],
-      ["../driver/job/JobScreen.tsx", "driver.job.chat"],
+      ["../rider/active/rider-chat-labels.ts", "rider.active.chat"],
+      ["../driver/job/driver-chat-labels.ts", "driver.job.chat"],
     ] as const) {
       const code = read(file);
       for (const key of CALL_KEYS) expect(code).toContain(`${key}: t("${prefix}.call.${key}")`);

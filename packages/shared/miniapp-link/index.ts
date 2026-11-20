@@ -31,7 +31,17 @@ export type MiniAppAudience = "rider" | "driver";
 
 /** الشاشاتُ التي يُهبَطُ عليها بلا معرِّفٍ. */
 const PLAIN_SCREENS = {
-  rider: ["home", "history", "support", "notifications", "account", "sos", "onboarding"],
+  rider: [
+    "home",
+    "history",
+    "support",
+    "notifications",
+    "account",
+    "sos",
+    "onboarding",
+    // `WR-55` — «سائقوني المفضّلون».
+    "favorites",
+  ],
   driver: [
     "offers",
     "job",
@@ -42,13 +52,16 @@ const PLAIN_SCREENS = {
     "documents",
     "support",
     "account",
+    // `WR-55` — «عملائي».
+    "clients",
   ],
 } as const satisfies Record<MiniAppAudience, readonly string[]>;
 
 /** الشاشاتُ التي تحتاجُ معرِّفَ كائنٍ. */
 const ID_SCREENS = {
-  rider: ["ride", "summary"],
-  driver: ["offer", "summary"],
+  // `WR-55` — `direct_<thread>`: المحادثةُ المباشرةُ بينَ الراكبِ وسائقِه المفضّل.
+  rider: ["ride", "summary", "direct"],
+  driver: ["offer", "summary", "direct"],
 } as const satisfies Record<MiniAppAudience, readonly string[]>;
 
 export type RiderPlainScreen = (typeof PLAIN_SCREENS.rider)[number];

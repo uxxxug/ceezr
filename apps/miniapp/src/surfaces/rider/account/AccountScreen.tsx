@@ -69,6 +69,10 @@ export interface AccountScreenProps extends Omit<AccountRightsProps, "view"> {
   readonly onOpenSavedPlaces?: () => void;
   /** R13: صفٌّ يفتحُ «جهة اتصال للطوارئ» شاشةً — وبلا مُستقبِلٍ تبقى اللوحةُ مدمجةً كما كانَت. */
   readonly onOpenEmergencyContact?: () => void;
+  /** `WR-55` (ADR 0317) — «سائقوني المفضّلون»: المحادثةُ والاتّصالُ بمن اختارَهم الراكب. */
+  readonly onOpenFavorites?: () => void;
+  /** `WR-55` — «العودة إلى تيليجرام»: يُغلِقُ التطبيقَ صراحةً. */
+  readonly onBackToTelegram?: () => void;
 }
 
 /**
@@ -82,6 +86,8 @@ export function AccountScreen(props: AccountScreenProps) {
     onOpenNotifications,
     onOpenSavedPlaces,
     onOpenEmergencyContact,
+    onOpenFavorites,
+    onBackToTelegram,
     emergencyContact,
     placesApi,
     ...rights
@@ -98,8 +104,18 @@ export function AccountScreen(props: AccountScreenProps) {
         <>
           {onOpenNotifications === undefined &&
           onOpenSavedPlaces === undefined &&
-          onOpenEmergencyContact === undefined ? null : (
+          onOpenEmergencyContact === undefined &&
+          onOpenFavorites === undefined ? null : (
             <div className="ac__links">
+              {onOpenFavorites === undefined ? null : (
+                <button type="button" className="ac__link" onClick={onOpenFavorites}>
+                  <span className="ac__link-icon">
+                    <Glyph name="heart" />
+                  </span>
+                  <span className="ac__link-label">{t("rider.account.favorites.open")}</span>
+                  <IconChevron className="ac__link-chevron" />
+                </button>
+              )}
               {onOpenSavedPlaces === undefined ? null : (
                 <button type="button" className="ac__link" onClick={onOpenSavedPlaces}>
                   <span className="ac__link-icon">
@@ -132,6 +148,16 @@ export function AccountScreen(props: AccountScreenProps) {
             </div>
           )}
           {onOpenSos === undefined ? null : <SosEntry onOpen={onOpenSos} language={language} />}
+          {onBackToTelegram === undefined ? null : (
+            <div className="ac__links">
+              <button type="button" className="ac__link" onClick={onBackToTelegram}>
+                <span className="ac__link-icon">
+                  <Glyph name="telegram" />
+                </span>
+                <span className="ac__link-label">{t("rider.account.backToTelegram")}</span>
+              </button>
+            </div>
+          )}
           {onOpenEmergencyContact === undefined ? (
             <EmergencyContactPanel
               {...(language === undefined ? {} : { language })}

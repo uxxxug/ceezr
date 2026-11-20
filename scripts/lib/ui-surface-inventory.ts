@@ -28,15 +28,23 @@ export const SURFACE_INVENTORY: readonly SurfaceGroup[] = [
       "RiderRoot.tsx",
       "account/AccountScreen.tsx",
       "active/ActiveRideScreen.tsx",
+      // WR-55 (ADR 0317): زرُّ «أضِف للمفضّلة» داخلَ بطاقةِ السائقِ في الرحلةِ النشطة.
+      "active/FavoriteDriverButton.tsx",
       // لوحةُ التفاوضِ — تُبنى مع الرحلةِ النشطةِ (وُلدت في فرعِ السعةِ e87b0229
       // وبقيتْ خارجَ الجردِ فأسقطَ حارسُ الجردِ verify في CI — القياسُ الرابع).
       "active/NegotiationPanel.tsx",
       "active/RideJourney.tsx",
+      // WR-54 (ADR 0316): ملفُّ تقييمِ السائقِ — داخلَ بطاقةِ السائقِ.
+      "active/DriverRatingProfile.tsx",
       "destination/DestinationScreen.tsx",
       "destination/MapPinPicker.tsx",
       "faq/FaqScreen.tsx",
+      // WR-55: «سائقيَّ المفضّلون» والمحادثةُ المباشرة.
+      "favorites/FavoritesScreen.tsx",
       "history/RideDetailScreen.tsx",
       "history/RideHistoryScreen.tsx",
+      // WR-55: خانةُ سائقِ الرحلةِ المنتهيةِ بزرَّي المراسلةِ والمفضّلة.
+      "history/RideDriverRow.tsx",
       "home/HomeScreen.tsx",
       "notifications/NotificationsScreen.tsx",
       "privacy/PrivacyScreen.tsx",
@@ -70,6 +78,8 @@ export const SURFACE_INVENTORY: readonly SurfaceGroup[] = [
       "DriverRoot.tsx",
       "account/AccountScreen.tsx",
       "activity/ActivityScreen.tsx",
+      // WR-55: «عملائي» — مَن أضافوا السائقَ إلى مفضّلتِهم.
+      "clients/ClientsScreen.tsx",
       "consent/DriverConsentGate.tsx",
       "deductions/DeductionTraceScreen.tsx",
       "documents/DocumentsScreen.tsx",

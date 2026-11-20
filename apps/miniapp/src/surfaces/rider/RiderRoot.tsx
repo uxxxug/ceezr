@@ -152,8 +152,10 @@ import { RootTabBar, ScreenFrame, ScreenTransition } from "../../shell/ScreenFra
 import { currentScreenKey } from "../../shell/screen-stack.ts";
 import { Skeleton } from "../../system/Skeleton.tsx";
 import { GuidePolicyContext } from "../../system/ui/GuideArrow.tsx";
+import { closeApp } from "../../tg/index.ts";
 import type { ConfirmedDestination } from "./destination/DestinationScreen.tsx";
 import { isDefaultRiderEntry, riderEntryState } from "./entry-view.ts";
+import type { FavoriteSeed } from "./favorites/FavoritesScreen.tsx";
 import { fetchActiveRideId } from "./home/active-ride.ts";
 import { HomeScreen } from "./home/HomeScreen.tsx";
 import {
@@ -179,6 +181,8 @@ import { WelcomeScreen } from "./welcome/WelcomeScreen.tsx";
  */
 const DEFERRED_RIDER_LOADERS = {
   ride: () => import("./rider-ride-screens.ts"),
+  // `WR-55` (ADR 0317): «سائقوني المفضّلون» تحملُ غرفةَ المحادثةِ نفسَها — معَ حزمةِ الرحلةِ لا في `rider-home`.
+  favorites: () => import("./favorites/FavoritesScreen.tsx"),
   account: () => import("./account/AccountScreen.tsx"),
   support: () => import("./support/SupportScreen.tsx"),
   privacy: () => import("./privacy/PrivacyScreen.tsx"),
@@ -218,6 +222,9 @@ const RideDetailScreen = lazy(() =>
 );
 const NotificationsScreen = lazy(() =>
   DEFERRED_RIDER_LOADERS.history().then((m) => ({ default: m.NotificationsScreen })),
+);
+const FavoritesScreen = lazy(() =>
+  DEFERRED_RIDER_LOADERS.favorites().then((m) => ({ default: m.FavoritesScreen })),
 );
 const AccountScreen = lazy(() =>
   DEFERRED_RIDER_LOADERS.account().then((m) => ({ default: m.AccountScreen })),
@@ -425,6 +432,26 @@ function RiderRootScreens({
   /** R13 (لوحة 04): «الأماكن المحفوظة» و«جهة اتصال للطوارئ» شاشتانِ فوقَ «حسابي». */
   const [savedPlacesOpen, setSavedPlacesOpen] = useState(false);
   const [emergencyOpen, setEmergencyOpen] = useState(false);
+  /**
+   * `WR-55` (ADR 0317): «سائقوني المفضّلون» — `threadId` غرفةٌ مفتوحةٌ فوقَ القائمة، و`seed` ما عرفَه
+   * سجلُّ الرحلاتِ عن السائقِ قبلَ أن تصلَ القائمة. الرجوعُ: الغرفةُ ⇒ القائمةُ ⇒ ما فُتِحَت منه.
+   */
+  const [favorites, setFavorites] = useState<{
+    readonly threadId: string | null;
+    readonly seed: FavoriteSeed | null;
+    readonly openChat: boolean;
+    /** فُتِحَت الغرفةُ مباشرةً (من السجلِّ أو إشعار) ⇒ الرجوعُ منها يُغلِقُ الشاشةَ كلَّها. */
+    readonly direct: boolean;
+  } | null>(() =>
+    landing.favorites === null
+      ? null
+      : {
+          threadId: landing.favorites.threadId,
+          seed: null,
+          openChat: landing.favorites.threadId !== null,
+          direct: false,
+        },
+  );
   /** مدخلٌ واحدٌ لكلِّ الشاشاتِ — لا يُنشَرُ لمن لا يعرفُهُ الاستغاثةَ. */
   const onOpenSos = () => setSosOpen(true);
   /**
@@ -540,6 +567,42 @@ function RiderRootScreens({
       >
         <Deferred>
           <EmergencyContactPanel language={language} />
+        </Deferred>
+      </ScreenFrame>
+    );
+  }
+
+  // `WR-55` · «سائقوني المفضّلون» وغرفُها — تُفتَحُ من «حسابي» ومن «رحلاتي» ومن إشعارِ رسالةٍ مباشرة.
+  if (favorites !== null) {
+    const leaveFavorites = () =>
+      setFavorites((current) =>
+        current === null || current.threadId === null || current.direct
+          ? null
+          : { ...current, threadId: null, openChat: false },
+      );
+    return (
+      <ScreenFrame
+        mode="flow"
+        title={t(
+          favorites.threadId === null ? "rider.frame.favorites" : "rider.frame.favoriteThread",
+        )}
+        back={{ label: flowBack, onBack: leaveFavorites }}
+      >
+        <Deferred>
+          <FavoritesScreen
+            language={language}
+            threadId={favorites.threadId}
+            seed={favorites.seed}
+            openChat={favorites.openChat}
+            onSelect={(threadId) =>
+              setFavorites((current) => ({
+                threadId,
+                seed: current?.seed ?? null,
+                openChat: false,
+                direct: false,
+              }))
+            }
+          />
         </Deferred>
       </ScreenFrame>
     );
@@ -851,6 +914,9 @@ function RiderRootScreens({
               onOpenDetail={(orderId, timeZone) => setInspected({ orderId, timeZone })}
               onOpenActive={(orderId) => setFollowed(orderId)}
               onOpenSos={onOpenSos}
+              onOpenDirect={(seed) =>
+                setFavorites({ threadId: seed.threadId, seed, openChat: true, direct: true })
+              }
             />
           </Deferred>
         );
@@ -878,7 +944,11 @@ function RiderRootScreens({
               onOpenNotifications={() => setNotificationsOpen(true)}
               onOpenSavedPlaces={() => setSavedPlacesOpen(true)}
               onOpenEmergencyContact={() => setEmergencyOpen(true)}
+              onOpenFavorites={() =>
+                setFavorites({ threadId: null, seed: null, openChat: false, direct: false })
+              }
               onOpenSos={onOpenSos}
+              onBackToTelegram={closeApp}
             />
           </Deferred>
         );
@@ -897,7 +967,17 @@ function RiderRootScreens({
     }
   };
   return (
-    <ScreenFrame mode="root" title={t(RIDER_ROOT_TITLE_KEY[stack.tab])} tabs={rootTabs}>
+    <ScreenFrame
+      mode="root"
+      title={t(RIDER_ROOT_TITLE_KEY[stack.tab])}
+      tabs={rootTabs}
+      // `WR-55`: رجوعُ الهاتفِ يعيدُ إلى الرئيسيّة، ومنها ضغطتانِ للعودةِ إلى تيليجرام.
+      rootBack={{
+        atHome: stack.tab === "home",
+        onHome: () => selectRootTab("home"),
+        exitHint: t("rider.frame.exitHint"),
+      }}
+    >
       <ScreenTransition screenKey={stackKey} motion={stack.motion}>
         {rootBody()}
       </ScreenTransition>

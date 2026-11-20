@@ -140,6 +140,67 @@ export interface ChatSnapshot {
   readonly counterpartActive: boolean;
   /** `WR-53` — نافذةُ «الحذفِ لدى الجميع» بالثواني؛ صفرٌ ⇒ لا حذف. */
   readonly deleteWindowSeconds: number;
+  /**
+   * `WR-55` (ADR 0317) — حالُ المحادثةِ المباشرةِ كما حكمَتها القاعدة (الإذنُ وسببُه والإعدادات).
+   * `null` في محادثةِ الطلب.
+   */
+  readonly direct: DirectThreadView | null;
+}
+
+/** `WR-55` — لماذا لا يكتبُ هذا الطرفُ الآن (من القاعدة). */
+export type DirectLockReason = "wait_rider" | "rider_restricted" | "driver_unavailable";
+
+/** `WR-55` — حالُ العلاقةِ بعينِ قارئِها (`direct_thread_state_json`). */
+export interface DirectThreadView {
+  readonly threadId: string;
+  readonly myRole: ChatRole;
+  readonly writable: boolean;
+  readonly reason: DirectLockReason | null;
+  readonly favorite: boolean;
+  readonly started: boolean;
+  readonly driverAvailable: boolean;
+  readonly riderAllowsDriverAnytime: boolean;
+  readonly onTheWayUntil: string | null;
+  readonly driverAcceptsOffline: boolean;
+  readonly driverCanWriteUntil: string | null;
+  readonly unread: number;
+  readonly lastSeq: number;
+  readonly lastMessageAt: string | null;
+}
+
+const DIRECT_REASONS: readonly DirectLockReason[] = [
+  "wait_rider",
+  "rider_restricted",
+  "driver_unavailable",
+];
+
+/** `WR-55` — يقرأُ حالَ العلاقةِ من الخادم؛ شكلٌ غريبٌ ⇒ `null` (لا تخمين). */
+export function parseDirectThread(value: unknown): DirectThreadView | null {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) return null;
+  const v = value as Record<string, unknown>;
+  const role = v.my_role;
+  if (typeof v.thread_id !== "string" || (role !== "rider" && role !== "driver")) return null;
+  const reason =
+    typeof v.reason === "string" && (DIRECT_REASONS as readonly string[]).includes(v.reason)
+      ? (v.reason as DirectLockReason)
+      : null;
+  const text = (x: unknown) => (typeof x === "string" && x.length > 0 ? x : null);
+  return {
+    threadId: v.thread_id,
+    myRole: role,
+    writable: v.writable === true,
+    reason,
+    favorite: v.favorite === true,
+    started: v.started === true,
+    driverAvailable: v.driver_available === true,
+    riderAllowsDriverAnytime: v.rider_allows_driver_anytime === true,
+    onTheWayUntil: text(v.on_the_way_until),
+    driverAcceptsOffline: v.driver_accepts_offline === true,
+    driverCanWriteUntil: text(v.driver_can_write_until),
+    unread: finite(v.unread) ?? 0,
+    lastSeq: finite(v.last_seq) ?? 0,
+    lastMessageAt: text(v.last_message_at),
+  };
 }
 
 /** `WR-34` — وسيطٌ محلّيٌّ ينتظرُ الرفع: البايتاتُ في الذاكرةِ وحدَها (لا تخزينَ في الجهاز). */
@@ -244,6 +305,8 @@ interface WireThread {
   readonly calls?: { readonly enabled: boolean };
   readonly deleted_seqs?: readonly number[];
   readonly delete_window_seconds?: number;
+  /** `WR-55` — المحادثةُ المباشرةُ وحدَها. */
+  readonly direct?: unknown;
 }
 
 export type { WireMessage as ChatWireMessage, WireThread as ChatWireThread };
@@ -406,49 +469,70 @@ export interface ChatApi {
   ) => Promise<{ readonly status: "deleted" | "duplicate"; readonly seq: number }>;
 }
 
-export const productionChatApi: ChatApi = {
-  fetchAfter: (orderId, afterSeq) =>
-    apiFetch<WireThread>(`/v1/orders/${orderId}/chat?after=${String(afterSeq)}`, {
-      method: "GET",
-    }),
-  send: (orderId, clientMessageId, outgoing) =>
-    apiFetch(`/v1/orders/${orderId}/chat/messages`, {
-      method: "POST",
-      body:
-        outgoing.kind === "location"
-          ? { clientMessageId, kind: "location", location: outgoing.location }
-          : outgoing.replyToSeq === undefined
-            ? { clientMessageId, text: outgoing.text }
-            : { clientMessageId, text: outgoing.text, replyToSeq: outgoing.replyToSeq },
-    }),
-  markRead: (orderId, seq) =>
-    apiFetch(`/v1/orders/${orderId}/chat/read`, { method: "POST", body: { seq } }),
-  fetchTail: (orderId) =>
-    apiFetch<WireThread>(`/v1/orders/${orderId}/chat?tail=1`, { method: "GET" }),
-  fetchBefore: (orderId, beforeSeq) =>
-    apiFetch<WireThread>(`/v1/orders/${orderId}/chat?before=${String(beforeSeq)}`, {
-      method: "GET",
-    }),
-  uploadMedia: (orderId, clientMessageId, media) => {
-    const query = new URLSearchParams({ kind: media.kind, client_message_id: clientMessageId });
-    if (media.durationMs !== null) query.set("duration_ms", String(Math.round(media.durationMs)));
-    return apiFetch(`/v1/orders/${orderId}/chat/media?${query.toString()}`, {
-      method: "POST",
-      rawBody: {
-        data: media.blob,
-        contentType: media.blob.type.length > 0 ? media.blob.type : "application/octet-stream",
-      },
-    });
-  },
-  attachmentUrl: async (orderId, attachmentId) => {
-    const wire = await apiFetch<{ url: string; expires_at: string; mime_type: string }>(
-      `/v1/orders/${orderId}/chat/attachments/${attachmentId}`,
-      { method: "GET" },
-    );
-    return { url: wire.url, expiresAt: wire.expires_at, mimeType: wire.mime_type };
-  },
-  deleteMessage: (orderId, messageId) =>
-    apiFetch(`/v1/orders/${orderId}/chat/messages/${messageId}`, { method: "DELETE" }),
+/**
+ * `WR-55` (ADR 0317) — منفذُ المحادثةِ على بادئةٍ: الطلبُ (`/v1/orders`) أو المباشرة (`/v1/direct`).
+ * المعالجاتُ في الخادمِ واحدة، والفرقُ مخزنٌ ودوالّ.
+ */
+function chatApiAt(prefix: string): ChatApi {
+  return {
+    fetchAfter: (orderId, afterSeq) =>
+      apiFetch<WireThread>(`${prefix}/${orderId}/chat?after=${String(afterSeq)}`, {
+        method: "GET",
+      }),
+    send: (orderId, clientMessageId, outgoing) =>
+      apiFetch(`${prefix}/${orderId}/chat/messages`, {
+        method: "POST",
+        body:
+          outgoing.kind === "location"
+            ? { clientMessageId, kind: "location", location: outgoing.location }
+            : outgoing.replyToSeq === undefined
+              ? { clientMessageId, text: outgoing.text }
+              : { clientMessageId, text: outgoing.text, replyToSeq: outgoing.replyToSeq },
+      }),
+    markRead: (orderId, seq) =>
+      apiFetch(`${prefix}/${orderId}/chat/read`, { method: "POST", body: { seq } }),
+    fetchTail: (orderId) =>
+      apiFetch<WireThread>(`${prefix}/${orderId}/chat?tail=1`, { method: "GET" }),
+    fetchBefore: (orderId, beforeSeq) =>
+      apiFetch<WireThread>(`${prefix}/${orderId}/chat?before=${String(beforeSeq)}`, {
+        method: "GET",
+      }),
+    uploadMedia: (orderId, clientMessageId, media) => {
+      const query = new URLSearchParams({ kind: media.kind, client_message_id: clientMessageId });
+      if (media.durationMs !== null) query.set("duration_ms", String(Math.round(media.durationMs)));
+      return apiFetch(`${prefix}/${orderId}/chat/media?${query.toString()}`, {
+        method: "POST",
+        rawBody: {
+          data: media.blob,
+          contentType: media.blob.type.length > 0 ? media.blob.type : "application/octet-stream",
+        },
+      });
+    },
+    attachmentUrl: async (orderId, attachmentId) => {
+      const wire = await apiFetch<{ url: string; expires_at: string; mime_type: string }>(
+        `${prefix}/${orderId}/chat/attachments/${attachmentId}`,
+        { method: "GET" },
+      );
+      return { url: wire.url, expiresAt: wire.expires_at, mimeType: wire.mime_type };
+    },
+    deleteMessage: (orderId, messageId) =>
+      apiFetch(`${prefix}/${orderId}/chat/messages/${messageId}`, { method: "DELETE" }),
+  };
+}
+
+export const productionChatApi: ChatApi = chatApiAt("/v1/orders");
+
+/** `WR-55` — المحادثةُ المباشرة: نصٌّ وموقعٌ وردٌّ وحذف، بلا وسائط. */
+const directChatBase = chatApiAt("/v1/direct");
+export const directChatApi: ChatApi = {
+  fetchAfter: directChatBase.fetchAfter,
+  send: directChatBase.send,
+  markRead: directChatBase.markRead,
+  ...(directChatBase.fetchTail === undefined ? {} : { fetchTail: directChatBase.fetchTail }),
+  ...(directChatBase.fetchBefore === undefined ? {} : { fetchBefore: directChatBase.fetchBefore }),
+  ...(directChatBase.deleteMessage === undefined
+    ? {}
+    : { deleteMessage: directChatBase.deleteMessage }),
 };
 
 /** `WR-34` — سببُ رفضِ الوسيطِ من رمزِ الخادم؛ `null` ⇒ عطلٌ عابرٌ تُصلِحُه الإعادة. */
@@ -528,6 +612,7 @@ export function applyThread(previous: ChatSnapshot | null, wire: WireThread): Ch
       wire.calls === undefined ? (previous?.callsEnabled ?? false) : wire.calls.enabled === true,
     counterpartActive: wire.counterpart.active === true,
     deleteWindowSeconds: finite(wire.delete_window_seconds) ?? previous?.deleteWindowSeconds ?? 0,
+    direct: parseDirectThread(wire.direct) ?? previous?.direct ?? null,
   };
 }
 
@@ -640,32 +725,38 @@ export interface CallApi {
   readonly end: (orderId: string, callId: string, reason: CallEndReason) => Promise<CallView>;
 }
 
-export const productionCallApi: CallApi = {
-  current: async (orderId) => {
-    const wire = await apiFetch<{ call: WireCall | null }>(`/v1/orders/${orderId}/call`, {
-      method: "GET",
-    });
-    return wire.call === null ? null : fromWireCall(wire.call);
-  },
-  start: async (orderId) =>
-    fromWireSession(
-      await apiFetch<WireCallSession>(`/v1/orders/${orderId}/call`, { method: "POST", body: {} }),
-    ),
-  answer: async (orderId, callId) =>
-    fromWireSession(
-      await apiFetch<WireCallSession>(`/v1/orders/${orderId}/call/${callId}/answer`, {
+function callApiAt(prefix: string): CallApi {
+  return {
+    current: async (orderId) => {
+      const wire = await apiFetch<{ call: WireCall | null }>(`${prefix}/${orderId}/call`, {
+        method: "GET",
+      });
+      return wire.call === null ? null : fromWireCall(wire.call);
+    },
+    start: async (orderId) =>
+      fromWireSession(
+        await apiFetch<WireCallSession>(`${prefix}/${orderId}/call`, { method: "POST", body: {} }),
+      ),
+    answer: async (orderId, callId) =>
+      fromWireSession(
+        await apiFetch<WireCallSession>(`${prefix}/${orderId}/call/${callId}/answer`, {
+          method: "POST",
+          body: {},
+        }),
+      ),
+    end: async (orderId, callId, reason) => {
+      const wire = await apiFetch<{ call: WireCall }>(`${prefix}/${orderId}/call/${callId}/end`, {
         method: "POST",
-        body: {},
-      }),
-    ),
-  end: async (orderId, callId, reason) => {
-    const wire = await apiFetch<{ call: WireCall }>(`/v1/orders/${orderId}/call/${callId}/end`, {
-      method: "POST",
-      body: { reason },
-    });
-    return fromWireCall(wire.call);
-  },
-};
+        body: { reason },
+      });
+      return fromWireCall(wire.call);
+    },
+  };
+}
+
+export const productionCallApi: CallApi = callApiAt("/v1/orders");
+/** `WR-55` — مكالمةُ المحادثةِ المباشرة: الحكمُ نفسُه بمفاتيحِ العلاقة. */
+export const directCallApi: CallApi = callApiAt("/v1/direct");
 
 export type CallFailure = "busy" | "relay" | "disabled" | "closed" | "network";
 

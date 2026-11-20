@@ -18,6 +18,11 @@ export interface RiderEntryState {
   readonly account: boolean;
   readonly support: { readonly orderId: string | null } | null;
   readonly sosOpen: boolean;
+  /**
+   * `WR-55` (ADR 0317): «سائقوني المفضّلون» مفتوحةٌ، و`threadId` غرفةٌ بعينِها (من إشعارِ رسالةٍ
+   * مباشرة) — `null` ⇒ القائمة.
+   */
+  readonly favorites: { readonly threadId: string | null } | null;
 }
 
 const HOME: RiderEntryState = {
@@ -28,15 +33,16 @@ const HOME: RiderEntryState = {
   account: false,
   support: null,
   sosOpen: false,
+  favorites: null,
 };
 
 export function riderEntryState(raw: string | null | undefined): RiderEntryState {
   const target = decodeMiniAppTarget(raw, "rider");
   if (target === null || target.audience !== "rider") return HOME;
   if ("id" in target) {
-    return target.screen === "ride"
-      ? { ...HOME, followed: target.id }
-      : { ...HOME, summarized: target.id };
+    if (target.screen === "ride") return { ...HOME, followed: target.id };
+    if (target.screen === "direct") return { ...HOME, favorites: { threadId: target.id } };
+    return { ...HOME, summarized: target.id };
   }
   switch (target.screen) {
     case "history":
@@ -49,6 +55,8 @@ export function riderEntryState(raw: string | null | undefined): RiderEntryState
       return { ...HOME, support: { orderId: null } };
     case "sos":
       return { ...HOME, sosOpen: true };
+    case "favorites":
+      return { ...HOME, favorites: { threadId: null } };
     default:
       return HOME;
   }
@@ -68,6 +76,7 @@ export function isDefaultRiderEntry(state: RiderEntryState): boolean {
     !state.notificationsOpen &&
     !state.account &&
     state.support === null &&
-    !state.sosOpen
+    !state.sosOpen &&
+    state.favorites === null
   );
 }

@@ -12,7 +12,8 @@
 /** الأجزاءُ المؤجَّلةُ وبادئاتُها. الترتيبُ لا يهمُّ: لا بادئةَ تحتوي أخرى (يفرضُه الاختبارُ). */
 export const ARABIC_DEFERRED_PARTITIONS = {
   driver: ["driver."],
-  "rider-ride": ["rider.active.", "rider.share."],
+  // `WR-55`: «سائقوني المفضّلون» في حزمةِ الرحلةِ — تحملُ غرفةَ المحادثةِ ونصوصَها (`rider.active.chat.*`).
+  "rider-ride": ["rider.active.", "rider.share.", "rider.favorites."],
   "rider-quote": ["rider.quote."],
   "rider-destination": ["rider.destination.", "rider.place."],
   "rider-views": ["rider.search.", "rider.summary."],

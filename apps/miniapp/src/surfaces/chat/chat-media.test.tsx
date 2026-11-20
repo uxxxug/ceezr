@@ -608,8 +608,9 @@ describe("WR-34 — سلامةُ السائق", () => {
   });
 
   it("شاشةُ السائقِ وحدَها تمرّرُ نصوصَ السلامة", () => {
-    const job = read("../driver/job/JobScreen.tsx");
-    const ride = read("../rider/active/ActiveRideScreen.tsx");
+    // WR-55: تسمياتُ المحادثةِ في وحدتَي `*-chat-labels.ts` تُشارَكُ مع المحادثةِ المباشرة.
+    const job = read("../driver/job/driver-chat-labels.ts");
+    const ride = read("../rider/active/rider-chat-labels.ts");
     for (const k of ["Notice", "Dismiss", "Gate", "Confirm"]) {
       expect(job).toContain(`driver.job.chat.media.driverSafety${k}`);
     }
