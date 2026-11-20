@@ -235,6 +235,7 @@ describe("WR-46 — «اربح معنا»: أيُّ رابطٍ لمن", () => {
     for (const anchor of ["earn-code", "earn-share", "earn-stats", "earn-ledger"]) {
       expect(src).toContain(`data-tour="${anchor}"`);
     }
+    // biome-ignore lint/suspicious/noTemplateCurlyInString: نبحثُ عن نصِّ JSX الحرفيّ في الملفّ المصدر
     expect(src).toContain("data-tour={`earn-link-${link.key}`}");
     for (const kept of ["dref__code", "dref__links", "dref__stats", "dref__ledger", "dref__list"]) {
       expect(src).toContain(kept);

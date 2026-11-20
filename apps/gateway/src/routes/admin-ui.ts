@@ -1188,7 +1188,7 @@ export function createAdminUiRoutes(deps: AdminUiDependencies): Hono<AdminEnv> {
         ? "أُلغي الطلب إداريًّا وأُخطر الطرفان."
         : "أُنهيت الرحلة إداريًّا وأُخطر الطرفان.";
     return c.redirect(
-      "/admin/live-orders?flash=" + encodeURIComponent(said) + "&flash_kind=ok",
+      `/admin/live-orders?flash=${encodeURIComponent(said)}&flash_kind=ok`,
       SEE_OTHER,
     );
   });

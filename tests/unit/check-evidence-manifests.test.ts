@@ -115,5 +115,6 @@ describe("حاجزُ بياناتِ الأدلة (EVIDENCE-01)", () => {
     );
     expect(report.manifests).toBeGreaterThanOrEqual(47);
     expect(report.problems).toEqual([]);
-  });
+    // يمرّ على كلّ ملفّاتِ الأدلّة ويجزّئها؛ على خادمِ الإنتاج استغرق 8 ثوانٍ فتجاوزَ مهلةَ bun الافتراضيّة (5 ث).
+  }, 30_000);
 });
