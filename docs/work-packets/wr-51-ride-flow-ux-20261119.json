@@ -40,12 +40,8 @@
     "packages/shared/i18n/miniapp/ur.json",
     "tests/unit/miniapp-render-loop-guard.test.ts"
   ],
-  "state": [
-    "docs/SYSTEM_STATE.md"
-  ],
-  "roadmap": [
-    "ROADMAP.md"
-  ],
+  "state": ["docs/SYSTEM_STATE.md"],
+  "roadmap": ["ROADMAP.md"],
   "affected_docs": [
     "docs/adr/0313-ride-flow-ux.md",
     "docs/evidence/ui/WR-51-ride-flow-ux-20261119.md",
