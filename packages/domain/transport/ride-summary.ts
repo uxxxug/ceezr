@@ -65,7 +65,7 @@ export const MAX_RATING_TAGS = 3;
 
 /**
  * مُعجَمُ وسومِ التقييمِ — **حرفاً بحرفٍ** كما في قيدِ
- * `ratings_tags_vocabulary` في `20260914010000_f2_07_ride_summary_and_rating_tags.sql`.
+ * `ratings_tags_vocabulary` — آخرُ تعريفٍ له في `20261120120000_wr_54_driver_rating_profile.sql`.
  * وترتيبُه هوَ ترتيبُ العرضِ، ولا يُعادُ ترتيبُه في السطحِ.
  */
 export const RATING_TAGS = [
@@ -74,6 +74,8 @@ export const RATING_TAGS = [
   "route_adherence",
   "punctuality",
   "driving_safety",
+  // `WR-54` (ADR 0316): «حالةُ السيارة» — مكيّفٌ خربان أو عطلٌ ظاهر. شكوى عن السيارةِ لا عن السائق.
+  "vehicle_condition",
 ] as const;
 
 export type RatingTag = (typeof RATING_TAGS)[number];

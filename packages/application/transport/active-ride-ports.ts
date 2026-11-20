@@ -30,6 +30,7 @@
  *   ــ **لا صورةَ سائقٍ ولا باركودَ** — لا عمودَ لهما في القاعدةِ.
  */
 
+import type { DriverRatingProfile } from "../../domain/transport/driver-rating-profile.ts";
 import type { RideStatus } from "../../domain/transport/ride-request.ts";
 import type { Result } from "../../shared/result/index.ts";
 import type { RideStoreFailure } from "./ride-request-ports.ts";
@@ -60,6 +61,8 @@ export interface ActiveRideDriver {
   /** `null` = لا تقييمَ بعدُ. **ولا يُستبدَلُ برقمٍ افتراضيٍّ.** */
   readonly ratingAverage: number | null;
   readonly ratingCount: number;
+  /** `WR-54` — نسبةُ رضا الركّابِ وتفصيلُها. غائبٌ في قارئٍ قديم = لا تفصيلَ يُعرَض. */
+  readonly ratingProfile?: DriverRatingProfile | null;
   readonly position: ActiveRideDriverPosition | null;
 }
 

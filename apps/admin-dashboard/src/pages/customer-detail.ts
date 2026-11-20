@@ -155,6 +155,7 @@ export const RATING_TAG_LABEL: Readonly<Record<string, string>> = {
   route_adherence: "الالتزام بالمسار",
   punctuality: "الالتزام بالوقت",
   driving_safety: "القيادة الآمنة",
+  vehicle_condition: "حالة السيارة",
 };
 
 const TICKET_TYPE_LABEL: Readonly<Record<string, string>> = {

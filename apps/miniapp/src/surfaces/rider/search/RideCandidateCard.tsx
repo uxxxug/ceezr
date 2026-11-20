@@ -279,6 +279,10 @@ export function RideCandidateCard({
             type="button"
             className="sys__action rs__candidate-accept"
             disabled={busy || remaining <= 0}
+            data-nudge={`rider-candidate-${c.driver_id}`}
+            data-nudge-kind="attention"
+            data-nudge-delay="8000"
+            data-nudge-label={t("guide.nudge.chooseDriver")}
             onClick={() => void choose(c.driver_id, "accept")}
           >
             {t("rider.search.candidate.accept")}

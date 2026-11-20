@@ -465,6 +465,10 @@ export function OfferDetailScreen({
             className="dof__accept"
             data-tour="offer-accept"
             disabled={claim.kind === "busy"}
+            data-nudge="driver-offer-accept"
+            data-nudge-kind="step"
+            data-nudge-delay="20000"
+            data-nudge-label={t("guide.nudge.acceptOffer")}
             onClick={() => void handleAccept()}
           >
             {t("driver.offers.accept")}

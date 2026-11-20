@@ -267,7 +267,18 @@ export function RideSummaryScreen({
             تُرسَلُ عن راكبٍ لم يخترْ. */}
         {/* `fieldset` لا `div role="group"`: العنصرُ الأصليُّ يحملُ المعنى في
             كلِّ قارئِ شاشةٍ، والدورُ المُلصَقُ يحملُه في بعضِها. */}
-        <fieldset className="sm__stars" aria-label={t("rider.summary.stars.label")}>
+        <fieldset
+          className="sm__stars"
+          aria-label={t("rider.summary.stars.label")}
+          {...(stars === null
+            ? {
+                "data-nudge": "rider-rate-stars",
+                "data-nudge-kind": "attention",
+                "data-nudge-delay": "8000",
+                "data-nudge-label": t("guide.nudge.chooseStars"),
+              }
+            : {})}
+        >
           {[1, 2, 3, 4, 5].map((value) => (
             <button
               type="button"
@@ -292,7 +303,14 @@ export function RideSummaryScreen({
 
         {/* الوسومُ من المُعجَمِ المحصورِ وحدَه، وسقفُها معروضٌ نصّاً. */}
         <p className="sm__tags-hint">
-          {t("rider.summary.tags.hint").replace("{max}", String(MAX_RATING_TAGS))}
+          {/* `WR-54`: السؤالُ يتبعُ النجوم — ما أعجبَك (٤–٥) أو ما لم يُعجبْك (١–٣). */}
+          {t(
+            stars === null
+              ? "rider.summary.tags.hint"
+              : stars >= 4
+                ? "rider.summary.tags.hintLiked"
+                : "rider.summary.tags.hintDisliked",
+          ).replace("{max}", String(MAX_RATING_TAGS))}
         </p>
         <fieldset className="sm__tags" aria-label={t("rider.summary.tags.label")}>
           {RATING_TAGS.map((tag) => (
@@ -325,6 +343,10 @@ export function RideSummaryScreen({
           type="button"
           className="sm__submit"
           disabled={busy || !canSubmitRating({ stars, tags, comment })}
+          data-nudge="rider-rate-submit"
+          data-nudge-kind="step"
+          data-nudge-delay="12000"
+          data-nudge-label={t("guide.nudge.sendRating")}
           onClick={() => void askRate(view)}
         >
           {t(busy ? "rider.summary.submitting" : "rider.summary.submit")}

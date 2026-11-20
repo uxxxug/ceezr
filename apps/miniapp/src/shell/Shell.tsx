@@ -43,6 +43,7 @@ import { deviceOnline, probeReachability } from "../system/health.ts";
 import { Skeleton } from "../system/Skeleton.tsx";
 import { SystemScreen } from "../system/SystemScreen.tsx";
 import type { ScreenState } from "../system/state-text.ts";
+import { QuietGuide } from "../system/ui/QuietGuide.tsx";
 import type { Telemetry } from "../telemetry/telemetry.ts";
 import { bindTelegramTheme, closeApp, expandApp, notifyReady } from "../tg/index.ts";
 import type { IdentityPort } from "./identity-port.ts";
@@ -201,6 +202,8 @@ export function Shell({ identity, telemetry }: ShellProps) {
         fetchViewer={identity.fetchViewer}
         onReauth={() => void runBoot(true)}
       />
+      {/* `WR-54` (ADR 0316) — السهمُ الذكيُّ الهادئ: طبقةٌ واحدةٌ تقرأُ `data-nudge` من أيِّ سطح. */}
+      <QuietGuide />
     </Layout>
   );
 }

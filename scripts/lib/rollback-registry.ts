@@ -1753,6 +1753,28 @@ export const ROLLBACK_DECLARATIONS: readonly RollbackDeclaration[] = [
     criticalPath: null,
     documentedIn: null,
   },
+  {
+    migration: "20261120120000_wr_54_driver_rating_profile.sql",
+    change: "revoke_function:submit_rating_with_tags(5)",
+    why: "الهجرةُ `20261120120000` (`WR-54`، ADR 0316) تُعيدُ تعريفَ `submit_rating_with_tags` **بالتوقيعِ والمردِّ نفسِهما** لتقبلَ وسمَ `vehicle_condition` (حالةُ السيارة: مكيّفٌ معطّل ونحوه) إلى جانبِ الوسومِ السابقة؛ ولا وسمَ سابقٌ يُرفَض. والسحبُ إعادةُ قفلٍ كما كانَ: لـ`service_role` وحدَها. والعودةُ إعادةُ تطبيقِ النسخةِ من `WR-31`، والنسخةُ السابقةُ من البوّابةِ لا ترسلُ الوسمَ الجديدَ فلا تنكسر.",
+    breaksPreviousRelease: false,
+    rollbackPath: "code-only",
+    coupledDeploy: false,
+    owner: "منفّذ المستودع",
+    criticalPath: null,
+    documentedIn: null,
+  },
+  {
+    migration: "20261120120000_wr_54_driver_rating_profile.sql",
+    change: "revoke_function:active_ride_snapshot(2)",
+    why: "الهجرةُ `20261120120000` (`WR-54`، ADR 0316) تُعيدُ تعريفَ `active_ride_snapshot` **بالتوقيعِ نفسِه** وتُضيفُ إلى بطاقةِ السائقِ مفتاحاً واحداً `rating_profile` (نسبةُ الرضا ومواضيعُها من `driver_rating_profile`). الإضافةُ لا تحذفُ مفتاحاً قائماً، والقارئُ السابقُ يتجاهلُ المجهول. والسحبُ إعادةُ قفلٍ كما كانَ: لـ`service_role` وحدَها. والعودةُ إعادةُ تطبيقِ النسخةِ السابقة.",
+    breaksPreviousRelease: false,
+    rollbackPath: "code-only",
+    coupledDeploy: false,
+    owner: "منفّذ المستودع",
+    criticalPath: null,
+    documentedIn: null,
+  },
 ];
 
 /**

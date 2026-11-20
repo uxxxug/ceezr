@@ -122,6 +122,7 @@ import {
   rideStatusKey,
   showsCancelButton,
 } from "./active-ride-view.ts";
+import { DriverRatingProfile } from "./DriverRatingProfile.tsx";
 import { NegotiationPanel } from "./NegotiationPanel.tsx";
 import { PRODUCTION_TRIP_EVENTS } from "./production-trip-events.ts";
 import { RideJourney } from "./RideJourney.tsx";
@@ -556,6 +557,123 @@ export function ActiveRideScreen({
             onDecided={() => void refresh(orderId)}
           />
         )}
+        {/* WR-04: غرفةُ المحادثةِ مع السائقِ المُسنَد — لا غرفةَ قبلَ الإسناد.
+            `WR-54` (ADR 0316): في رأسِ الشاشةِ وملتصقةٌ بأعلاها — الراكبُ يرى «رسالةٌ جديدة» دونَ أن ينزل. */}
+        {driver === null ? null : (
+          <div className="ar__chat-dock">
+            <OrderChat
+              orderId={orderId}
+              nudgeLabel={t("rider.active.chat.nudge")}
+              statusText={t(rideStatusKey(view.status))}
+              labels={{
+                title: t("rider.active.chat.title"),
+                open: t("rider.active.chat.open"),
+                hide: t("rider.active.chat.hide"),
+                unread: t("rider.active.chat.unread"),
+                placeholder: t("rider.active.chat.placeholder"),
+                send: t("rider.active.chat.send"),
+                sending: t("rider.active.chat.sending"),
+                failed: t("rider.active.chat.failed"),
+                retry: t("rider.active.chat.retry"),
+                closed: t("rider.active.chat.closed"),
+                empty: t("rider.active.chat.empty"),
+                loadFailed: t("rider.active.chat.loadFailed"),
+                unavailable: t("rider.active.chat.unavailable"),
+                seen: t("rider.active.chat.seen"),
+                counterpart: t("rider.active.chat.counterpart"),
+                status: t("rider.active.chat.status"),
+                offerFixed: t("rider.active.chat.offerFixed"),
+                offerSuggested: t("rider.active.chat.offerSuggested"),
+                offerOpen: t("rider.active.chat.offerOpen"),
+                refresh: t("rider.active.chat.refresh"),
+                shareLocation: t("rider.active.chat.shareLocation"),
+                locating: t("rider.active.chat.locating"),
+                locationPreview: t("rider.active.chat.locationPreview"),
+                sendLocation: t("rider.active.chat.sendLocation"),
+                cancel: t("rider.active.chat.cancel"),
+                locationFailed: t("rider.active.chat.locationFailed"),
+                locationMessage: t("rider.active.chat.locationMessage"),
+                openInMaps: t("rider.active.chat.openInMaps"),
+                accuracy: t("rider.active.chat.accuracy"),
+                translated: t("rider.active.chat.translated"),
+                showOriginal: t("rider.active.chat.showOriginal"),
+                showTranslation: t("rider.active.chat.showTranslation"),
+                translationNotice: t("rider.active.chat.translationNotice"),
+                attach: t("rider.active.chat.media.attach"),
+                attachImage: t("rider.active.chat.media.attachImage"),
+                recordVoice: t("rider.active.chat.media.recordVoice"),
+                imagePreview: t("rider.active.chat.media.imagePreview"),
+                sendImage: t("rider.active.chat.media.sendImage"),
+                preparingImage: t("rider.active.chat.media.preparingImage"),
+                recording: t("rider.active.chat.media.recording"),
+                stopRecording: t("rider.active.chat.media.stopRecording"),
+                cancelRecording: t("rider.active.chat.media.cancelRecording"),
+                voicePreview: t("rider.active.chat.media.voicePreview"),
+                sendVoice: t("rider.active.chat.media.sendVoice"),
+                micDenied: t("rider.active.chat.media.micDenied"),
+                micUnsupported: t("rider.active.chat.media.micUnsupported"),
+                micNoDevice: t("rider.active.chat.media.micNoDevice"),
+                micFailed: t("rider.active.chat.media.micFailed"),
+                voiceTooShort: t("rider.active.chat.media.voiceTooShort"),
+                mediaTooLarge: t("rider.active.chat.media.mediaTooLarge"),
+                mediaUnsupported: t("rider.active.chat.media.mediaUnsupported"),
+                mediaQuota: t("rider.active.chat.media.mediaQuota"),
+                mediaDisabled: t("rider.active.chat.media.mediaDisabled"),
+                mediaFailed: t("rider.active.chat.media.mediaFailed"),
+                remove: t("rider.active.chat.media.remove"),
+                loadOlder: t("rider.active.chat.media.loadOlder"),
+                loadingOlder: t("rider.active.chat.media.loadingOlder"),
+                newMessages: t("rider.active.chat.media.newMessages"),
+                imageMessage: t("rider.active.chat.media.imageMessage"),
+                voiceMessage: t("rider.active.chat.media.voiceMessage"),
+                openImage: t("rider.active.chat.media.openImage"),
+                closeImage: t("rider.active.chat.media.closeImage"),
+                play: t("rider.active.chat.media.play"),
+                pause: t("rider.active.chat.media.pause"),
+                mediaLoading: t("rider.active.chat.media.mediaLoading"),
+                mediaLoadFailed: t("rider.active.chat.media.mediaLoadFailed"),
+                mediaExpired: t("rider.active.chat.media.mediaExpired"),
+                voiceCannotPlay: t("rider.active.chat.media.voiceCannotPlay"),
+                videoMessage: t("rider.active.chat.media.videoMessage"),
+                attachVideo: t("rider.active.chat.media.attachVideo"),
+                videoPreview: t("rider.active.chat.media.videoPreview"),
+                sendVideo: t("rider.active.chat.media.sendVideo"),
+                preparingVideo: t("rider.active.chat.media.preparingVideo"),
+                videoTooLong: t("rider.active.chat.media.videoTooLong"),
+                back: t("rider.active.chat.back"),
+                today: t("rider.active.chat.today"),
+                yesterday: t("rider.active.chat.yesterday"),
+                delivered: t("rider.active.chat.delivered"),
+                // بادئةٌ لا مفتاح (تُكمَّلُ بـ`actions.*`) — فلا تُقرأُ مفتاحاً في حاجزِ العقد.
+                actions: chatActionLabels(t, `rider.active.chat.`),
+                call: {
+                  call: t("rider.active.chat.call.call"),
+                  calling: t("rider.active.chat.call.calling"),
+                  incoming: t("rider.active.chat.call.incoming"),
+                  answer: t("rider.active.chat.call.answer"),
+                  decline: t("rider.active.chat.call.decline"),
+                  hangup: t("rider.active.chat.call.hangup"),
+                  mute: t("rider.active.chat.call.mute"),
+                  unmute: t("rider.active.chat.call.unmute"),
+                  connecting: t("rider.active.chat.call.connecting"),
+                  ended: t("rider.active.chat.call.ended"),
+                  noAnswer: t("rider.active.chat.call.noAnswer"),
+                  busy: t("rider.active.chat.call.busy"),
+                  failed: t("rider.active.chat.call.failed"),
+                  micDenied: t("rider.active.chat.call.micDenied"),
+                  unsupported: t("rider.active.chat.call.unsupported"),
+                  relay: t("rider.active.chat.call.relay"),
+                  lineCompleted: t("rider.active.chat.call.lineCompleted"),
+                  lineMissedMine: t("rider.active.chat.call.lineMissedMine"),
+                  lineMissedTheirs: t("rider.active.chat.call.lineMissedTheirs"),
+                  lineDeclined: t("rider.active.chat.call.lineDeclined"),
+                  lineFailed: t("rider.active.chat.call.lineFailed"),
+                },
+              }}
+            />
+          </div>
+        )}
+
         <div className="ar__hero">
           <p className="ar__status">{t(rideStatusKey(view.status))}</p>
           {/* R7 · §11 PR 4: شريطُ الحقيقةِ (طورُ الخادمِ بنغمتِه) وسكّةُ المراحل — من القراءةِ وحدَها. */}
@@ -593,125 +711,14 @@ export function ActiveRideScreen({
             <p className="ar__driver-plate">
               {t(driver.plateKey).replace("{plate}", driver.plate)}
             </p>
-            <p className="ar__driver-rating">
-              {t(driver.ratingKey)
-                .replace("{average}", driver.ratingAverage.toFixed(1))
-                .replace("{count}", String(driver.ratingCount))}
-            </p>
+            {/* `WR-54` (ADR 0316): نسبةُ رضا الركّابِ وتفصيلُها بلونِ الخطرِ للسلوكِ والقيادةِ وحدَهما. */}
+            <DriverRatingProfile
+              t={t}
+              ratingAverage={view.driver?.ratingAverage ?? null}
+              ratingCount={view.driver?.ratingCount ?? 0}
+              profile={view.driver?.ratingProfile}
+            />
           </div>
-        )}
-
-        {/* WR-04: غرفةُ المحادثةِ مع السائقِ المُسنَد — لا غرفةَ قبلَ الإسناد. */}
-        {driver === null ? null : (
-          <OrderChat
-            orderId={orderId}
-            statusText={t(rideStatusKey(view.status))}
-            labels={{
-              title: t("rider.active.chat.title"),
-              open: t("rider.active.chat.open"),
-              hide: t("rider.active.chat.hide"),
-              unread: t("rider.active.chat.unread"),
-              placeholder: t("rider.active.chat.placeholder"),
-              send: t("rider.active.chat.send"),
-              sending: t("rider.active.chat.sending"),
-              failed: t("rider.active.chat.failed"),
-              retry: t("rider.active.chat.retry"),
-              closed: t("rider.active.chat.closed"),
-              empty: t("rider.active.chat.empty"),
-              loadFailed: t("rider.active.chat.loadFailed"),
-              unavailable: t("rider.active.chat.unavailable"),
-              seen: t("rider.active.chat.seen"),
-              counterpart: t("rider.active.chat.counterpart"),
-              status: t("rider.active.chat.status"),
-              offerFixed: t("rider.active.chat.offerFixed"),
-              offerSuggested: t("rider.active.chat.offerSuggested"),
-              offerOpen: t("rider.active.chat.offerOpen"),
-              refresh: t("rider.active.chat.refresh"),
-              shareLocation: t("rider.active.chat.shareLocation"),
-              locating: t("rider.active.chat.locating"),
-              locationPreview: t("rider.active.chat.locationPreview"),
-              sendLocation: t("rider.active.chat.sendLocation"),
-              cancel: t("rider.active.chat.cancel"),
-              locationFailed: t("rider.active.chat.locationFailed"),
-              locationMessage: t("rider.active.chat.locationMessage"),
-              openInMaps: t("rider.active.chat.openInMaps"),
-              accuracy: t("rider.active.chat.accuracy"),
-              translated: t("rider.active.chat.translated"),
-              showOriginal: t("rider.active.chat.showOriginal"),
-              showTranslation: t("rider.active.chat.showTranslation"),
-              translationNotice: t("rider.active.chat.translationNotice"),
-              attach: t("rider.active.chat.media.attach"),
-              attachImage: t("rider.active.chat.media.attachImage"),
-              recordVoice: t("rider.active.chat.media.recordVoice"),
-              imagePreview: t("rider.active.chat.media.imagePreview"),
-              sendImage: t("rider.active.chat.media.sendImage"),
-              preparingImage: t("rider.active.chat.media.preparingImage"),
-              recording: t("rider.active.chat.media.recording"),
-              stopRecording: t("rider.active.chat.media.stopRecording"),
-              cancelRecording: t("rider.active.chat.media.cancelRecording"),
-              voicePreview: t("rider.active.chat.media.voicePreview"),
-              sendVoice: t("rider.active.chat.media.sendVoice"),
-              micDenied: t("rider.active.chat.media.micDenied"),
-              micUnsupported: t("rider.active.chat.media.micUnsupported"),
-              micNoDevice: t("rider.active.chat.media.micNoDevice"),
-              micFailed: t("rider.active.chat.media.micFailed"),
-              voiceTooShort: t("rider.active.chat.media.voiceTooShort"),
-              mediaTooLarge: t("rider.active.chat.media.mediaTooLarge"),
-              mediaUnsupported: t("rider.active.chat.media.mediaUnsupported"),
-              mediaQuota: t("rider.active.chat.media.mediaQuota"),
-              mediaDisabled: t("rider.active.chat.media.mediaDisabled"),
-              mediaFailed: t("rider.active.chat.media.mediaFailed"),
-              remove: t("rider.active.chat.media.remove"),
-              loadOlder: t("rider.active.chat.media.loadOlder"),
-              loadingOlder: t("rider.active.chat.media.loadingOlder"),
-              newMessages: t("rider.active.chat.media.newMessages"),
-              imageMessage: t("rider.active.chat.media.imageMessage"),
-              voiceMessage: t("rider.active.chat.media.voiceMessage"),
-              openImage: t("rider.active.chat.media.openImage"),
-              closeImage: t("rider.active.chat.media.closeImage"),
-              play: t("rider.active.chat.media.play"),
-              pause: t("rider.active.chat.media.pause"),
-              mediaLoading: t("rider.active.chat.media.mediaLoading"),
-              mediaLoadFailed: t("rider.active.chat.media.mediaLoadFailed"),
-              mediaExpired: t("rider.active.chat.media.mediaExpired"),
-              voiceCannotPlay: t("rider.active.chat.media.voiceCannotPlay"),
-              videoMessage: t("rider.active.chat.media.videoMessage"),
-              attachVideo: t("rider.active.chat.media.attachVideo"),
-              videoPreview: t("rider.active.chat.media.videoPreview"),
-              sendVideo: t("rider.active.chat.media.sendVideo"),
-              preparingVideo: t("rider.active.chat.media.preparingVideo"),
-              videoTooLong: t("rider.active.chat.media.videoTooLong"),
-              back: t("rider.active.chat.back"),
-              today: t("rider.active.chat.today"),
-              yesterday: t("rider.active.chat.yesterday"),
-              delivered: t("rider.active.chat.delivered"),
-              // بادئةٌ لا مفتاح (تُكمَّلُ بـ`actions.*`) — فلا تُقرأُ مفتاحاً في حاجزِ العقد.
-              actions: chatActionLabels(t, `rider.active.chat.`),
-              call: {
-                call: t("rider.active.chat.call.call"),
-                calling: t("rider.active.chat.call.calling"),
-                incoming: t("rider.active.chat.call.incoming"),
-                answer: t("rider.active.chat.call.answer"),
-                decline: t("rider.active.chat.call.decline"),
-                hangup: t("rider.active.chat.call.hangup"),
-                mute: t("rider.active.chat.call.mute"),
-                unmute: t("rider.active.chat.call.unmute"),
-                connecting: t("rider.active.chat.call.connecting"),
-                ended: t("rider.active.chat.call.ended"),
-                noAnswer: t("rider.active.chat.call.noAnswer"),
-                busy: t("rider.active.chat.call.busy"),
-                failed: t("rider.active.chat.call.failed"),
-                micDenied: t("rider.active.chat.call.micDenied"),
-                unsupported: t("rider.active.chat.call.unsupported"),
-                relay: t("rider.active.chat.call.relay"),
-                lineCompleted: t("rider.active.chat.call.lineCompleted"),
-                lineMissedMine: t("rider.active.chat.call.lineMissedMine"),
-                lineMissedTheirs: t("rider.active.chat.call.lineMissedTheirs"),
-                lineDeclined: t("rider.active.chat.call.lineDeclined"),
-                lineFailed: t("rider.active.chat.call.lineFailed"),
-              },
-            }}
-          />
         )}
 
         <div className="ar__facts">
@@ -840,7 +847,15 @@ export function ActiveRideScreen({
         {/* بابُ الملخَّصِ (`F2-07`) — **بحكمِ القاعدةِ `completed` وحدَه**، وبمُركِّبٍ
             أعطى مساراً. ولا زرَّ قبلَ الانتهاءِ: ملخَّصُ رحلةٍ جاريةٍ ليسَ ملخَّصاً. */}
         {view.status === "completed" && onFinished !== undefined && (
-          <button type="button" className="ar__summary" onClick={() => onFinished(orderId)}>
+          <button
+            type="button"
+            className="ar__summary"
+            onClick={() => onFinished(orderId)}
+            data-nudge="ride-summary"
+            data-nudge-kind="attention"
+            data-nudge-delay="6000"
+            data-nudge-label={t("guide.nudge.rateTrip")}
+          >
             {t("rider.active.summary")}
           </button>
         )}

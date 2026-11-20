@@ -113,6 +113,7 @@ describe("مفاتيحُ التصنيفاتِ", () => {
       "rider.summary.tag.route_adherence",
       "rider.summary.tag.punctuality",
       "rider.summary.tag.driving_safety",
+      "rider.summary.tag.vehicle_condition",
     ]);
   });
 
