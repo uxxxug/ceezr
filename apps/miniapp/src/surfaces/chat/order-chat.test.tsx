@@ -379,10 +379,13 @@ describe("WR-04 — الإفصاحُ عن الترجمةِ الخارجيّة (A
     expect(source).toContain("snapshot?.translationActive === true ?");
     expect(source).toContain("{labels.translationNotice}");
     const rider = readFileSync(
-      new URL("../rider/active/ActiveRideScreen.tsx", import.meta.url),
+      new URL("../rider/active/rider-chat-labels.ts", import.meta.url),
       "utf8",
     );
-    const driver = readFileSync(new URL("../driver/job/JobScreen.tsx", import.meta.url), "utf8");
+    const driver = readFileSync(
+      new URL("../driver/job/driver-chat-labels.ts", import.meta.url),
+      "utf8",
+    );
     expect(rider).toContain('translationNotice: t("rider.active.chat.translationNotice")');
     expect(driver).toContain('translationNotice: t("driver.job.chat.translationNotice")');
     for (const language of ["ar", "en", "ur"]) {

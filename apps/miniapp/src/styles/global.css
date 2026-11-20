@@ -8206,6 +8206,48 @@ body {
    CSS مسطّحٌ: لا @layer، لا تداخلٌ، لا !important. خصائصُ منطقيّةٌ لـRTL.
    ════════════════════════════════════════════════════════════════════════════ */
 
+/*
+ * `WR-55` (ADR 0317) — تنبيهُ الخروجِ في الرئيسيّة: «اضغط رجوع مرةً أخرى…». حبّةٌ معكوسةُ الألوانِ
+ * (نصُّ السمةِ خلفيّةً) فيبقى التباينُ عالياً في الوضعَينِ، فوقَ شريطِ التبويب، ولا تلتقطُ اللمس.
+ */
+.app-frame__exit-hint {
+  position: fixed;
+  inset-inline: 1rem;
+  inset-block-end: calc(5.5rem + var(--safe-bottom));
+  z-index: 20;
+  width: fit-content;
+  max-width: calc(100% - 2rem);
+  margin-inline: auto;
+  padding: 0.625rem 1rem;
+  border-radius: 999px;
+  background: var(--tg-text-color);
+  color: var(--tg-bg-color);
+  font-size: 0.875rem;
+  font-weight: 600;
+  line-height: 1.4;
+  text-align: center;
+  box-shadow: var(--w-shadow);
+  pointer-events: none;
+  animation: app-frame-exit-hint-in 160ms var(--w-ease) both;
+}
+
+@keyframes app-frame-exit-hint-in {
+  from {
+    opacity: 0;
+    transform: translateY(0.5rem);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .app-frame__exit-hint {
+    animation: none;
+  }
+}
+
 /* ── التبويبُ الجذريُّ (§6): أربعةُ أزرارٍ متساويةٍ، 44px لمساً، والترتيبُ يتبعُ الاتجاه ── */
 .app-frame__tabs {
   display: flex;
@@ -12336,4 +12378,539 @@ body {
   .qg-edge {
     animation: none;
   }
+}
+
+/* ── `WR-55` (ADR 0317): السائقونَ المفضّلونَ و«عملائي» والمحادثةُ المباشرة ── */
+.dc__screen {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.dc__intro {
+  margin: 0;
+  color: var(--tg-hint-color);
+  font-size: var(--ui-size-label);
+  line-height: var(--ui-line-body);
+}
+
+.dc__group {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.dc__group-title,
+.dc__settings-title {
+  margin: 0;
+  color: var(--tg-subtitle-text-color);
+  font-size: var(--ui-size-caption);
+  font-weight: 700;
+}
+
+.dc__list {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--w-line);
+  border-radius: var(--r-lg);
+  background: var(--w-surface);
+  list-style: none;
+}
+
+.dc__item {
+  border-block-end: 1px solid var(--w-line);
+}
+
+.dc__item:last-child {
+  border-block-end: 0;
+}
+
+.dc__row {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  inline-size: 100%;
+  min-block-size: 64px;
+  padding: 0.625rem 0.875rem;
+  border: 0;
+  background: transparent;
+  color: var(--tg-text-color);
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.dc__row:active {
+  background: var(--w-surface-2);
+}
+
+.dc__avatar {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  inline-size: 44px;
+  block-size: 44px;
+  flex-shrink: 0;
+  border-radius: var(--r-pill);
+  background: var(--w-brand-soft);
+  color: var(--w-glyph-brand);
+  font-size: var(--ui-size-body);
+  font-weight: 800;
+}
+
+.dc__avatar-icon {
+  inline-size: 22px;
+  block-size: 22px;
+}
+
+.dc__presence {
+  position: absolute;
+  inset-block-end: 1px;
+  inset-inline-end: 1px;
+  inline-size: 11px;
+  block-size: 11px;
+  border: 2px solid var(--w-surface);
+  border-radius: var(--r-pill);
+  background: var(--ui-mute);
+}
+
+.dc__presence--on {
+  background: var(--ui-ok);
+}
+
+.dc__row-text,
+.dc__card-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 0.125rem;
+  min-inline-size: 0;
+}
+
+.dc__name {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  overflow: hidden;
+  font-weight: 700;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* القلبُ رسمٌ مُصمَتٌ (`fill`/`stroke`) لا نصٌّ — فلا لونٌ دلاليٌّ يُكتَبُ نصّاً على سطحٍ
+   مجهول (حاجزُ PR 1)، والمعنى يحملُه الشكلُ المُصمَتُ قبلَ اللون. */
+.dc__name-heart {
+  inline-size: 14px;
+  block-size: 14px;
+  flex-shrink: 0;
+  fill: var(--ui-bad);
+  stroke: var(--ui-bad);
+}
+
+.dc__meta {
+  overflow: hidden;
+  color: var(--tg-hint-color);
+  font-size: var(--ui-size-caption);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dc__unread {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-inline-size: 22px;
+  block-size: 22px;
+  padding-inline: 0.375rem;
+  flex-shrink: 0;
+  border-radius: var(--r-pill);
+  background: var(--ui-brand);
+  color: var(--ui-brand-on);
+  font-size: var(--ui-size-caption);
+  font-weight: 800;
+}
+
+.dc__sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.dc__chevron {
+  inline-size: 18px;
+  block-size: 18px;
+  flex-shrink: 0;
+  color: var(--ui-mute);
+}
+
+[dir="ltr"] .dc__chevron {
+  transform: rotate(180deg);
+}
+
+.dc__empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 1.5rem 1rem;
+  border: 1px dashed var(--w-line);
+  border-radius: var(--r-lg);
+  background: var(--w-surface);
+  text-align: center;
+}
+
+.dc__empty-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  inline-size: 48px;
+  block-size: 48px;
+  border-radius: var(--r-pill);
+  background: var(--w-brand-soft);
+  color: var(--w-glyph-brand);
+}
+
+.dc__empty-title {
+  margin: 0;
+  font-weight: 800;
+}
+
+.dc__empty-body {
+  margin: 0;
+  color: var(--tg-hint-color);
+  font-size: var(--ui-size-label);
+  line-height: var(--ui-line-body);
+}
+
+.dc {
+  display: flex;
+  flex-direction: column;
+  gap: 0.875rem;
+}
+
+.dc__card {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.875rem;
+  border: 1px solid var(--w-line);
+  border-radius: var(--r-lg);
+  background: var(--w-surface);
+}
+
+.dc__badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.25rem 0.5rem;
+  flex-shrink: 0;
+  border-radius: var(--r-pill);
+  background: var(--w-bad-soft);
+  color: var(--tg-text-color);
+  font-size: var(--ui-size-caption);
+  font-weight: 700;
+}
+
+.dc__badge-icon {
+  inline-size: 14px;
+  block-size: 14px;
+  fill: var(--ui-bad);
+  stroke: var(--ui-bad);
+}
+
+/* المفضّلُ قائمٌ ⇒ القلبُ مُصمَتٌ في كلِّ زرٍّ يحملُه. */
+.dc__action--quiet .dc__action-icon,
+.hs__driver-action--on .hs__driver-action-icon,
+.ar__favorite-btn--on .ar__favorite-icon {
+  fill: var(--ui-bad);
+  stroke: var(--ui-bad);
+}
+
+.dc__lock {
+  margin: 0;
+  padding: 0.75rem 0.875rem;
+  border-radius: var(--r-md);
+  background: var(--w-amber-soft);
+  color: var(--tg-text-color);
+  font-size: var(--ui-size-label);
+  line-height: var(--ui-line-body);
+}
+
+.dc__chat {
+  display: flex;
+  flex-direction: column;
+}
+
+.dc__settings {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.dc__setting {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.75rem 0.875rem;
+  border: 1px solid var(--w-line);
+  border-radius: var(--r-lg);
+  background: var(--w-surface);
+}
+
+.dc__setting-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 0.25rem;
+  min-inline-size: 0;
+}
+
+.dc__setting-label {
+  font-weight: 700;
+}
+
+.dc__setting-hint {
+  color: var(--tg-hint-color);
+  font-size: var(--ui-size-caption);
+  line-height: var(--ui-line-caption);
+}
+
+/* الزرُّ نفسُه مساحةُ لمسٍ 52×44 شفّافة (`button` عامٌّ بـ`min-block-size: 44px`)، والمسارُ
+   48×28 يُرسَمُ بـ`::before` في وسطِها — فلا يتمدّدُ المفتاحُ بيضاويّاً. */
+.dc__switch {
+  position: relative;
+  inline-size: 52px;
+  min-inline-size: 52px;
+  block-size: 44px;
+  min-block-size: 44px;
+  flex-shrink: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+}
+
+.dc__switch::before {
+  content: "";
+  position: absolute;
+  inset-inline: 2px;
+  inset-block: 8px;
+  border-radius: var(--r-pill);
+  background: var(--w-line);
+  transition: background 160ms var(--w-ease);
+}
+
+.dc__switch--on::before {
+  background: var(--ui-brand);
+}
+
+.dc__switch:focus-visible {
+  outline: 2px solid var(--ui-brand);
+  outline-offset: 2px;
+  border-radius: var(--r-pill);
+}
+
+.dc__switch:disabled {
+  opacity: 0.6;
+  cursor: progress;
+}
+
+.dc__switch-knob {
+  position: absolute;
+  inset-block-start: 11px;
+  inset-inline-start: 5px;
+  inline-size: 22px;
+  block-size: 22px;
+  border-radius: var(--r-pill);
+  /* المقبضُ بلونِ النصِّ فوقَ المسارِ الخافت، وبزوجِ العلامةِ المقيسِ فوقَ المسارِ المفعَّل. */
+  background: var(--tg-text-color);
+  box-shadow: 0 1px 3px rgb(0 0 0 / 0.25);
+  transition: inset-inline-start 160ms var(--w-ease);
+}
+
+.dc__switch--on .dc__switch-knob {
+  inset-inline-start: 25px;
+  background: var(--ui-brand-on);
+}
+
+.dc__actions {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.dc__action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  min-block-size: 48px;
+  padding: 0.625rem 1rem;
+  border: 0;
+  border-radius: var(--r-md);
+  background: var(--ui-brand);
+  color: var(--ui-brand-on);
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.dc__action--quiet {
+  border: 1px solid var(--w-line);
+  background: var(--w-surface);
+  color: var(--tg-text-color);
+}
+
+.dc__action:disabled {
+  opacity: 0.6;
+  cursor: progress;
+}
+
+.dc__action-icon {
+  inline-size: 18px;
+  block-size: 18px;
+}
+
+.dc__error {
+  margin: 0;
+  padding-block: 0.375rem;
+  padding-inline: 0.625rem;
+  border-radius: var(--r-sm);
+  background: var(--w-bad-soft);
+  color: var(--tg-text-color);
+  font-size: var(--ui-size-caption);
+}
+
+/* `WR-55`: صفُّ سائقِ الرحلةِ تحتَ بطاقتِها في «رحلاتي». */
+.hs__driver {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  margin-block-start: 0.375rem;
+  padding: 0.75rem 0.875rem;
+  border: 1px solid var(--w-line);
+  border-radius: var(--r-lg);
+  background: var(--w-surface-2);
+}
+
+.hs__driver-name {
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+  margin: 0;
+  font-size: var(--ui-size-label);
+  font-weight: 700;
+}
+
+.hs__driver-icon {
+  inline-size: 16px;
+  block-size: 16px;
+  color: var(--w-glyph-brand);
+}
+
+.hs__driver-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.5rem;
+}
+
+.hs__driver-action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.375rem;
+  min-block-size: 44px;
+  padding: 0.5rem 0.625rem;
+  border: 1px solid var(--w-line);
+  border-radius: var(--r-md);
+  background: var(--w-surface);
+  color: var(--tg-text-color);
+  font: inherit;
+  font-size: var(--ui-size-label);
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.hs__driver-action--on {
+  border-color: transparent;
+  background: var(--w-bad-soft);
+  color: var(--tg-text-color);
+}
+
+.hs__driver-action:disabled {
+  opacity: 0.6;
+  cursor: progress;
+}
+
+.hs__driver-action-icon {
+  inline-size: 16px;
+  block-size: 16px;
+  flex-shrink: 0;
+}
+
+.hs__driver-error {
+  margin: 0;
+  padding-block: 0.375rem;
+  padding-inline: 0.625rem;
+  border-radius: var(--r-sm);
+  background: var(--w-bad-soft);
+  color: var(--tg-text-color);
+  font-size: var(--ui-size-caption);
+}
+
+/* `WR-55`: «إضافة السائق للمفضّلة» في كتلةِ السائقِ أثناءَ الرحلة. */
+.ar__favorite {
+  display: flex;
+  flex-direction: column;
+  gap: 0.375rem;
+  margin-block-start: 0.5rem;
+}
+
+.ar__favorite-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.375rem;
+  min-block-size: 44px;
+  padding: 0.5rem 0.875rem;
+  border: 1px solid var(--w-line);
+  border-radius: var(--r-md);
+  background: var(--w-surface);
+  color: var(--tg-text-color);
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.ar__favorite-btn--on {
+  border-color: transparent;
+  background: var(--w-bad-soft);
+  color: var(--tg-text-color);
+}
+
+.ar__favorite-btn:disabled {
+  opacity: 0.6;
+  cursor: progress;
+}
+
+.ar__favorite-icon {
+  inline-size: 18px;
+  block-size: 18px;
+}
+
+.ar__favorite-error {
+  margin: 0;
+  padding-block: 0.375rem;
+  padding-inline: 0.625rem;
+  border-radius: var(--r-sm);
+  background: var(--w-bad-soft);
+  color: var(--tg-text-color);
+  font-size: var(--ui-size-caption);
 }

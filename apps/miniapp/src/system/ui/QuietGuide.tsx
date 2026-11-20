@@ -146,9 +146,15 @@ export function QuietGuide({ tickMs = 1000 }: QuietGuideProps) {
       SHOWN_COUNTS.set(pick.id, (SHOWN_COUNTS.get(pick.id) ?? 0) + 1);
       show({ candidate: pick, element, placement, rect, at: now });
     };
-    const timer = setInterval(tick, tickMs);
+    // مؤقّتٌ متسلسلٌ لا `setInterval` (F1-07): كلُّ نبضةٍ تُجدوِلُ التاليةَ بعدَ أن تنتهي.
+    let timer: ReturnType<typeof setTimeout>;
+    const beat = () => {
+      tick();
+      timer = setTimeout(beat, tickMs);
+    };
+    timer = setTimeout(beat, tickMs);
     return () => {
-      clearInterval(timer);
+      clearTimeout(timer);
       for (const name of ACTIVITY_EVENTS) window.removeEventListener(name, onActivity, true);
       document.removeEventListener("scroll", onActivity, true);
     };

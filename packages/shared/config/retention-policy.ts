@@ -266,6 +266,13 @@ export const TABLE_RETENTION: Readonly<Record<string, RetentionClass>> = {
    * يتبعُ الطلبَ (`on delete cascade`) وسطرُه في المحادثةِ رسالةٌ كأخواتِها — `pendingDecision` كـ`order_messages`.
    */
   order_calls: RETENTION_CLASSES.pendingDecision,
+  /**
+   * `WR-55` (ADR 0317) — المحادثةُ المباشرةُ بينَ الراكبِ والسائقِ المفضّل: علاقةٌ ورسائلُها ومكالماتُها.
+   * عُمرُها قرارُ مالكٍ كمحادثةِ الطلب (`order_messages`) — `pendingDecision` حتّى يُحسَم.
+   */
+  direct_threads: RETENTION_CLASSES.pendingDecision,
+  direct_messages: RETENTION_CLASSES.pendingDecision,
+  direct_calls: RETENTION_CLASSES.pendingDecision,
   order_chat_attachments: RETENTION_CLASSES.selfGoverned,
   order_messages: RETENTION_CLASSES.pendingDecision,
   order_offers: RETENTION_CLASSES.pendingDecision,

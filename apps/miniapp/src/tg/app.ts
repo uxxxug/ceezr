@@ -158,3 +158,22 @@ export function setClosingConfirmation(enabled: boolean): TgOutcome<true> {
     return tgUnavailable<true>("failed", String(error));
   }
 }
+
+/**
+ * `WR-55` (ADR 0317): سحبُ الإغلاقِ العموديُّ. يُعطَّلُ عندَ الإقلاعِ لأنَّ الخروجَ من التطبيقِ
+ * صارَ قراراً صريحاً (رجوعٌ مرّتانِ في الرئيسيّة، أو «العودة إلى تيليجرام»).
+ */
+export function setVerticalSwipes(enabled: boolean): TgOutcome<true> {
+  const gate = resolveCapability("verticalSwipes");
+  if (gate.host === null) return tgUnavailable<true>(gate.reason);
+  const enable = gate.host.enableVerticalSwipes;
+  const disable = gate.host.disableVerticalSwipes;
+  if (!enable || !disable) return tgUnavailable<true>("missing-api");
+  try {
+    if (enabled) enable.call(gate.host);
+    else disable.call(gate.host);
+    return tgOk(true as const);
+  } catch (error) {
+    return tgUnavailable<true>("failed", String(error));
+  }
+}

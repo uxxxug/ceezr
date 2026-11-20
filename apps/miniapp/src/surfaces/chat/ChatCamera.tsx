@@ -120,8 +120,13 @@ export function ChatCamera({
 
   useEffect(() => {
     if (phase.kind !== "recording") return;
-    const timer = setInterval(() => setTick((n) => n + 1), 250);
-    return () => clearInterval(timer);
+    let timer: ReturnType<typeof setTimeout>;
+    const beat = () => {
+      setTick((n) => n + 1);
+      timer = setTimeout(beat, 250);
+    };
+    timer = setTimeout(beat, 250);
+    return () => clearTimeout(timer);
   }, [phase.kind]);
 
   const finishClip = useCallback(async () => {

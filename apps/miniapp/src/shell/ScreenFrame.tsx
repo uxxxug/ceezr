@@ -25,6 +25,7 @@ import { hasCapability, onBackButtonClick, setBackButtonVisible } from "../tg/in
 import { InsideAppFrame } from "./Layout.tsx";
 import { missingTabLabels, ROOT_TABS, type RootRole, type RootTabId } from "./root-tabs.ts";
 import type { ScreenMotion } from "./screen-stack.ts";
+import { type RootBackConfig, useRootBack } from "./use-root-back.ts";
 
 // ─── BackButton (زرُّ تيليجرامَ الأصليُّ عبرَ الطبقةِ `tg/` وحدَها) ───────────
 
@@ -296,6 +297,8 @@ export interface RootScreenFrameProps extends ScreenFrameBase {
   readonly tabs: ReactNode;
   readonly back?: never;
   readonly action?: never;
+  readonly rootBack?: RootBackConfig;
+  readonly backPort?: BackButtonPort;
 }
 
 export interface FlowScreenFrameProps extends ScreenFrameBase {
@@ -307,11 +310,14 @@ export interface FlowScreenFrameProps extends ScreenFrameBase {
   readonly backPort?: BackButtonPort;
 }
 
+export type { RootBackConfig };
+
 export type ScreenFrameProps = RootScreenFrameProps | FlowScreenFrameProps;
 
 export function ScreenFrame(props: ScreenFrameProps) {
   const flow = props.mode === "flow" ? props : null;
-  const native = useBackButton(flow?.back.onBack, flow?.backPort);
+  const root = useRootBack(props.mode === "root" ? props.rootBack : undefined);
+  const native = useBackButton(flow !== null ? flow.back.onBack : root.onBack, props.backPort);
   const nested = useContext(InsideAppFrame);
   const headerBack = flow !== null && !native ? flow.back : undefined;
   const header = (
@@ -331,6 +337,9 @@ export function ScreenFrame(props: ScreenFrameProps) {
       {header}
       <div className="app-frame__content">{props.children}</div>
       <div className="app-frame__action">{bottom}</div>
+      {props.mode === "root" && props.rootBack !== undefined && root.hintVisible ? (
+        <output className="app-frame__exit-hint">{props.rootBack.exitHint}</output>
+      ) : null}
     </>
   );
   // `UI-10`: داخلَ إطارِ الهيكلِ لا يُرسَمُ معلمٌ `<main>` ثانٍ ولا حاشيةٌ ثانية — قرينةُ

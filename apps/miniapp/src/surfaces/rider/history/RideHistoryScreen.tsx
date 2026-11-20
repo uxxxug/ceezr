@@ -54,7 +54,9 @@ import { Skeleton } from "../../../system/Skeleton.tsx";
 import { SystemScreen } from "../../../system/SystemScreen.tsx";
 import type { ScreenState } from "../../../system/state-text.ts";
 import { Glyph, IconSearch } from "../../../system/ui/icons.tsx";
+import { listRideDrivers, type RideDriverItem } from "../../direct/direct-api.ts";
 import { SosEntry } from "../sos/SosEntry.tsx";
+import { RideDriverRow } from "./RideDriverRow.tsx";
 import { readRideHistory as readViaApi } from "./ride-history-api.ts";
 
 import type {
@@ -100,6 +102,17 @@ export interface RideHistoryScreenProps {
   readonly initialLanguage?: MiniAppLanguage;
   /** UI-3 / PR 5 (ADR 0238): داخلَ `ScreenFrame` العنوانُ للإطار (`false`) والرجوعُ لرأسِه (لا `onBack`). */
   readonly showTitle?: boolean;
+  /**
+   * `WR-55` (ADR 0317): سائقُ رحلةٍ منتهيةٍ ⇒ «مراسلة السائق» تفتحُ غرفتَه. غيابُه يُخفي صفَّ السائق.
+   */
+  readonly onOpenDirect?: (seed: {
+    readonly threadId: string;
+    readonly driverId: string | null;
+    readonly firstName: string | null;
+    readonly favorite: boolean;
+  }) => void;
+  /** `WR-55`: يُحقَنُ في الاختبار. */
+  readonly readDrivers?: (orderIds: readonly string[]) => Promise<readonly RideDriverItem[]>;
 }
 
 /**
@@ -200,6 +213,8 @@ export function RideHistoryScreen({
   onOpenSos,
   initialLanguage = MINIAPP_DEFAULT_LANGUAGE,
   showTitle = true,
+  onOpenDirect,
+  readDrivers = listRideDrivers,
 }: RideHistoryScreenProps) {
   const [language] = useState<MiniAppLanguage>(initialLanguage);
   const [state, setState] = useState<HistoryState>({ kind: "reading" });
@@ -212,6 +227,35 @@ export function RideHistoryScreen({
   /** ردٌّ متأخِّرٌ لسؤالٍ قديمٍ **يُطرَحُ** ولا يُعرَضُ (عينُ حكمِ `SR-05`). */
   const issued = useRef(0);
   const t = miniAppTranslator(language);
+  /** `WR-55`: سائقُ كلِّ رحلةٍ منتهية — يُقرأُ لما لم يُقرأْ بعدُ من الصفحاتِ المحمَّلة. */
+  const [drivers, setDrivers] = useState<Readonly<Record<string, RideDriverItem>>>({});
+  const asked = useRef<Set<string>>(new Set());
+
+  useEffect(() => {
+    if (onOpenDirect === undefined || state.kind !== "ready") return;
+    const pending = state.loaded.groups
+      .flatMap((group) => group.rides)
+      .filter(
+        (ride) =>
+          rideOutcomeClassOf(ride.status) === "COMPLETED" && !asked.current.has(ride.orderId),
+      )
+      .map((ride) => ride.orderId);
+    if (pending.length === 0) return;
+    for (const id of pending) asked.current.add(id);
+    void readDrivers(pending)
+      .then((items) => {
+        if (!mounted.current || items.length === 0) return;
+        setDrivers((current) => {
+          const next = { ...current };
+          for (const item of items) next[item.orderId] = item;
+          return next;
+        });
+      })
+      .catch(() => {
+        // صفُّ السائقِ إضافةٌ: فشلُه لا يُسقِطُ السجلّ، ويُعادُ سؤالُه في الدخولِ التالي.
+        for (const id of pending) asked.current.delete(id);
+      });
+  }, [onOpenDirect, readDrivers, state]);
 
   useEffect(() => {
     mounted.current = true;
@@ -374,6 +418,25 @@ export function RideHistoryScreen({
                   .replace("{minute}", String(created.minute).padStart(2, "0"))}
           </span>
         </button>
+        {onOpenDirect === undefined || drivers[ride.orderId] === undefined ? null : (
+          <RideDriverRow
+            item={drivers[ride.orderId] as RideDriverItem}
+            language={language}
+            onOpen={onOpenDirect}
+            onChanged={(item) =>
+              setDrivers((current) => {
+                // السائقُ نفسُه في رحلاتٍ أخرى: حالُ المفضّلةِ تتبعُه في كلِّ صفوفِه.
+                const next = { ...current };
+                for (const [orderId, row] of Object.entries(current)) {
+                  if (row.driverId === item.driverId) {
+                    next[orderId] = { ...row, favorite: item.favorite, threadId: item.threadId };
+                  }
+                }
+                return next;
+              })
+            }
+          />
+        )}
       </li>
     );
   };

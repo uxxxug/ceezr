@@ -23,6 +23,7 @@ import {
   createDestinationsRoutes,
   type DestinationsRouteDependencies,
 } from "./routes/destinations.ts";
+import { createDirectChatRoutes, type DirectChatRouteDependencies } from "./routes/direct-chat.ts";
 import {
   createDriverActivityRoutes,
   type DriverActivityRouteDependencies,
@@ -240,6 +241,11 @@ export interface ServerDependencies {
   /** `WR-04` — محادثةُ طرفَي الطلب؛ غيابُها لا يُركِّبُ المسارات. */
   readonly orderChat?: OrderChatRouteDependencies;
   /**
+   * `WR-55` (ADR 0317) — السائقونَ المفضّلونَ والمحادثةُ المباشرة: رسائلُ ومكالمةٌ بمعالجاتِ
+   * محادثةِ الطلبِ ومخزنِ `*_direct_*`، وقوائمُ وإعدادات. غيابُها لا يُركِّبُ المسارات.
+   */
+  readonly directChat?: DirectChatRouteDependencies;
+  /**
    * حصيلةُ السائقِ وأدائُه (`F3-05` / `SD-06` · `SD-09`) — تُركَّبُ مع سرِّ
    * الجلسةِ والقاعدةِ. و**غيابُها يُعلَنُ `503`** ولا يُجابُ بأصفارٍ: حصيلةٌ
    * صفرٌ تُقرأُ «لم تعملْ» في وجهِ سائقٍ عملَ نهارَه، وذاكَ كذبٌ لا نقصٌ.
@@ -420,6 +426,9 @@ export function createServer(deps: ServerDependencies): Hono {
   }
   if (deps.orderChat !== undefined) {
     app.route("/", createOrderChatRoutes(deps.orderChat));
+  }
+  if (deps.directChat !== undefined) {
+    app.route("/", createDirectChatRoutes(deps.directChat));
   }
   if (deps.driverActivity !== undefined) {
     app.route("/", createDriverActivityRoutes(deps.driverActivity));

@@ -140,7 +140,7 @@ function rejected(c: Context, code: OrderChatPublicErrorCode) {
   return c.json({ ok: false, error: code }, STATUS_BY_ERROR[code]);
 }
 
-function bearerTokenFrom(header: string | undefined): string | undefined {
+export function bearerTokenFrom(header: string | undefined): string | undefined {
   if (header === undefined) return undefined;
   const match = /^Bearer\s+(.+)$/i.exec(header.trim());
   return match?.[1];
@@ -249,13 +249,16 @@ async function readJson(c: Context): Promise<unknown | "TOO_LARGE" | "INVALID"> 
   }
 }
 
-export function createOrderChatRoutes(deps: OrderChatRouteDependencies): Hono {
-  const app = new Hono();
-
-  app.get("/v1/orders/:orderId/chat", async (c) => {
+/**
+ * `WR-55` (ADR 0317) — معالجاتُ المحادثةِ والمكالمةِ مفصولةً عن مساراتِها، فتُركَّبُ على
+ * `/v1/orders/:orderId` (محادثةُ الطلب) وعلى `/v1/direct/:orderId` (المحادثةُ المباشرة)
+ * بالحكمِ نفسِه. المعرِّفُ في المسارِ يبقى اسمُه `orderId`: هوَ معرِّفُ الغرفة.
+ */
+export function orderChatHandlers(deps: OrderChatRouteDependencies) {
+  const readChat = async (c: Context, accessToken: string | undefined) => {
     if (deps.chat === undefined) return rejected(c, "CHAT_STORE_NOT_AVAILABLE");
     const result = await readOrderChat(deps.chat, {
-      accessToken: bearerTokenFrom(c.req.header("authorization")),
+      accessToken: accessToken,
       orderId: c.req.param("orderId"),
       afterSeq: c.req.query("after"),
       beforeSeq: c.req.query("before"),
@@ -303,14 +306,16 @@ export function createOrderChatRoutes(deps: OrderChatRouteDependencies): Hono {
       // `WR-53` — المحذوفاتُ لدى الجميعِ ونافذةُ الحذف.
       deleted_seqs: thread.deletedSeqs ?? [],
       delete_window_seconds: thread.deleteWindowSeconds ?? 0,
+      // `WR-55` — المحادثةُ المباشرة: الإذنُ وسببُه والإعدادات (غائبٌ في محادثةِ الطلب).
+      ...(thread.direct === undefined ? {} : { direct: thread.direct }),
     });
-  });
+  };
 
-  app.post("/v1/orders/:orderId/chat/media", async (c) => {
+  const postMedia = async (c: Context, accessToken: string | undefined) => {
     if (deps.chat === undefined) return rejected(c, "CHAT_STORE_NOT_AVAILABLE");
     const declared = Number(c.req.header("content-length") ?? Number.NaN);
     const result = await postOrderChatMedia(deps.chat, {
-      accessToken: bearerTokenFrom(c.req.header("authorization")),
+      accessToken: accessToken,
       orderId: c.req.param("orderId"),
       kind: c.req.query("kind"),
       clientMessageId: c.req.query("client_message_id"),
@@ -323,13 +328,13 @@ export function createOrderChatRoutes(deps: OrderChatRouteDependencies): Hono {
       { ok: true, status: result.value.status, message: wireMessage(result.value.message) },
       result.value.status === "added" ? 201 : 200,
     );
-  });
+  };
 
-  app.get("/v1/orders/:orderId/chat/attachments/:attachmentId", async (c) => {
+  const readAttachment = async (c: Context, accessToken: string | undefined) => {
     c.header("Cache-Control", "no-store");
     if (deps.chat === undefined) return rejected(c, "CHAT_STORE_NOT_AVAILABLE");
     const result = await readOrderChatAttachment(deps.chat, {
-      accessToken: bearerTokenFrom(c.req.header("authorization")),
+      accessToken: accessToken,
       orderId: c.req.param("orderId"),
       attachmentId: c.req.param("attachmentId"),
     });
@@ -340,15 +345,15 @@ export function createOrderChatRoutes(deps: OrderChatRouteDependencies): Hono {
       expires_at: result.value.expiresAt,
       mime_type: result.value.mimeType,
     });
-  });
+  };
 
-  app.post("/v1/orders/:orderId/chat/messages", async (c) => {
+  const postMessage = async (c: Context, accessToken: string | undefined) => {
     if (deps.chat === undefined) return rejected(c, "CHAT_STORE_NOT_AVAILABLE");
     const body = await readJson(c);
     if (body === "TOO_LARGE") return c.json({ ok: false, error: "PAYLOAD_TOO_LARGE" }, 413);
     if (body === "INVALID") return rejected(c, "MALFORMED");
     const result = await postOrderChatMessage(deps.chat, {
-      accessToken: bearerTokenFrom(c.req.header("authorization")),
+      accessToken: accessToken,
       orderId: c.req.param("orderId"),
       body,
     });
@@ -357,43 +362,43 @@ export function createOrderChatRoutes(deps: OrderChatRouteDependencies): Hono {
       { ok: true, status: result.value.status, message: wireMessage(result.value.message) },
       result.value.status === "added" ? 201 : 200,
     );
-  });
+  };
 
   // `WR-53` (ADR 0315) — حذفُ رسالتي لدى الجميع.
-  app.delete("/v1/orders/:orderId/chat/messages/:messageId", async (c) => {
+  const deleteMessage = async (c: Context, accessToken: string | undefined) => {
     if (deps.chat === undefined) return rejected(c, "CHAT_STORE_NOT_AVAILABLE");
     const result = await deleteOrderChatMessage(deps.chat, {
-      accessToken: bearerTokenFrom(c.req.header("authorization")),
+      accessToken: accessToken,
       orderId: c.req.param("orderId"),
       messageId: c.req.param("messageId"),
     });
     if (!result.ok) return rejected(c, result.error);
     return c.json({ ok: true, status: result.value.status, seq: result.value.seq });
-  });
+  };
 
-  app.post("/v1/orders/:orderId/chat/read", async (c) => {
+  const markRead = async (c: Context, accessToken: string | undefined) => {
     if (deps.chat === undefined) return rejected(c, "CHAT_STORE_NOT_AVAILABLE");
     const body = await readJson(c);
     if (body === "TOO_LARGE") return c.json({ ok: false, error: "PAYLOAD_TOO_LARGE" }, 413);
     if (body === "INVALID") return rejected(c, "MALFORMED");
     const result = await markOrderChatRead(deps.chat, {
-      accessToken: bearerTokenFrom(c.req.header("authorization")),
+      accessToken: accessToken,
       orderId: c.req.param("orderId"),
       body,
     });
     if (!result.ok) return rejected(c, result.error);
     return c.json({ ok: true, status: "read" });
-  });
+  };
 
   // `WR-52` (ADR 0314) — المكالمات.
   const callRejected = (c: Context, code: OrderCallPublicErrorCode) =>
     c.json({ ok: false, error: code }, CALL_STATUS_BY_ERROR[code]);
 
-  app.get("/v1/orders/:orderId/call", async (c) => {
+  const readCall = async (c: Context, accessToken: string | undefined) => {
     c.header("Cache-Control", "no-store");
     if (deps.calls === undefined) return callRejected(c, "CALLS_DISABLED");
     const result = await readOrderCall(deps.calls, {
-      accessToken: bearerTokenFrom(c.req.header("authorization")),
+      accessToken: accessToken,
       orderId: c.req.param("orderId"),
     });
     if (!result.ok) return callRejected(c, result.error);
@@ -402,32 +407,32 @@ export function createOrderChatRoutes(deps: OrderChatRouteDependencies): Hono {
       enabled: result.value.enabled,
       call: result.value.call === null ? null : wireCall(result.value.call),
     });
-  });
+  };
 
-  app.post("/v1/orders/:orderId/call", async (c) => {
+  const startCall = async (c: Context, accessToken: string | undefined) => {
     c.header("Cache-Control", "no-store");
     if (deps.calls === undefined) return callRejected(c, "CALLS_DISABLED");
     const result = await startOrderCall(deps.calls, {
-      accessToken: bearerTokenFrom(c.req.header("authorization")),
+      accessToken: accessToken,
       orderId: c.req.param("orderId"),
     });
     if (!result.ok) return callRejected(c, result.error);
     return c.json(wireCallSession(result.value), result.value.status === "started" ? 201 : 200);
-  });
+  };
 
-  app.post("/v1/orders/:orderId/call/:callId/answer", async (c) => {
+  const answerCall = async (c: Context, accessToken: string | undefined) => {
     c.header("Cache-Control", "no-store");
     if (deps.calls === undefined) return callRejected(c, "CALLS_DISABLED");
     const result = await answerOrderCall(deps.calls, {
-      accessToken: bearerTokenFrom(c.req.header("authorization")),
+      accessToken: accessToken,
       orderId: c.req.param("orderId"),
       callId: c.req.param("callId"),
     });
     if (!result.ok) return callRejected(c, result.error);
     return c.json(wireCallSession(result.value));
-  });
+  };
 
-  app.post("/v1/orders/:orderId/call/:callId/end", async (c) => {
+  const endCall = async (c: Context, accessToken: string | undefined) => {
     if (deps.calls === undefined) return callRejected(c, "CALLS_DISABLED");
     const body = await readJson(c);
     if (body === "TOO_LARGE") return c.json({ ok: false, error: "PAYLOAD_TOO_LARGE" }, 413);
@@ -437,14 +442,61 @@ export function createOrderChatRoutes(deps: OrderChatRouteDependencies): Hono {
         ? (body as Record<string, unknown>).reason
         : undefined;
     const result = await endOrderCall(deps.calls, {
-      accessToken: bearerTokenFrom(c.req.header("authorization")),
+      accessToken: accessToken,
       orderId: c.req.param("orderId"),
       callId: c.req.param("callId"),
       reason,
     });
     if (!result.ok) return callRejected(c, result.error);
     return c.json({ ok: true, status: "ended", call: wireCall(result.value.call) });
-  });
+  };
 
+  return {
+    readChat,
+    postMedia,
+    readAttachment,
+    postMessage,
+    deleteMessage,
+    markRead,
+    readCall,
+    startCall,
+    answerCall,
+    endCall,
+  };
+}
+
+export function createOrderChatRoutes(deps: OrderChatRouteDependencies): Hono {
+  const app = new Hono();
+  const h = orderChatHandlers(deps);
+  app.get("/v1/orders/:orderId/chat", (c) =>
+    h.readChat(c, bearerTokenFrom(c.req.header("authorization"))),
+  );
+  app.post("/v1/orders/:orderId/chat/media", (c) =>
+    h.postMedia(c, bearerTokenFrom(c.req.header("authorization"))),
+  );
+  app.get("/v1/orders/:orderId/chat/attachments/:attachmentId", (c) =>
+    h.readAttachment(c, bearerTokenFrom(c.req.header("authorization"))),
+  );
+  app.post("/v1/orders/:orderId/chat/messages", (c) =>
+    h.postMessage(c, bearerTokenFrom(c.req.header("authorization"))),
+  );
+  app.delete("/v1/orders/:orderId/chat/messages/:messageId", (c) =>
+    h.deleteMessage(c, bearerTokenFrom(c.req.header("authorization"))),
+  );
+  app.post("/v1/orders/:orderId/chat/read", (c) =>
+    h.markRead(c, bearerTokenFrom(c.req.header("authorization"))),
+  );
+  app.get("/v1/orders/:orderId/call", (c) =>
+    h.readCall(c, bearerTokenFrom(c.req.header("authorization"))),
+  );
+  app.post("/v1/orders/:orderId/call", (c) =>
+    h.startCall(c, bearerTokenFrom(c.req.header("authorization"))),
+  );
+  app.post("/v1/orders/:orderId/call/:callId/answer", (c) =>
+    h.answerCall(c, bearerTokenFrom(c.req.header("authorization"))),
+  );
+  app.post("/v1/orders/:orderId/call/:callId/end", (c) =>
+    h.endCall(c, bearerTokenFrom(c.req.header("authorization"))),
+  );
   return app;
 }

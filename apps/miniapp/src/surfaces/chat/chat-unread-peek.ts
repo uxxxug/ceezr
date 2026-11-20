@@ -58,14 +58,20 @@ export function useChatUnread(
         .catch(() => {});
     };
     ask();
-    const timer = setInterval(ask, intervalMs);
+    // سلسلةُ مؤقّتاتٍ لا `setInterval` (F1-07): لا تتراكمُ النداءاتُ إن أبطأت الشبكة.
+    let timer: ReturnType<typeof setTimeout>;
+    const next = () => {
+      ask();
+      timer = setTimeout(next, intervalMs);
+    };
+    timer = setTimeout(next, intervalMs);
     const onVisible = () => {
       if (document.visibilityState === "visible") ask();
     };
     document.addEventListener("visibilitychange", onVisible);
     return () => {
       alive = false;
-      clearInterval(timer);
+      clearTimeout(timer);
       document.removeEventListener("visibilitychange", onVisible);
     };
   }, [orderId, peek, intervalMs]);

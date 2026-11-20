@@ -45,6 +45,10 @@ export interface DriverAccountScreenProps extends Omit<AccountRightsProps, "view
   readonly onOpenSubscription?: () => void;
   /** `WR-46`: «حصيلتي» (كانت تبويباً) — موضعَ «إحالاتي» القديمِ. */
   readonly onOpenActivity?: () => void;
+  /** `WR-55` (ADR 0317) — «عملائي»: من أضافَني إلى مفضّلتِه، ومحادثاتُهم. */
+  readonly onOpenClients?: () => void;
+  /** `WR-55` — «العودة إلى تيليجرام»: يُغلِقُ التطبيقَ صراحةً. */
+  readonly onBackToTelegram?: () => void;
 }
 
 export function AccountScreen({
@@ -52,10 +56,18 @@ export function AccountScreen({
   onOpenVehicle,
   onOpenSubscription,
   onOpenActivity,
+  onOpenClients,
+  onBackToTelegram,
   ...props
 }: DriverAccountScreenProps) {
   const t = miniAppTranslator(props.language ?? MINIAPP_DEFAULT_LANGUAGE);
   const links = [
+    {
+      key: "clients",
+      glyph: "people",
+      label: t("driver.account.work.clients"),
+      onOpen: onOpenClients,
+    },
     {
       key: "documents",
       glyph: "file",
@@ -81,6 +93,12 @@ export function AccountScreen({
       label: t("driver.account.work.activity"),
       onOpen: onOpenActivity,
     },
+    {
+      key: "telegram",
+      glyph: "telegram",
+      label: t("driver.account.backToTelegram"),
+      onOpen: onBackToTelegram,
+    },
   ].filter((link): link is typeof link & { onOpen: () => void } => link.onOpen !== undefined);
   const header =
     links.length === 0 ? undefined : (
@@ -91,7 +109,7 @@ export function AccountScreen({
               <Glyph name={link.glyph as GlyphName} />
             </span>
             <span className="ac__link-label">{link.label}</span>
-            <IconChevron className="ac__link-chevron" />
+            {link.key === "telegram" ? null : <IconChevron className="ac__link-chevron" />}
           </button>
         ))}
       </nav>

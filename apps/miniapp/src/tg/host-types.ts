@@ -183,6 +183,9 @@ export type TelegramHostExtras = {
   addToHomeScreen?: () => unknown;
   checkHomeScreenStatus?: (callback?: (status: string) => void) => unknown;
 
+  /** Bot API 7.7 — `WR-55`: يمنعُ سحبَ الإغلاقِ العموديِّ فلا يخرجُ المستخدمُ خطأً. */
+  disableVerticalSwipes?: () => unknown;
+  enableVerticalSwipes?: () => unknown;
   enableClosingConfirmation?: () => unknown;
   disableClosingConfirmation?: () => unknown;
 };

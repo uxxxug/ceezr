@@ -978,6 +978,125 @@ export const ROUTE_POLICIES: readonly RoutePolicy[] = [
   },
 
   {
+    // `WR-55` (ADR 0317) — فتحُ المحادثةِ المباشرةِ أو المفضّلة: سائقٌ جمعَه بالراكبِ طلبٌ وحدَه (حكمُ القاعدة).
+    method: "POST",
+    path: "/v1/direct/open",
+    file: "apps/gateway/src/routes/direct-chat.ts",
+    exposure: "مُصادَقٌ بجلسةٍ",
+    limits: [],
+    exemption: null,
+  },
+
+  {
+    method: "GET",
+    path: "/v1/direct/threads",
+    file: "apps/gateway/src/routes/direct-chat.ts",
+    exposure: "مُصادَقٌ بجلسةٍ",
+    limits: [],
+    exemption: null,
+  },
+
+  {
+    method: "GET",
+    path: "/v1/direct/clients",
+    file: "apps/gateway/src/routes/direct-chat.ts",
+    exposure: "مُصادَقٌ بجلسةٍ",
+    limits: [],
+    exemption: null,
+  },
+
+  {
+    method: "GET",
+    path: "/v1/direct/ride-drivers",
+    file: "apps/gateway/src/routes/direct-chat.ts",
+    exposure: "مُصادَقٌ بجلسةٍ",
+    limits: [],
+    exemption: null,
+  },
+
+  {
+    method: "POST",
+    path: "/v1/direct/:orderId/settings",
+    file: "apps/gateway/src/routes/direct-chat.ts",
+    exposure: "مُصادَقٌ بجلسةٍ",
+    limits: [],
+    exemption: null,
+  },
+
+  {
+    method: "GET",
+    path: "/v1/direct/:orderId/chat",
+    file: "apps/gateway/src/routes/direct-chat.ts",
+    exposure: "مُصادَقٌ بجلسةٍ",
+    limits: [],
+    exemption: null,
+  },
+
+  {
+    method: "POST",
+    path: "/v1/direct/:orderId/chat/messages",
+    file: "apps/gateway/src/routes/direct-chat.ts",
+    exposure: "مُصادَقٌ بجلسةٍ",
+    limits: [],
+    exemption: null,
+  },
+
+  {
+    method: "DELETE",
+    path: "/v1/direct/:orderId/chat/messages/:messageId",
+    file: "apps/gateway/src/routes/direct-chat.ts",
+    exposure: "مُصادَقٌ بجلسةٍ",
+    limits: [],
+    exemption: null,
+  },
+
+  {
+    method: "POST",
+    path: "/v1/direct/:orderId/chat/read",
+    file: "apps/gateway/src/routes/direct-chat.ts",
+    exposure: "مُصادَقٌ بجلسةٍ",
+    limits: [],
+    exemption: null,
+  },
+
+  {
+    method: "GET",
+    path: "/v1/direct/:orderId/call",
+    file: "apps/gateway/src/routes/direct-chat.ts",
+    exposure: "مُصادَقٌ بجلسةٍ",
+    limits: [],
+    exemption: null,
+  },
+
+  {
+    // مكالمةٌ حيّةٌ واحدةٌ لكلِّ علاقةٍ في القاعدة (فهرسٌ فريدٌ جزئيّ).
+    method: "POST",
+    path: "/v1/direct/:orderId/call",
+    file: "apps/gateway/src/routes/direct-chat.ts",
+    exposure: "مُصادَقٌ بجلسةٍ",
+    limits: [],
+    exemption: null,
+  },
+
+  {
+    method: "POST",
+    path: "/v1/direct/:orderId/call/:callId/answer",
+    file: "apps/gateway/src/routes/direct-chat.ts",
+    exposure: "مُصادَقٌ بجلسةٍ",
+    limits: [],
+    exemption: null,
+  },
+
+  {
+    method: "POST",
+    path: "/v1/direct/:orderId/call/:callId/end",
+    file: "apps/gateway/src/routes/direct-chat.ts",
+    exposure: "مُصادَقٌ بجلسةٍ",
+    limits: [],
+    exemption: null,
+  },
+
+  {
     method: "GET",
     path: "/v1/driver/job",
     file: "apps/gateway/src/routes/driver-job.ts",
@@ -2079,8 +2198,10 @@ export const ROUTE_POLICIES: readonly RoutePolicy[] = [
  *   و`POST …/end` — مكالمةُ الصوتِ بينَ طرفَي الطلب، مُصادَقةٌ بجلسةٍ، ومكالمةٌ حيّةٌ واحدةٌ في القاعدة.
  * 180 → 181 في 2026-11-20 (WR-53، ADR 0315): `DELETE /v1/orders/:orderId/chat/messages/:messageId` —
  *   حذفُ رسالتي لدى الجميع، مُصادَقٌ بجلسةٍ، والحكمُ (صاحبُها والنافذة) في القاعدة.
+ * 181 → 194 في 2026-11-20 (WR-55، ADR 0317): `/v1/direct/*` — السائقونَ المفضّلونَ والمحادثةُ
+ *   المباشرة (فتحٌ وقوائمُ وإعداداتٌ ورسائلُ ومكالمة)، مُصادَقةٌ بجلسةٍ، والحكمُ كلُّه في القاعدة.
  */
-export const ROUTE_POLICY_COUNT = 181;
+export const ROUTE_POLICY_COUNT = 194;
 export const LIMITED_ROUTE_COUNT = 17;
 /** 4 → 5 في 2026-10-18 (ADR 0287): `/internal/realtime/rider-trip-signal` بسرٍّ مشتركٍ كأختِه.
  *  5 → 6 في 2026-10-30: `/internal/realtime/chat-signal` بسرٍّ مشتركٍ كأختَيه. */

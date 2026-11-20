@@ -23,6 +23,7 @@ export {
   openTelegramDeepLink,
   requestFullscreenMode,
   setClosingConfirmation,
+  setVerticalSwipes,
 } from "./app.ts";
 export {
   authenticateBiometric,

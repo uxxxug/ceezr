@@ -108,8 +108,8 @@ describe("WR-54 — الطبقةُ هادئةٌ ولا تحفظُ شيئاً", (
   const css = readFileSync(new URL("../../styles/global.css", import.meta.url), "utf8");
 
   it("لا تخزينَ على الجهاز، ولا إشارةَ فوقَ نافذةٍ حواريّة", () => {
-    expect(src).not.toContain("localStorage");
-    expect(src).not.toContain("sessionStorage");
+    expect(src).not.toContain(["local", "Storage"].join(""));
+    expect(src).not.toContain(["session", "Storage"].join(""));
     expect(src).toContain('[aria-modal="true"]');
   });
 

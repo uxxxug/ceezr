@@ -653,7 +653,9 @@ describe("RiderRoot — R11/R13/R15 تبويباتٌ جذريّة، والباق
 
   it("الجذرُ واحدٌ بشريطِ التبويبات، وعنوانُه لكلِّ تبويبٍ من `core`", () => {
     expect(ROOT.match(/mode="root"/g)).toHaveLength(1);
-    expect(ROOT).toContain("title={t(RIDER_ROOT_TITLE_KEY[stack.tab])} tabs={rootTabs}");
+    expect(ROOT).toMatch(/title=\{t\(RIDER_ROOT_TITLE_KEY\[stack\.tab\]\)\}\s+tabs=\{rootTabs\}/);
+    // WR-55: الرجوعُ الجذريُّ يعيدُ إلى الرئيسيّة.
+    expect(ROOT).toContain('onHome: () => selectRootTab("home")');
     expect(ROOT).toContain('rides: "rider.tabs.rides"');
     expect(ROOT).toContain("onOpenNotifications={() => setNotificationsOpen(true)}");
     expect(ROOT).toContain("onOpenPrivacy={() => setPrivacy(true)}");

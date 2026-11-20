@@ -81,10 +81,18 @@ import {
 } from "../../../packages/infrastructure/identity/telegram-init-data.ts";
 import { createViewerAccountReader } from "../../../packages/infrastructure/identity/viewer-account.ts";
 import { createViewerAccountLanguageWriter } from "../../../packages/infrastructure/identity/viewer-language.ts";
-import { createOrderCallStore } from "../../../packages/infrastructure/messaging/order-call-store.ts";
+import {
+  createDirectChatStore,
+  createRoutingChatStore,
+} from "../../../packages/infrastructure/messaging/direct-chat-store.ts";
+import {
+  createOrderCallStore,
+  DIRECT_CALL_FUNCTIONS,
+} from "../../../packages/infrastructure/messaging/order-call-store.ts";
 import {
   createOrderChatMediaStore,
   createOrderChatStore,
+  DIRECT_CHAT_FUNCTIONS,
 } from "../../../packages/infrastructure/messaging/order-chat-store.ts";
 import {
   createTurnIssuer,
@@ -1492,6 +1500,29 @@ const orderChat =
       };
 
 /**
+ * `WR-55` (ADR 0317) — السائقونَ المفضّلونَ والمحادثةُ المباشرة: معالجاتُ محادثةِ الطلبِ نفسُها
+ * بمخزنِ `*_direct_*` (بلا وسائط)، والمكالمةُ بمفاتيحِها نفسِها، وقوائمُ وإعداداتُ العلاقة.
+ */
+const directChatStore = createOrderChatStore(container.sql, DIRECT_CHAT_FUNCTIONS);
+const directCallStore = createOrderCallStore(container.sql, DIRECT_CALL_FUNCTIONS);
+const chatChannelStore = createRoutingChatStore(orderChatStore, directChatStore);
+const directChat = (() => {
+  if (orderChat === undefined) return undefined;
+  const { media: _media, ...chatBase } = orderChat.chat;
+  return {
+    chat: { ...chatBase, store: directChatStore },
+    calls: { ...orderChat.calls, store: directCallStore },
+    direct: {
+      sessions: orderChat.chat.sessions,
+      store: createDirectChatStore(container.sql),
+      now: () => new Date(),
+      // إعدادٌ أو مفضّلةٌ تغيّرت: «جديدٌ» في الغرفة يكفي ليُعيدَ الطرفانِ القراءة.
+      onChanged: relayChatChanged,
+    },
+  };
+})();
+
+/**
  * تفضيلاتُ الإشعاراتِ (DEC-42) — مسارُ `GET/PUT /v1/me/notification-preferences`.
  * موصولٌ دائمًا في حاويةِ البوّابةِ: القارئُ والكاتبُ على القاعدة، والجلسةُ من
  * التطبيقِ المصغَّرِ. غيابُ `miniappSessionSecret` يُلغي المسارَ كله.
@@ -1957,6 +1988,7 @@ const app = createServer({
   ...(negotiationApp === undefined ? {} : { negotiationApp }),
   ...(driverJob === undefined ? {} : { driverJob }),
   ...(orderChat === undefined ? {} : { orderChat }),
+  ...(directChat === undefined ? {} : { directChat }),
   ...(driverActivity === undefined ? {} : { driverActivity }),
   ...(driverSubscription === undefined ? {} : { driverSubscription }),
   ...(driverSubscriptionInvoice === undefined ? {} : { driverSubscriptionInvoice }),
@@ -2539,7 +2571,8 @@ if (config.miniappSessionSecret !== null) {
       () => Date.now(),
       sessionRevocationStore,
     ),
-    store: orderChatStore,
+    // `WR-55` — الغرفةُ طلبٌ أو علاقةٌ مباشرة: الموجِّهُ يسألُ الطلبَ ثمَّ المباشرة.
+    store: chatChannelStore,
     log,
     // `WR-52` — إشارةُ مكالمةٍ نشأَت ههنا ⇒ النسخُ الأخرى (الطرفُ الآخرُ قد يكونُ متّصلاً بها).
     onCallRelayed: (event) => {

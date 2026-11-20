@@ -113,10 +113,12 @@ describe("مصفوفةُ الهجرةِ — الحالةُ الحاضرةُ في
   // الموجةِ ٠ لأنَّها امتدادٌ لمحضرِ الدعمِ القائمِ (`support_tickets`/`ticket_messages`).
   // ثمَّ من 88 إلى **89** بجدولِ `order_calls` (`WR-52` · ADR 0314)، `NONE` في الموجةِ ٠ لأنَّ
   // مكالمةَ طرفَي المهمّةِ أثرُ تنفيذٍ يملكُه MOVE كأختِها `order_messages`.
+  // ثمَّ من 89 إلى **92** بجداولِ المحادثةِ المباشرة `direct_threads` و`direct_messages` و`direct_calls`
+  // (`WR-55` · ADR 0317)، `NONE` في الموجةِ ٠ لأنَّها امتدادُ محادثةِ المهمّة.
   // والأرقامُ السابقةُ محفوظةٌ لا ممحوّةٌ (`ح-8`).
   it("تغطّي كلَّ جدولٍ في جردِ الحدودِ بلا زيادةٍ", () => {
-    expect(WASLA_MIGRATION_MATRIX.length).toBe(89);
-    expect(new Set(WASLA_MIGRATION_MATRIX.map((e) => e.table)).size).toBe(89);
+    expect(WASLA_MIGRATION_MATRIX.length).toBe(92);
+    expect(new Set(WASLA_MIGRATION_MATRIX.map((e) => e.table)).size).toBe(92);
   });
 
   it("لا مُدخلَ يدّعي تنفيذاً اليومَ — ولا خطّةَ عمودٍ", () => {

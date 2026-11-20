@@ -1775,6 +1775,17 @@ export const ROLLBACK_DECLARATIONS: readonly RollbackDeclaration[] = [
     criticalPath: null,
     documentedIn: null,
   },
+  {
+    migration: "20261120150000_wr_55_favorite_drivers_direct_chat.sql",
+    change: "revoke_function:claim_notification_delivery(0)",
+    why: "الهجرةُ `20261120150000` (`WR-55`، ADR 0317) تُعيدُ تعريفَ `claim_notification_delivery` **بالتوقيعِ نفسِه** ليُغنيَ نوعَ `order_chat_message` حينَ يحملُ `direct_thread_id` من طرفَي المحادثةِ المباشرةِ (معرّفُ المحادثةِ واللغةُ و`order_status = 'direct'`)، وبقيّةُ الفروعِ منسوخةٌ حرفاً بحرف. والسحبُ إعادةُ قفلٍ كما كانَ: لـ`service_role` وحدَها، و`create or replace` لا تُسقِطُ منحاً قائماً. والعودةُ بالكودِ وحدَه: النسخةُ السابقةُ لا تُنشئُ إشعاراتٍ مباشرةً أصلاً، وما بقيَ منها في الطابورِ يُطوى بلا تسليمٍ (`order_status` غيرُ معروفٍ) لا يُرسَلُ خطأً.",
+    breaksPreviousRelease: false,
+    rollbackPath: "code-only",
+    coupledDeploy: false,
+    owner: "منفّذ المستودع",
+    criticalPath: null,
+    documentedIn: null,
+  },
 ];
 
 /**

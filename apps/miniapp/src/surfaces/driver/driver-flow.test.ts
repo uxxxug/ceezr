@@ -274,6 +274,8 @@ describe("العناوينُ والوسوم — من القاموسِ في ال�
       "activity",
       "support",
       "deductionTrace",
+      "clients",
+      "client",
     ] as const;
     expect(Object.keys(DRIVER_TITLE_KEY).sort()).toEqual([...kinds].sort());
     for (const language of MINIAPP_LANGUAGES) {
