@@ -42,6 +42,11 @@ export interface ApiActiveRideDriver {
   /** `null` = لا تقييمَ بعدُ — ولا يُستبدَلُ بصفرٍ ولا بخمسةٍ. */
   readonly ratingAverage: number | null;
   readonly ratingCount: number;
+  /**
+   * `WR-54` (ADR 0316) — أعدادُ رضا الركّاب: `{count, percent, categories: [{tag, count, percent}]}`.
+   * يُقرأُ بـ`readDriverRatingProfile` (النطاق) فلا يُوثَقُ بشكلِه هنا؛ وغيابُه من خادمٍ أقدم = لا تفصيل.
+   */
+  readonly ratingProfile?: unknown;
 }
 
 export type ApiActiveRidePosition =

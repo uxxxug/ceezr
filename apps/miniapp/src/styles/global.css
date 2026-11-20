@@ -1611,6 +1611,136 @@ a.sys__action {
   color: var(--tg-hint-color);
 }
 
+/* `WR-54` (ADR 0316) — نسبةُ رضا الركّاب: شارةٌ مُعبَّأةٌ (اللونُ الدلاليُّ لا يُكتَبُ نصّاً عارياً)،
+   ومؤشّرٌ لكلِّ موضوع. السلوكُ والقيادةُ وحدَهما يأخذانِ الأصفرَ والأحمر. */
+.drp {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  margin-block-start: 0.5rem;
+  color: var(--tg-text-color);
+}
+
+.drp__overall {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0;
+}
+
+.drp__percent {
+  padding: 0.125rem 0.625rem;
+  border-radius: var(--r-pill);
+  background: var(--w-brand-soft);
+  color: var(--tg-text-color);
+  font-size: var(--ui-size-label);
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+.drp__percent--ok {
+  background: var(--ui-ok);
+  color: var(--ui-ok-on);
+}
+
+.drp__percent--warn {
+  background: var(--ui-amber);
+  color: var(--ui-amber-on);
+}
+
+.drp__percent--danger {
+  background: var(--ui-bad);
+  color: var(--ui-bad-on);
+}
+
+.drp__percent--neutral {
+  /* سيارةٌ أو خدمةٌ أو عيّنةٌ صغيرة: لا لونَ خطرٍ (`WR-54`). */
+  background: var(--w-brand-soft);
+}
+
+.drp__caption {
+  color: var(--tg-hint-color);
+  font-size: var(--ui-size-caption);
+}
+
+.drp__cats {
+  display: flex;
+  flex-direction: column;
+  gap: 0.375rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.drp__cat {
+  display: grid;
+  grid-template-columns: minmax(6.5rem, auto) 1fr 2.75rem;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: var(--ui-size-caption);
+}
+
+.drp__cat-name {
+  overflow-wrap: anywhere;
+}
+
+.drp__cat--neutral .drp__meter-fill {
+  background: color-mix(in srgb, var(--tg-hint-color) 70%, transparent);
+}
+
+.drp__cat-value {
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  text-align: end;
+}
+
+.drp__meter {
+  position: relative;
+  block-size: 0.375rem;
+  border-radius: var(--r-pill);
+  background: color-mix(in srgb, var(--tg-hint-color) 22%, transparent);
+  overflow: hidden;
+}
+
+.drp__meter-fill {
+  display: block;
+  block-size: 100%;
+  border-radius: inherit;
+  background: color-mix(in srgb, var(--tg-hint-color) 70%, transparent);
+}
+
+.drp__cat--ok .drp__meter-fill {
+  background: var(--ui-ok);
+}
+
+.drp__cat--warn .drp__meter-fill {
+  background: var(--ui-amber);
+}
+
+.drp__cat--danger .drp__meter-fill {
+  background: var(--ui-bad);
+}
+
+.drp__note {
+  margin: 0;
+  padding: 0.5rem 0.75rem;
+  border-radius: var(--r-md);
+  font-size: var(--ui-size-caption);
+  font-weight: 700;
+}
+
+.drp__note--warn {
+  background: var(--ui-amber);
+  color: var(--ui-amber-on);
+}
+
+.drp__note--danger {
+  background: var(--ui-bad);
+  color: var(--ui-bad-on);
+}
+
 /* الموقعُ وعُمرُه **صندوقٌ واحدٌ**: لا يُنقَلُ أحدُهما بلا الآخرِ (`BUG-001`). */
 .ar__position {
   display: flex;
@@ -1700,6 +1830,19 @@ a.sys__action {
 /* ملخَّصُ الرحلةِ المنتهيةِ وتقييمُها (`F2-07` · `SR-07` · `SR-08`).
    وبابُ الملخَّصِ `.ar__summary` مكتوبٌ ههنا لا في كتلةِ `ar` أعلاه: الإضافةُ
    بالذيلِ، ولا سطرَ سابقٌ يُنقَلُ ولا يُمحى (`ح-1`). */
+
+/* `WR-54` (ADR 0316) — المحادثةُ في رأسِ الرحلةِ ملتصقةً بأعلى الشاشة: لا يُفوِّتُ الراكبُ رسالةً لأنَّها في الأسفل. */
+.ar__chat-dock {
+  position: sticky;
+  inset-block-start: calc(0.25rem + var(--safe-top, 0px));
+  z-index: 4;
+}
+
+.djb__chat-dock {
+  position: sticky;
+  inset-block-start: calc(0.25rem + var(--safe-top, 0px));
+  z-index: 4;
+}
 
 .ar__summary {
   align-self: stretch;
@@ -9366,6 +9509,29 @@ body {
   background: var(--w-brand-soft);
 }
 
+.rh__active-ride--unread {
+  border-color: color-mix(in srgb, var(--ui-brand) 55%, transparent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--ui-brand) 14%, transparent);
+}
+
+.rh__active-ride-unread {
+  display: inline-flex;
+  flex-basis: 100%;
+  align-items: center;
+  gap: 0.4rem;
+  margin: 0;
+  color: var(--tg-text-color);
+  font-size: var(--ui-size-caption);
+  font-weight: 700;
+}
+
+.rh__active-ride-dot {
+  inline-size: 0.6rem;
+  block-size: 0.6rem;
+  border-radius: 50%;
+  background: #e53935;
+}
+
 .rh__active-ride-title {
   margin: 0;
   font-weight: 600;
@@ -10017,33 +10183,6 @@ body {
   min-inline-size: 44px;
   font-size: 1.25rem;
   line-height: 1;
-}
-
-.ocht__menu {
-  position: absolute;
-  inset-block-end: calc(100% + 0.25rem);
-  inset-inline-start: 0;
-  z-index: 5;
-  display: flex;
-  flex-direction: column;
-  min-inline-size: 10rem;
-  padding: 0.25rem;
-  border: 1px solid var(--w-line);
-  border-radius: var(--r-md);
-  background: var(--w-surface);
-  box-shadow: var(--w-shadow);
-}
-
-.ocht__menu-item {
-  min-height: 44px;
-  padding: 0 0.75rem;
-  border: 0;
-  border-radius: var(--r-sm, 6px);
-  background: transparent;
-  color: var(--tg-text-color);
-  font: inherit;
-  text-align: start;
-  cursor: pointer;
 }
 
 .ocht__file {
@@ -11188,12 +11327,6 @@ body {
   color: #fff;
 }
 
-.ocht__menu-item {
-  display: flex;
-  align-items: center;
-  gap: 0.625rem;
-}
-
 .ocht__menu-icon {
   display: grid;
   place-items: center;
@@ -11213,6 +11346,330 @@ body {
 
 .ocht__menu-icon--loc {
   background: #2e9e5b;
+}
+
+/* `WR-54` (ADR 0316) — ورقةُ المرفقاتِ من أسفلِ الغرفة: طبقةٌ فوقَ الحوضِ لا قائمةٌ داخلَه تُقَصّ. */
+.ocht__attach-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 6;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+}
+
+.ocht__attach-sheet {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  max-block-size: 85dvh;
+  padding: 0.5rem 1rem calc(0.75rem + var(--safe-bottom, 0px));
+  border-start-start-radius: 1.25rem;
+  border-start-end-radius: 1.25rem;
+  background: var(--tg-bg-color);
+  box-shadow: 0 -6px 24px color-mix(in srgb, #000 18%, transparent);
+  overflow-y: auto;
+  animation: ocht-sheet-in 160ms ease-out;
+}
+
+.ocht__attach-grip {
+  align-self: center;
+  inline-size: 2.5rem;
+  block-size: 0.25rem;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--tg-hint-color) 45%, transparent);
+}
+
+.ocht__attach-title {
+  margin: 0;
+  color: var(--tg-hint-color);
+  font-size: var(--ui-size-caption);
+  font-weight: 700;
+  text-align: center;
+}
+
+.ocht__attach-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.5rem 0.25rem;
+}
+
+.ocht__attach-option {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.375rem;
+  min-block-size: 88px;
+  padding: 0.5rem 0.25rem;
+  border: 0;
+  border-radius: var(--r-md);
+  background: transparent;
+  color: var(--tg-text-color);
+  font: inherit;
+  cursor: pointer;
+}
+
+.ocht__attach-option:active {
+  background: var(--w-surface);
+}
+
+.ocht__attach-option:focus-visible {
+  outline: 2px solid var(--ui-brand);
+  outline-offset: 2px;
+}
+
+.ocht__attach-option .ocht__menu-icon {
+  inline-size: 52px;
+  block-size: 52px;
+}
+
+.ocht__attach-label {
+  font-size: var(--ui-size-caption);
+  font-weight: 600;
+  line-height: 1.3;
+  text-align: center;
+}
+
+.ocht__attach-cancel {
+  min-block-size: 48px;
+  border: 0;
+  border-radius: var(--r-md);
+  background: var(--w-surface);
+  color: var(--tg-text-color);
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.ocht__menu-icon--camera {
+  background: #1e88e5;
+}
+
+.ocht__menu-icon--record {
+  background: #c62828;
+}
+
+.ocht__menu-icon--file {
+  background: #6d4c41;
+}
+
+/* `WR-54` — الكاميرا داخلَ التطبيق: بملءِ الشاشةِ فوقَ الغرفة. */
+.ocam {
+  position: fixed;
+  inset: 0;
+  z-index: 70;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  background: #000;
+  color: #fff;
+}
+
+.ocam__view {
+  position: absolute;
+  inset: 0;
+  inline-size: 100%;
+  block-size: 100%;
+  object-fit: cover;
+  background: #000;
+}
+
+.ocam__view--mirror {
+  transform: scaleX(-1);
+}
+
+.ocam__top,
+.ocam__bottom {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: calc(0.5rem + var(--safe-top, 0px)) 0.75rem 0.5rem;
+  background: linear-gradient(to bottom, rgb(0 0 0 / 55%), transparent);
+}
+
+.ocam__bottom {
+  justify-content: center;
+  padding: 1.5rem 0.75rem calc(1.5rem + var(--safe-bottom, 0px));
+  background: linear-gradient(to top, rgb(0 0 0 / 60%), transparent);
+}
+
+.ocam__icon {
+  display: grid;
+  place-items: center;
+  inline-size: 44px;
+  block-size: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: rgb(0 0 0 / 35%);
+  color: #fff;
+  cursor: pointer;
+}
+
+.ocam__icon:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.ocam__title,
+.ocam__timer {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.ocam__rec-dot {
+  inline-size: 0.625rem;
+  block-size: 0.625rem;
+  border-radius: 50%;
+  background: #ff3b30;
+  animation: ocam-blink 1s steps(2, start) infinite;
+}
+
+@keyframes ocam-blink {
+  to {
+    visibility: hidden;
+  }
+}
+
+.ocam__status,
+.ocam__failed {
+  position: relative;
+  z-index: 1;
+  margin: auto 1.5rem;
+  padding: 1rem;
+  border-radius: var(--r-md);
+  background: rgb(0 0 0 / 65%);
+  color: #fff;
+  text-align: center;
+}
+
+.ocam__failed {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.ocam__failed p {
+  margin: 0;
+}
+
+.ocam__fallback {
+  min-block-size: 48px;
+  border: 0;
+  border-radius: var(--r-md);
+  background: #fff;
+  color: #000;
+  font: inherit;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.ocam__shutter {
+  display: grid;
+  place-items: center;
+  inline-size: 76px;
+  block-size: 76px;
+  padding: 0;
+  border: 4px solid #fff;
+  border-radius: 50%;
+  background: transparent;
+  cursor: pointer;
+}
+
+.ocam__shutter:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.ocam__shutter-core {
+  inline-size: 58px;
+  block-size: 58px;
+  border-radius: 50%;
+  background: #fff;
+  transition:
+    transform 140ms ease,
+    border-radius 140ms ease;
+}
+
+.ocam__shutter:active:not(:disabled) .ocam__shutter-core {
+  transform: scale(0.9);
+}
+
+.ocam__shutter--video .ocam__shutter-core {
+  background: #ff3b30;
+}
+
+.ocam__shutter--on .ocam__shutter-core {
+  inline-size: 30px;
+  block-size: 30px;
+  border-radius: 6px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ocam__rec-dot {
+    animation: none;
+  }
+}
+
+/* `WR-54` — رسالةٌ لم تُقرأ تُرى على زرِّ المحادثةِ نفسِه: إطارٌ بلونِ العلامةِ وسطرٌ صريحٌ ونقطةٌ تنبض. */
+.ocht--unread {
+  border-color: color-mix(in srgb, var(--ui-brand) 60%, transparent);
+  background: color-mix(in srgb, var(--ui-brand) 9%, var(--w-surface));
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--ui-brand) 14%, transparent);
+}
+
+.ocht__launcher-icon {
+  position: relative;
+}
+
+.ocht__launcher-dot {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-end: 0;
+  inline-size: 0.75rem;
+  block-size: 0.75rem;
+  border: 2px solid var(--w-surface);
+  border-radius: 50%;
+  background: #e53935;
+  animation: ocht-dot-pulse 1.8s ease-out infinite;
+}
+
+@keyframes ocht-dot-pulse {
+  0% {
+    box-shadow: 0 0 0 0 rgb(229 57 53 / 55%);
+  }
+  70% {
+    box-shadow: 0 0 0 8px rgb(229 57 53 / 0%);
+  }
+  100% {
+    box-shadow: 0 0 0 0 rgb(229 57 53 / 0%);
+  }
+}
+
+.ocht__launcher-new {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  color: var(--tg-text-color);
+  font-size: var(--ui-size-caption);
+  font-weight: 800;
+}
+
+.ocht__launcher-new .ocht__launcher-last {
+  color: var(--tg-text-color);
+  font-weight: 500;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ocht__launcher-dot {
+    animation: none;
+  }
 }
 
 /* شريطُ التسجيل: يحلُّ محلَّ الحقلِ وفي الشاشةِ دائمًا. */
@@ -11746,4 +12203,137 @@ body {
 
 .ocht__quote--mine .ocht__quote-who {
   color: var(--ui-info, var(--tg-link-color));
+}
+
+/*
+ * `WR-54` (ADR 0316) — السهمُ الذكيُّ الهادئ (`QuietGuide`): حلقةٌ خفيفةٌ وسهمٌ صغيرٌ وسطرٌ قصير
+ * حولَ ما ينتظرُ المستخدم، و«سهمٌ خفيٌّ» شفّافٌ عندَ الحافّةِ للهدفِ خارجَ الشاشة. لا يحجبُ اللمس.
+ */
+.qg {
+  position: fixed;
+  inset: 0;
+  z-index: 45;
+  pointer-events: none;
+}
+
+.qg__ring {
+  position: fixed;
+  border-radius: var(--r-md);
+  box-shadow:
+    0 0 0 2px color-mix(in srgb, var(--ui-brand) 55%, transparent),
+    0 0 0 6px color-mix(in srgb, var(--ui-brand) 14%, transparent);
+  animation: qg-breathe 2.4s ease-in-out infinite;
+}
+
+.qg__arrow {
+  position: fixed;
+  inline-size: 0;
+  block-size: 0;
+  border-inline: 7px solid transparent;
+  transform: translateX(-50%);
+  animation: qg-fade 280ms ease-out both;
+}
+
+.qg__arrow--down {
+  margin-block-start: -9px;
+  border-block-start: 8px solid var(--tg-text-color);
+}
+
+.qg__arrow--up {
+  margin-block-start: 1px;
+  border-block-end: 8px solid var(--tg-text-color);
+}
+
+.qg__cue {
+  position: fixed;
+  margin: 0;
+  padding: 0.45rem 0.75rem;
+  border-radius: var(--r-md);
+  background: var(--tg-text-color);
+  color: var(--tg-bg-color);
+  font-size: var(--ui-size-caption);
+  font-weight: 600;
+  line-height: 1.4;
+  text-align: center;
+  box-shadow: 0 4px 14px color-mix(in srgb, #000 18%, transparent);
+  animation: qg-fade 280ms ease-out both;
+}
+
+.qg__cue--above {
+  transform: translate(-50%, calc(-100% - 9px));
+}
+
+.qg__cue--below {
+  transform: translate(-50%, 9px);
+}
+
+.qg-edge {
+  position: fixed;
+  inset-inline-end: 0.75rem;
+  z-index: 45;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  max-inline-size: min(72vw, 280px);
+  min-block-size: 40px;
+  padding: 0.35rem 0.75rem;
+  border: 1px solid color-mix(in srgb, var(--ui-brand) 35%, transparent);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--tg-bg-color) 88%, transparent);
+  color: var(--tg-text-color);
+  font: inherit;
+  font-size: var(--ui-size-caption);
+  font-weight: 600;
+  box-shadow: 0 2px 10px color-mix(in srgb, #000 12%, transparent);
+  backdrop-filter: blur(6px);
+  cursor: pointer;
+  animation: qg-fade 320ms ease-out both;
+}
+
+.qg-edge--up {
+  inset-block-start: calc(0.75rem + var(--safe-top, 0px));
+}
+
+.qg-edge--down {
+  inset-block-end: calc(4.5rem + var(--safe-bottom, 0px));
+}
+
+.qg-edge__arrow {
+  display: inline-grid;
+  place-items: center;
+  color: var(--tg-text-color);
+}
+
+.qg-edge__label {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+@keyframes qg-breathe {
+  0%,
+  100% {
+    opacity: 0.55;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+@keyframes qg-fade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .qg__ring,
+  .qg__arrow,
+  .qg__cue,
+  .qg-edge {
+    animation: none;
+  }
 }

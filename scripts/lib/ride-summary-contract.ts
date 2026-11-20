@@ -68,6 +68,12 @@ export const SURFACE_FILES: readonly string[] = [
 
 export const SUMMARY_SQL_FILE =
   "supabase/migrations/20260914010000_f2_07_ride_summary_and_rating_tags.sql";
+/**
+ * `WR-54` (ADR 0316) — آخرُ هجرةٍ تُعرِّفُ مُعجَمَ الوسوم. المُعجَمُ يتّسعُ بهجرةٍ جديدةٍ لا بتعديلِ
+ * القديمة، فالمقابلةُ تكونُ معَ **أحدثِ** تعريفٍ.
+ */
+export const TAG_VOCABULARY_SQL_FILE =
+  "supabase/migrations/20261120120000_wr_54_driver_rating_profile.sql";
 export const DOMAIN_FILE = "packages/domain/transport/ride-summary.ts";
 export const VIEW_FILE = "apps/miniapp/src/surfaces/rider/summary/ride-summary-view.ts";
 export const TRANSLATION_FILES: Readonly<Record<string, string>> = {
@@ -238,6 +244,8 @@ export interface RideSummaryContractInput {
   readonly surface: Readonly<Record<string, string>>;
   /** نصُّ هجرةِ الملخَّصِ والوسومِ كما هوَ. */
   readonly sql: string;
+  /** `WR-54` — نصُّ أحدثِ هجرةٍ تُعرِّفُ المُعجَم؛ غيابُه يعني أنَّ `sql` هوَ الأحدث. */
+  readonly tagSql?: string;
   /** نصُّ مِلفِّ النطاقِ كما هوَ. */
   readonly domain: string;
   /** نصُّ نموذجِ العرضِ **بلا تعليقاتٍ**. */
@@ -412,17 +420,16 @@ export function tagLexiconProblems(input: RideSummaryContractInput): readonly st
     problems.push(`${DOMAIN_FILE}: لم تُقرأْ «RATING_TAGS» — القاعدةُ لا تمرُّ بقائمةٍ فارغةٍ.`);
     return problems;
   }
-  const vocabularies = sqlTagVocabularies(input.sql);
+  const tagFile = input.tagSql === undefined ? SUMMARY_SQL_FILE : TAG_VOCABULARY_SQL_FILE;
+  const vocabularies = sqlTagVocabularies(input.tagSql ?? input.sql);
   if (vocabularies.length === 0) {
-    problems.push(
-      `${SUMMARY_SQL_FILE}: لم يُقرأْ مُعجَمُ وسومٍ واحدٌ في الهجرةِ — والقاعدةُ لا تمرُّ بقائمةٍ فارغةٍ.`,
-    );
+    problems.push(`${tagFile}: لم يُقرأْ مُعجَمُ وسومٍ واحدٌ في الهجرةِ — والقاعدةُ لا تمرُّ بقائمةٍ فارغةٍ.`);
     return problems;
   }
   for (const [index, vocabulary] of vocabularies.entries()) {
     if (vocabulary.join(",") !== domainTags.join(",")) {
       problems.push(
-        `${SUMMARY_SQL_FILE}: المُعجَمُ رقمُ ${index + 1} «${vocabulary.join(", ")}» ` +
+        `${tagFile}: المُعجَمُ رقمُ ${index + 1} «${vocabulary.join(", ")}» ` +
           `يفترقُ عن مُعجَمِ النطاقِ «${domainTags.join(", ")}».`,
       );
     }

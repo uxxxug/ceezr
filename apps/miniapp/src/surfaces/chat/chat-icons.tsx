@@ -221,3 +221,47 @@ export function TicksIcon({ seen }: { readonly seen: boolean }) {
     </svg>
   );
 }
+
+/** `WR-54` — الكاميرا (التقاطُ صورة). */
+export function CameraIcon() {
+  return (
+    <Icon size={22}>
+      <path d="M4 8h3l2-3h6l2 3h3a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z" />
+      <circle cx="12" cy="13.5" r="3.5" />
+    </Icon>
+  );
+}
+
+/** `WR-54` — تصويرُ مقطع: كاميرا فيديو بنقطةِ تسجيل. */
+export function RecordVideoIcon() {
+  return (
+    <Icon size={22}>
+      <rect x="2" y="6" width="14" height="12" rx="2.5" />
+      <path d="m22 8-6 4 6 4z" />
+      <circle cx="9" cy="12" r="2" fill="currentColor" />
+    </Icon>
+  );
+}
+
+/** `WR-54` — ملفٌّ من الجهاز. */
+export function FileIcon() {
+  return (
+    <Icon size={22}>
+      <path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z" />
+      <path d="M14 3v5h5" />
+    </Icon>
+  );
+}
+
+/** `WR-54` — تبديلُ الكاميرا الأماميّةِ والخلفيّة. */
+export function SwitchCameraIcon() {
+  return (
+    <Icon size={24}>
+      <path d="M4 8h3l2-3h6l2 3h3a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z" />
+      <path d="M9 13a3 3 0 0 1 5.2-2" />
+      <path d="M15 13a3 3 0 0 1-5.2 2" />
+      <path d="m14.5 9.5.2 1.7-1.7.2" />
+      <path d="m9.5 16.5-.2-1.7 1.7-.2" />
+    </Icon>
+  );
+}

@@ -28,13 +28,14 @@ import {
 } from "../../packages/domain/transport/ride-summary.ts";
 
 describe("مُعجَمُ الوسومِ", () => {
-  it("خمسةُ وسومٍ معدودةٍ لا تُخترَعُ في السطحِ", () => {
+  it("ستّةُ وسومٍ معدودةٍ لا تُخترَعُ في السطحِ", () => {
     expect(RATING_TAGS).toEqual([
       "cleanliness",
       "politeness",
       "route_adherence",
       "punctuality",
       "driving_safety",
+      "vehicle_condition",
     ]);
   });
 

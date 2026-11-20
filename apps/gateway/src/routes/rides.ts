@@ -563,6 +563,19 @@ export function createRidesRoutes(deps: RidesRouteDependencies): Hono {
               // `null` = لا تقييمَ بعدُ، ولا يُستبدَلُ برقمٍ افتراضيٍّ.
               ratingAverage: driver.ratingAverage,
               ratingCount: driver.ratingCount,
+              // `WR-54` (ADR 0316) — أعدادٌ لا ألوان: الدلالةُ يقرّرُها النطاقُ في العرض.
+              ratingProfile:
+                driver.ratingProfile === undefined || driver.ratingProfile === null
+                  ? null
+                  : {
+                      count: driver.ratingProfile.count,
+                      percent: driver.ratingProfile.percent,
+                      categories: driver.ratingProfile.categories.map((c) => ({
+                        tag: c.tag,
+                        count: c.count,
+                        percent: c.percent,
+                      })),
+                    },
             },
       position:
         position === null

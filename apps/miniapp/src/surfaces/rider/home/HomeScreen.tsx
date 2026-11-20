@@ -67,6 +67,7 @@ const readFreshDeviceFixDeferred = (): Promise<DeviceFixResult> =>
   import("../destination/device-fix.ts").then((m) => m.readFreshDeviceFix());
 
 import { GuideArrow } from "../../../system/ui/GuideArrow.tsx";
+import { type UnreadPeek, useChatUnread } from "../../chat/chat-unread-peek.ts";
 import { homeGuideStep } from "../guide-steps.ts";
 import { SosEntry } from "../sos/SosEntry.tsx";
 import { fetchActiveRideId } from "./active-ride.ts";
@@ -177,6 +178,8 @@ export interface HomeScreenProps {
   readonly onContinueRide?: (orderId: string) => void;
   /** يُحقَنُ للاختبار؛ الافتراضيُّ أحدثُ صفٍّ في السجلِّ (`active-ride.ts`). */
   readonly loadActiveRide?: () => Promise<string | null>;
+  /** `WR-54` — سؤالُ «رسائلُ لم تُقرأ» لبطاقةِ الرحلةِ القائمة (للاختبار؛ الافتراضيُّ الخادم). */
+  readonly peekUnread?: UnreadPeek;
   readonly initialLanguage?: MiniAppLanguage;
   readonly showTitle?: boolean;
   /** اسمُ المزوّدِ المُهيَّأِ فعلاً؛ `"none"` تعني: قُلِ الحدَّ ولا ترسمْ. */
@@ -235,6 +238,7 @@ export function HomeScreen({
   onOpenSos,
   onContinueRide,
   loadActiveRide = fetchActiveRideId,
+  peekUnread,
   initialLanguage = MINIAPP_DEFAULT_LANGUAGE,
   showTitle = true,
   mapProvider = "none",
@@ -295,16 +299,37 @@ export function HomeScreen({
       })
       .catch(() => {});
   }, [onContinueRide, loadActiveRide]);
+  // `WR-54` (ADR 0316): رسالةٌ من السائقِ تُرى على البطاقةِ نفسِها لا في الإشعارِ وحدَه.
+  const rideUnread = useChatUnread(onContinueRide === undefined ? null : activeRideId, peekUnread);
   const activeRideCard =
     activeRideId === null || onContinueRide === undefined ? null : (
-      <div className="rh__active-ride" role="status">
+      <div
+        className={`rh__active-ride${rideUnread > 0 ? " rh__active-ride--unread" : ""}`}
+        role="status"
+      >
         <p className="rh__active-ride-title">{t("rider.home.activeRide.title")}</p>
+        {rideUnread > 0 ? (
+          <p className="rh__active-ride-unread">
+            <span className="rh__active-ride-dot" aria-hidden="true" />
+            {t("rider.home.activeRide.unread").replace("{count}", String(rideUnread))}
+          </p>
+        ) : null}
         <button
           type="button"
           className="rh__active-ride-continue"
           onClick={() => onContinueRide(activeRideId)}
+          data-nudge={`home-ride-${activeRideId}`}
+          data-nudge-kind="attention"
+          data-nudge-delay={rideUnread > 0 ? "4000" : "20000"}
+          data-nudge-label={
+            rideUnread > 0
+              ? t("rider.home.activeRide.unreadNudge")
+              : t("rider.home.activeRide.continueNudge")
+          }
         >
-          {t("rider.home.activeRide.continue")}
+          {rideUnread > 0
+            ? t("rider.home.activeRide.openChat")
+            : t("rider.home.activeRide.continue")}
         </button>
       </div>
     );

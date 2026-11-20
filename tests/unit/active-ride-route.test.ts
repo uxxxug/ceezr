@@ -182,6 +182,8 @@ describe("لقطةُ الرحلةِ النشطةِ — الحمولةُ", () => 
       plateNumber: "ABC 1234",
       ratingAverage: 4.7,
       ratingCount: 31,
+      // `WR-54` — مخزنٌ أقدمُ بلا ملفِّ رضا: `null` صريحٌ لا نسبةٌ مُختلَقة.
+      ratingProfile: null,
     });
   });
 

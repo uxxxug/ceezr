@@ -1063,6 +1063,10 @@ export function RequestForm({
                 type="button"
                 className="qt__submit"
                 disabled={chosen === null || manualPickup === null || sending}
+                data-nudge="rider-quote-submit"
+                data-nudge-kind="step"
+                data-nudge-delay="25000"
+                data-nudge-label={t("guide.nudge.sendRequest")}
                 aria-busy={sending}
                 onClick={submit}
               >

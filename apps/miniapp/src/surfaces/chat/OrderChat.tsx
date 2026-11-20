@@ -37,6 +37,7 @@ import { useBackOverride } from "../../shell/ScreenFrame.tsx";
 import { hapticImpact, openExternalLink } from "../../tg/index.ts";
 import { type DeviceFixResult, readFreshDeviceFix } from "../rider/destination/device-fix.ts";
 import { type AttentionSource, DOCUMENT_ATTENTION, useAttention } from "./attention.ts";
+import { ChatCamera, type ChatCameraLabels } from "./ChatCamera.tsx";
 import {
   ChatImage,
   type ChatMediaLabels,
@@ -46,17 +47,21 @@ import {
   probeVideo,
 } from "./ChatMedia.tsx";
 import type { CallPeerPorts } from "./call-peer.ts";
+import { cameraSupported, videoRecordingSupported } from "./chat-camera.ts";
 import {
   AttachIcon,
   BackIcon,
   BlockedIcon,
+  CameraIcon,
   ChevronDownIcon,
   CloseIcon,
   CopyIcon,
+  FileIcon,
   ImageIcon,
   MicIcon,
   PhoneIcon,
   PinIcon,
+  RecordVideoIcon,
   ReplyIcon,
   SendIcon,
   StopIcon,
@@ -221,6 +226,28 @@ export interface ChatActionLabels {
   readonly speed: string;
   readonly jumpDown: string;
   readonly caption: string;
+  /** `WR-54` (ADR 0316) — ورقةُ المرفقاتِ والكاميرا، وتنبيهُ «رسالةٌ جديدة» على الزرّ. */
+  readonly attachTitle: string;
+  readonly cameraPhoto: string;
+  readonly cameraVideo: string;
+  readonly galleryImage: string;
+  readonly galleryVideo: string;
+  readonly deviceFile: string;
+  readonly cameraTitle: string;
+  readonly cameraClose: string;
+  readonly switchCamera: string;
+  readonly takePhoto: string;
+  readonly startVideo: string;
+  readonly stopVideo: string;
+  readonly cameraStarting: string;
+  readonly cameraDenied: string;
+  readonly cameraUnsupported: string;
+  readonly cameraNoDevice: string;
+  readonly cameraFailed: string;
+  readonly useSystemCamera: string;
+  /** «{count}» يُستبدَلُ بعددِ غيرِ المقروء. */
+  readonly newMessagesCount: string;
+  readonly tapToRead: string;
 }
 
 export const CHAT_ACTION_KEYS = [
@@ -243,6 +270,26 @@ export const CHAT_ACTION_KEYS = [
   "speed",
   "jumpDown",
   "caption",
+  "attachTitle",
+  "cameraPhoto",
+  "cameraVideo",
+  "galleryImage",
+  "galleryVideo",
+  "deviceFile",
+  "cameraTitle",
+  "cameraClose",
+  "switchCamera",
+  "takePhoto",
+  "startVideo",
+  "stopVideo",
+  "cameraStarting",
+  "cameraDenied",
+  "cameraUnsupported",
+  "cameraNoDevice",
+  "cameraFailed",
+  "useSystemCamera",
+  "newMessagesCount",
+  "tapToRead",
 ] as const satisfies readonly (keyof ChatActionLabels)[];
 
 /** يبني نصوصَ `WR-53` من بادئةِ الشاشة (`rider.active.chat.` أو `driver.job.chat.`). */
@@ -296,7 +343,19 @@ type VoiceDraft =
   | { readonly state: "failed"; readonly reason: VoiceStartFailure | "too_short" };
 
 /** ما ينتظرُ إقرارَ السائقِ قبلَ أن يبدأ. */
-type GatedAction = "image" | "voice" | "video" | null;
+type GatedAction = "image" | "voice" | "video" | "camera-photo" | "camera-video" | "file" | null;
+
+/** `WR-54` — أنواعُ «ملفٍّ من الجهاز»: صراحةً لا «كلُّ الصور» — فيفتحُ Android مديرَ الملفّات لا منتقيَ الصور. */
+const DEVICE_FILE_TYPES = [
+  "image/jpeg",
+  "image/png",
+  "image/webp",
+  "image/heic",
+  "image/heif",
+  "video/mp4",
+  "video/webm",
+  "video/quicktime",
+].join(",");
 
 /** `WR-52` — الأنواعُ التي يقبلُها الخادم (`CHAT_MEDIA_LIMITS`)؛ غيرُها يُرفَضُ قبلَ الرفع. */
 export const CHAT_VIDEO_TYPES = ["video/mp4", "video/webm", "video/quicktime"] as const;
@@ -340,6 +399,16 @@ export interface OrderChatProps {
   readonly callPorts?: CallPeerPorts;
   readonly callsSupported?: () => boolean;
   readonly probeVideoFile?: typeof probeVideo;
+  /** `WR-54` — هل تُفتَحُ الكاميرا داخلَ التطبيق (تُستبدَلُ في الاختبار). */
+  readonly canUseCamera?: () => boolean;
+  readonly canRecordVideo?: () => boolean;
+  /** `WR-54` — بثُّ الكاميرا (يُستبدَلُ في الاختبار). */
+  readonly openCameraStream?: (constraints: MediaStreamConstraints) => Promise<MediaStream>;
+  /**
+   * `WR-54` — سطرٌ هادئٌ يُعلَّقُ على زرِّ المحادثةِ حينَ تصلُ رسالةٌ لم تُقرأ، فيلتقطُه الدليلُ
+   * الهادئ (`QuietGuide`) ويشيرُ إليه. غيابُه ⇒ لا إشارة.
+   */
+  readonly nudgeLabel?: string;
 }
 
 const MESSAGE_MAX = 1000;
@@ -739,6 +808,10 @@ export function OrderChat({
   callPorts,
   callsSupported: callsSupportedProbe,
   probeVideoFile = probeVideo,
+  canUseCamera = cameraSupported,
+  canRecordVideo = videoRecordingSupported,
+  openCameraStream,
+  nudgeLabel,
 }: OrderChatProps) {
   const baseId = useId();
   const [open, setOpen] = useState(initiallyOpen);
@@ -752,6 +825,7 @@ export function OrderChat({
   const [videoDraft, setVideoDraft] = useState<VideoDraft>({ state: "idle" });
   const [voiceDraft, setVoiceDraft] = useState<VoiceDraft>({ state: "idle" });
   const [menuOpen, setMenuOpen] = useState(false);
+  const [cameraMode, setCameraMode] = useState<"photo" | "video" | null>(null);
   const [originals, setOriginals] = useState<ReadonlySet<string>>(new Set());
   const [olderState, setOlderState] = useState<"idle" | "loading" | "failed">("idle");
   const [unseenBelow, setUnseenBelow] = useState(0);
@@ -776,6 +850,11 @@ export function OrderChat({
   const inputRef = useRef<HTMLTextAreaElement | null>(null);
   const fileRef = useRef<HTMLInputElement | null>(null);
   const videoFileRef = useRef<HTMLInputElement | null>(null);
+  // `WR-54` — كاميرا النظامِ (بديلٌ) وملفُّ الجهاز.
+  const photoCaptureRef = useRef<HTMLInputElement | null>(null);
+  const videoCaptureRef = useRef<HTMLInputElement | null>(null);
+  const deviceFileRef = useRef<HTMLInputElement | null>(null);
+  const videoOnRef = useRef(false);
   const socketRef = useRef<ChatSocketHandle | null>(null);
   const callListeners = useRef(new Set<CallBusListener>());
   const attended = useAttention(attention);
@@ -1317,6 +1396,10 @@ export function OrderChat({
     const file = event.target.files?.[0];
     event.target.value = "";
     if (file === undefined) return;
+    await takeVideoFile(file);
+  };
+
+  const takeVideoFile = async (file: File) => {
     const media = snapshotRef.current?.media;
     const maxBytes = media?.videoMaxBytes ?? 0;
     const maxMs = media?.videoMaxMs ?? 0;
@@ -1367,6 +1450,71 @@ export function OrderChat({
     setVideoDraft({ state: "idle" });
   };
 
+  /** `WR-54` — الكاميرا: داخلَ التطبيقِ إن أمكن، وإلّا كاميرا النظام بالضغطةِ نفسِها. */
+  const openCamera = (mode: "photo" | "video", acknowledged = false) => {
+    setMenuOpen(false);
+    if (needsSafetyAck && !acknowledged) {
+      setGated(mode === "photo" ? "camera-photo" : "camera-video");
+      return;
+    }
+    const inApp =
+      labels.actions !== undefined && (mode === "photo" ? canUseCamera() : canRecordVideo());
+    if (inApp) {
+      setCameraMode(mode);
+      return;
+    }
+    (mode === "photo" ? photoCaptureRef : videoCaptureRef).current?.click();
+  };
+
+  const pickDeviceFile = (acknowledged = false) => {
+    setMenuOpen(false);
+    if (needsSafetyAck && !acknowledged) {
+      setGated("file");
+      return;
+    }
+    deviceFileRef.current?.click();
+  };
+
+  const onCameraPhoto = (photo: {
+    readonly blob: Blob;
+    readonly width: number;
+    readonly height: number;
+  }) => {
+    setCameraMode(null);
+    setImageDraft({
+      state: "preview",
+      blob: photo.blob,
+      url: objectUrl(photo.blob),
+      width: photo.width,
+      height: photo.height,
+    });
+  };
+
+  const onCameraVideo = (clip: { readonly blob: Blob; readonly durationMs: number }) => {
+    setCameraMode(null);
+    const media = snapshotRef.current?.media;
+    const maxBytes = media?.videoMaxBytes ?? 0;
+    if (maxBytes <= 0 || clip.blob.size > maxBytes) {
+      setVideoDraft({ state: "failed", reason: "too_large" });
+      return;
+    }
+    setVideoDraft({
+      state: "preview",
+      blob: clip.blob,
+      url: objectUrl(clip.blob),
+      durationMs: Math.max(1000, Math.round(clip.durationMs)),
+      width: null,
+      height: null,
+    });
+  };
+
+  /** بديلُ الكاميرا داخلَ التطبيق — من داخلِ ضغطةِ المستخدم. */
+  const cameraFallback = () => {
+    const mode = cameraMode;
+    setCameraMode(null);
+    (mode === "video" ? videoCaptureRef : photoCaptureRef).current?.click();
+  };
+
   const pickImage = () => {
     setMenuOpen(false);
     if (needsSafetyAck) {
@@ -1380,6 +1528,24 @@ export function OrderChat({
     const file = event.target.files?.[0];
     event.target.value = "";
     if (file === undefined) return;
+    await takeImageFile(file);
+  };
+
+  /** `WR-54` — ملفٌّ من الجهاز: يُوجَّهُ بنوعِه إلى مسارِ الصورةِ أو الفيديو. */
+  const onDeviceFile = async (event: ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (file === undefined) return;
+    const type = file.type.toLowerCase();
+    if (type.startsWith("video/")) {
+      if (videoOnRef.current) await takeVideoFile(file);
+      else setVideoDraft({ state: "failed", reason: "unsupported" });
+      return;
+    }
+    await takeImageFile(file);
+  };
+
+  const takeImageFile = async (file: File) => {
     const max = snapshotRef.current?.media.imageMaxBytes ?? 0;
     setImageDraft({ state: "preparing" });
     const prepared = await prepareImage(file, max);
@@ -1511,6 +1677,9 @@ export function OrderChat({
     if (action === "image") fileRef.current?.click();
     if (action === "voice") void startVoice(true);
     if (action === "video") pickVideo(true);
+    if (action === "camera-photo") openCamera("photo", true);
+    if (action === "camera-video") openCamera("video", true);
+    if (action === "file") pickDeviceFile(true);
   };
 
   const toggleOriginal = useCallback(
@@ -1569,7 +1738,18 @@ export function OrderChat({
   });
 
   // `WR-52` — زرُّ رجوعِ تيليجرام يُغلِقُ الغرفةَ أوّلاً ولا يغادرُ الشاشة.
-  const close = useCallback(() => setOpen(false), []);
+  // `WR-54` — والرجوعُ يُغلِقُ الأعلى أوّلاً: الكاميرا، ثمَّ ورقةُ المرفقات، ثمَّ الغرفة.
+  const close = useCallback(() => {
+    if (cameraMode !== null) {
+      setCameraMode(null);
+      return;
+    }
+    if (menuOpen) {
+      setMenuOpen(false);
+      return;
+    }
+    setOpen(false);
+  }, [cameraMode, menuOpen]);
   useBackOverride(open, close);
 
   // الغرفةُ بملءِ الشاشةِ تُرسَمُ في `body` بعدَ التركيب (لا `transform` من الحاضنةِ يحبسُها)،
@@ -1589,6 +1769,7 @@ export function OrderChat({
   const voiceOn = mediaOn && canRecordVoice();
   const videoOn =
     mediaOn && (snapshot?.media.videoMaxBytes ?? 0) > 0 && labels.attachVideo !== undefined;
+  videoOnRef.current = videoOn;
   const composing = voiceDraft.state === "idle" || voiceDraft.state === "failed";
   const showMic = voiceOn && draft.trim().length === 0;
   const recordingElapsed =
@@ -2076,34 +2257,6 @@ export function OrderChat({
               >
                 {mediaOn ? <AttachIcon /> : <PinIcon />}
               </button>
-              {mediaOn && menuOpen ? (
-                <div className="ocht__menu">
-                  <button type="button" className="ocht__menu-item" onClick={pickImage}>
-                    <span className="ocht__menu-icon ocht__menu-icon--image">
-                      <ImageIcon />
-                    </span>
-                    {labels.attachImage}
-                  </button>
-                  {videoOn ? (
-                    <button type="button" className="ocht__menu-item" onClick={() => pickVideo()}>
-                      <span className="ocht__menu-icon ocht__menu-icon--video">
-                        <VideoIcon />
-                      </span>
-                      {labels.attachVideo}
-                    </button>
-                  ) : null}
-                  <button
-                    type="button"
-                    className="ocht__menu-item"
-                    onClick={() => void startLocation()}
-                  >
-                    <span className="ocht__menu-icon ocht__menu-icon--loc">
-                      <PinIcon />
-                    </span>
-                    {labels.shareLocation}
-                  </button>
-                </div>
-              ) : null}
             </div>
             {mediaOn ? (
               <input
@@ -2125,6 +2278,42 @@ export function OrderChat({
                 tabIndex={-1}
                 aria-hidden="true"
                 onChange={(event) => void onVideoFile(event)}
+              />
+            ) : null}
+            {/* `WR-54` — كاميرا النظامِ بديلاً، وملفٌّ من الجهاز. */}
+            {mediaOn ? (
+              <input
+                ref={photoCaptureRef}
+                className="ocht__file"
+                type="file"
+                accept="image/jpeg,image/png,image/webp"
+                capture="environment"
+                tabIndex={-1}
+                aria-hidden="true"
+                onChange={(event) => void onFile(event)}
+              />
+            ) : null}
+            {videoOn ? (
+              <input
+                ref={videoCaptureRef}
+                className="ocht__file"
+                type="file"
+                accept={CHAT_VIDEO_TYPES.join(",")}
+                capture="environment"
+                tabIndex={-1}
+                aria-hidden="true"
+                onChange={(event) => void onVideoFile(event)}
+              />
+            ) : null}
+            {mediaOn ? (
+              <input
+                ref={deviceFileRef}
+                className="ocht__file"
+                type="file"
+                accept={DEVICE_FILE_TYPES}
+                tabIndex={-1}
+                aria-hidden="true"
+                onChange={(event) => void onDeviceFile(event)}
               />
             ) : null}
             <textarea
@@ -2230,6 +2419,131 @@ export function OrderChat({
         </div>
       ) : null}
 
+      {/*
+        `WR-54` (ADR 0316) — ورقةُ المرفقاتِ من أسفلِ الشاشة: كانت قائمةً منسدلةً داخلَ الحوضِ السفليِّ
+        (`overflow-y: auto`) فقُصَّت ولم يظهر منها إلّا طرفُها. صارت طبقةً في الغرفةِ نفسِها فوقَ كلِّ شيء.
+      */}
+      {mediaOn && menuOpen ? (
+        <div className="ocht__attach-layer">
+          <button
+            type="button"
+            className="ocht__actions-backdrop"
+            aria-label={labels.cancel}
+            onClick={() => setMenuOpen(false)}
+          />
+          <div
+            className="ocht__attach-sheet"
+            role="menu"
+            aria-label={acts?.attachTitle ?? labels.attach}
+          >
+            <span className="ocht__attach-grip" aria-hidden="true" />
+            <p className="ocht__attach-title">{acts?.attachTitle ?? labels.attach}</p>
+            <div className="ocht__attach-grid">
+              <button
+                type="button"
+                role="menuitem"
+                className="ocht__attach-option"
+                onClick={() => openCamera("photo")}
+              >
+                <span className="ocht__menu-icon ocht__menu-icon--camera">
+                  <CameraIcon />
+                </span>
+                <span className="ocht__attach-label">
+                  {acts?.cameraPhoto ?? labels.attachImage}
+                </span>
+              </button>
+              {videoOn ? (
+                <button
+                  type="button"
+                  role="menuitem"
+                  className="ocht__attach-option"
+                  onClick={() => openCamera("video")}
+                >
+                  <span className="ocht__menu-icon ocht__menu-icon--record">
+                    <RecordVideoIcon />
+                  </span>
+                  <span className="ocht__attach-label">
+                    {acts?.cameraVideo ?? labels.attachVideo}
+                  </span>
+                </button>
+              ) : null}
+              <button
+                type="button"
+                role="menuitem"
+                className="ocht__attach-option"
+                onClick={pickImage}
+              >
+                <span className="ocht__menu-icon ocht__menu-icon--image">
+                  <ImageIcon />
+                </span>
+                <span className="ocht__attach-label">
+                  {acts?.galleryImage ?? labels.attachImage}
+                </span>
+              </button>
+              {videoOn ? (
+                <button
+                  type="button"
+                  role="menuitem"
+                  className="ocht__attach-option"
+                  onClick={() => pickVideo()}
+                >
+                  <span className="ocht__menu-icon ocht__menu-icon--video">
+                    <VideoIcon />
+                  </span>
+                  <span className="ocht__attach-label">
+                    {acts?.galleryVideo ?? labels.attachVideo}
+                  </span>
+                </button>
+              ) : null}
+              <button
+                type="button"
+                role="menuitem"
+                className="ocht__attach-option"
+                onClick={() => pickDeviceFile()}
+              >
+                <span className="ocht__menu-icon ocht__menu-icon--file">
+                  <FileIcon />
+                </span>
+                <span className="ocht__attach-label">{acts?.deviceFile ?? labels.attach}</span>
+              </button>
+              <button
+                type="button"
+                role="menuitem"
+                className="ocht__attach-option"
+                onClick={() => void startLocation()}
+              >
+                <span className="ocht__menu-icon ocht__menu-icon--loc">
+                  <PinIcon />
+                </span>
+                <span className="ocht__attach-label">{labels.shareLocation}</span>
+              </button>
+            </div>
+            <button
+              type="button"
+              className="ocht__attach-cancel"
+              onClick={() => setMenuOpen(false)}
+            >
+              {labels.cancel}
+            </button>
+          </div>
+        </div>
+      ) : null}
+
+      {cameraMode !== null && acts !== undefined ? (
+        <ChatCamera
+          mode={cameraMode}
+          labels={cameraLabelsOf(acts)}
+          imageMaxBytes={snapshot?.media.imageMaxBytes ?? 0}
+          videoMaxBytes={snapshot?.media.videoMaxBytes ?? 0}
+          videoMaxMs={snapshot?.media.videoMaxMs ?? 0}
+          onPhoto={onCameraPhoto}
+          onVideo={onCameraVideo}
+          onClose={() => setCameraMode(null)}
+          onFallback={cameraFallback}
+          {...(openCameraStream === undefined ? {} : { openStream: openCameraStream })}
+        />
+      ) : null}
+
       {/* `WR-53` — قائمةُ الرسالة: ردّ · نسخ · حذفٌ لدى الجميع (بتأكيد). */}
       {actionFor !== null && acts !== undefined ? (
         <div className="ocht__actions-layer">
@@ -2317,8 +2631,22 @@ export function OrderChat({
     </div>
   ) : null;
 
+  // `WR-54` — رسالةٌ لم تُقرأ تُرى على الزرِّ نفسِه لا في الإشعارِ وحدَه: لونٌ أوضح، وسطرُ «N رسائل
+  // جديدة»، ونقطةٌ تنبض — وعلامةٌ يلتقطُها الدليلُ الهادئُ فيشيرُ إليه إن لم يلتفتْ إليه المستخدم.
+  const hasUnread = unread > 0 && !open;
+  const nudge =
+    hasUnread && nudgeLabel !== undefined
+      ? {
+          "data-nudge": `chat-${orderId}`,
+          "data-nudge-kind": "attention",
+          "data-nudge-label": nudgeLabel,
+        }
+      : {};
   return (
-    <section className="ocht" aria-labelledby={`${baseId}-title`}>
+    <section
+      className={`ocht${hasUnread ? " ocht--unread" : ""}`}
+      aria-labelledby={`${baseId}-title`}
+    >
       <div className="ocht__launcher">
         <button
           type="button"
@@ -2326,15 +2654,27 @@ export function OrderChat({
           aria-expanded={open}
           aria-controls={panelId}
           onClick={() => setOpen((v) => !v)}
+          {...nudge}
         >
           <span className="ocht__launcher-icon" aria-hidden="true">
-            💬
+            💬{hasUnread ? <span className="ocht__launcher-dot" /> : null}
           </span>
           <span className="ocht__launcher-text">
             <span id={`${baseId}-title`} className="ocht__title">
               {labels.title}
             </span>
-            {lastPreview !== null ? (
+            {hasUnread && acts !== undefined ? (
+              <span className="ocht__launcher-new" role="status">
+                {acts.newMessagesCount.replace("{count}", String(unread))}
+                {lastPreview !== null && lastMessage?.mine !== true ? (
+                  <span className="ocht__launcher-last" dir="auto">
+                    {lastPreview}
+                  </span>
+                ) : (
+                  <span className="ocht__launcher-last">{acts.tapToRead}</span>
+                )}
+              </span>
+            ) : lastPreview !== null ? (
               <span className="ocht__launcher-last" dir="auto">
                 {lastPreview}
               </span>
@@ -2382,6 +2722,24 @@ const EMPTY_CALL_LABELS: CallLabels = {
   lineDeclined: "",
   lineFailed: "",
 };
+
+/** `WR-54` — نصوصُ شاشةِ الكاميرا من نصوصِ `actions`. */
+function cameraLabelsOf(acts: ChatActionLabels): ChatCameraLabels {
+  return {
+    title: acts.cameraTitle,
+    close: acts.cameraClose,
+    switchCamera: acts.switchCamera,
+    takePhoto: acts.takePhoto,
+    startVideo: acts.startVideo,
+    stopVideo: acts.stopVideo,
+    starting: acts.cameraStarting,
+    denied: acts.cameraDenied,
+    unsupported: acts.cameraUnsupported,
+    noDevice: acts.cameraNoDevice,
+    failed: acts.cameraFailed,
+    useSystemCamera: acts.useSystemCamera,
+  };
+}
 
 /** سطرُ آخرِ رسالةٍ في زرِّ المحادثة — لا نصَّ لوسيط، ورمزُه بدلَه. */
 function previewOf(m: ChatMessage, labels: OrderChatLabels): string {

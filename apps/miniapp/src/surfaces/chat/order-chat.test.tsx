@@ -240,8 +240,15 @@ describe("WR-04 — حدودُ العميل", () => {
   it("الشاشتانِ تضعانِ البطاقةَ: رحلةُ الراكبِ بعدَ الإسنادِ ومهمّةُ السائق", () => {
     const rider = read("../rider/active/ActiveRideScreen.tsx");
     const driver = read("../driver/job/JobScreen.tsx");
-    expect(rider).toContain("driver === null ? null : (\n          <OrderChat");
-    expect(driver).toContain("<OrderChat\n        orderId={job.orderId}");
+    // `WR-54`: داخلَ حاويةٍ ملتصقةٍ بأعلى الشاشة — وما زالت بعدَ الإسنادِ وحدَه.
+    expect(rider).toContain(
+      'driver === null ? null : (\n          <div className="ar__chat-dock">\n            <OrderChat',
+    );
+    expect(driver).toContain(
+      '<div className="djb__chat-dock">\n        <OrderChat\n          orderId={job.orderId}',
+    );
+    // والمحادثةُ قبلَ رأسِ الرحلة لا بعدَ بطاقةِ السائق.
+    expect(rider.indexOf("ar__chat-dock")).toBeLessThan(rider.indexOf('className="ar__hero"'));
   });
 });
 

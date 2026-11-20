@@ -38,6 +38,7 @@ import type {
 } from "../../application/transport/active-ride-ports.ts";
 import type { RideStoreFailure } from "../../application/transport/ride-request-ports.ts";
 import { isServiceKind } from "../../domain/quote/service-offer.ts";
+import { readDriverRatingProfile } from "../../domain/transport/driver-rating-profile.ts";
 import { isRideStatus } from "../../domain/transport/ride-request.ts";
 import { err, ok, type Result } from "../../shared/result/index.ts";
 import type { Sql } from "../db/client.ts";
@@ -108,6 +109,7 @@ function readDriver(value: unknown): ActiveRideDriver | null {
     plateNumber: readText(value.plate_number),
     ratingAverage: readNumber(value.rating_average),
     ratingCount: readCount(value.rating_count) ?? 0,
+    ratingProfile: readDriverRatingProfile(value.rating_profile),
     position: readDriverPosition(value.position),
   };
 }

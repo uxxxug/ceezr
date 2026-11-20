@@ -167,7 +167,17 @@ export function DriverRideSummaryScreen({
       {canRate && (
         <div className="dsm__rate-form">
           <h2>{t("driver.summary.rateRider")}</h2>
-          <fieldset className="dsm__stars">
+          <fieldset
+            className="dsm__stars"
+            {...(stars === 0
+              ? {
+                  "data-nudge": "driver-rate-stars",
+                  "data-nudge-kind": "attention",
+                  "data-nudge-delay": "8000",
+                  "data-nudge-label": t("guide.nudge.chooseStarsRider"),
+                }
+              : {})}
+          >
             <legend>{t("driver.summary.stars.label")}</legend>
             {[1, 2, 3, 4, 5].map((n) => (
               <button
@@ -193,6 +203,10 @@ export function DriverRideSummaryScreen({
             className="dsm__submit"
             onClick={handleSubmit}
             disabled={stars === 0 || submitting}
+            data-nudge="driver-rate-submit"
+            data-nudge-kind="step"
+            data-nudge-delay="12000"
+            data-nudge-label={t("guide.nudge.sendRating")}
           >
             {submitting ? t("driver.summary.submitting") : t("driver.summary.submitRating")}
           </button>

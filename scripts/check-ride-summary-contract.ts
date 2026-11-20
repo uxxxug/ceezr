@@ -24,6 +24,7 @@ import {
   rideSummaryContractProblems,
   SUMMARY_SQL_FILE,
   SURFACE_FILES,
+  TAG_VOCABULARY_SQL_FILE,
   TRANSLATION_FILES,
   VIEW_FILE,
 } from "./lib/ride-summary-contract.ts";
@@ -53,6 +54,7 @@ export function readRepository(): RideSummaryContractInput {
   return {
     surface,
     sql: readFileSync(SUMMARY_SQL_FILE, "utf8"),
+    tagSql: readFileSync(TAG_VOCABULARY_SQL_FILE, "utf8"),
     domain: readFileSync(DOMAIN_FILE, "utf8"),
     view: blankComments(readFileSync(VIEW_FILE, "utf8")),
     translations,

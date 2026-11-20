@@ -754,6 +754,10 @@ export function OffersScreen({
                       type="button"
                       className="dof__open"
                       onClick={() => onOpenOffer(card.offerId)}
+                      data-nudge="driver-offer-open"
+                      data-nudge-kind="attention"
+                      data-nudge-delay="12000"
+                      data-nudge-label={t("guide.nudge.openOffer")}
                     >
                       {t("driver.offers.open")}
                     </button>
