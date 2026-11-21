@@ -1905,6 +1905,67 @@ export async function setDriverVerification(
 }
 
 /**
+ * WR-56 — عددُ السائقين «بانتظار التوثيق» غيرِ المحظورين (المدينةُ اختياريّة): هم ما يوثّقُه
+ * زرُّ «توثيقُ الجميع» في صفحةِ السائقين، فالعددُ على الزرِّ هو العددُ الذي سيُوثَّق.
+ */
+export async function countPendingDrivers(sql: Sql, cityId: string | null): Promise<number> {
+  const rows = await sql<{ n: number }[]>`
+    select count(*)::int as n
+      from drivers d
+      join users u on u.id = d.user_id
+     where d.verification_status = 'pending'
+       and not u.is_blocked
+       ${cityId === null ? sql`` : sql`and d.city_id = ${cityId}::uuid`}
+  `;
+  return rows[0]?.n ?? 0;
+}
+
+export interface BulkVerificationOutcome {
+  readonly ok: boolean;
+  readonly error: string | null;
+  readonly verified: number;
+  readonly incompleteDocuments: number;
+  readonly failed: number;
+  readonly remaining: number;
+}
+
+function count(value: unknown): number {
+  const n = typeof value === "number" ? value : Number(value);
+  return Number.isFinite(n) && n > 0 ? Math.trunc(n) : 0;
+}
+
+/** WR-56 (ADR 0318) — توثيقُ كلِّ المنتظرين دفعةً عبرَ `admin_verify_pending_drivers`. */
+export async function verifyPendingDrivers(
+  sql: Sql,
+  actorUserId: string,
+  cityId: string | null,
+): Promise<BulkVerificationOutcome> {
+  const rows = await sql<{ result: unknown }[]>`
+    select admin_verify_pending_drivers(${actorUserId}::uuid, ${cityId}::uuid) as result
+  `;
+  const value = rows[0]?.result;
+  if (typeof value !== "object" || value === null) {
+    return {
+      ok: false,
+      error: "UNREADABLE_RESPONSE",
+      verified: 0,
+      incompleteDocuments: 0,
+      failed: 0,
+      remaining: 0,
+    };
+  }
+  const record = value as Record<string, unknown>;
+  return {
+    ok: record.ok === true,
+    error: record.ok === true ? null : String(record.error ?? "UNKNOWN"),
+    verified: count(record.verified),
+    incompleteDocuments: count(record.incomplete_documents),
+    failed: count(record.failed),
+    remaining: count(record.remaining),
+  };
+}
+
+/**
  * مُعرِّفُ تيليجرام للمستخدمِ الهدفِ — يُقرأُ **قبلَ** الإنفاذِ (`SEC-18-ب`).
  *
  * ولِمَ قراءةٌ منفصلةٌ لا قيمةٌ تُردُّ منَ الدالّةِ المُسجِّلةِ: الإنفاذُ يسبقُ

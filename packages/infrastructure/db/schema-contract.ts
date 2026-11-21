@@ -28,6 +28,7 @@ export const CONTRACT_FUNCTIONS: readonly string[] = [
   "admin_set_user_blocked",
   "admin_update_city_group_ids",
   "admin_update_setting",
+  "admin_verify_pending_drivers",
   "advance_unsubscribed_negotiation",
   "advance_unsubscribed_negotiation_at",
   "answer_direct_call",

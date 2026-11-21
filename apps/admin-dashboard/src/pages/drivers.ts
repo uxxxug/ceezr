@@ -85,6 +85,79 @@ export interface DriversPageData {
   readonly limit: number;
   /** WR-50: «فتح محادثة» — غيابُه = الصفحةُ كما كانت. */
   readonly contact?: ContactOptions;
+  /**
+   * WR-56 — عددُ السائقين «بانتظار التوثيق» غيرِ المحظورين (في المدينةِ المختارةِ إن وُجدت).
+   * غيابُه = لا قسمَ للتوثيقِ الجماعيّ.
+   */
+  readonly pendingCount?: number;
+}
+
+/**
+ * WR-56 (ADR 0318) — نتيجةُ «توثيقِ الجميع» كما تُعرَضُ بعدَ التحويل. العدّاداتُ تأتي من
+ * الاستعلامِ نصّاً فتُقرأُ أرقاماً صحيحةً غيرَ سالبةٍ وإلّا فصفر؛ والرمزُ المجهولُ «تعذّر».
+ */
+export function bulkVerificationNotice(input: {
+  readonly code: string;
+  readonly verified?: string | undefined;
+  readonly incompleteDocuments?: string | undefined;
+  readonly failed?: string | undefined;
+  readonly remaining?: string | undefined;
+}): { readonly kind: "ok" | "error"; readonly text: string } {
+  if (input.code === "NOT_ADMIN") {
+    return { kind: "error", text: "هذا الحسابُ لا يملكُ صلاحيةَ التوثيق." };
+  }
+  if (input.code !== "ok") {
+    return { kind: "error", text: "تعذّرَ التوثيقُ الجماعيّ. أعدِ المحاولة." };
+  }
+  const n = (value: string | undefined): number => {
+    const parsed = value === undefined ? 0 : Number.parseInt(value, 10);
+    return Number.isFinite(parsed) && parsed > 0 ? parsed : 0;
+  };
+  const verified = n(input.verified);
+  const docs = n(input.incompleteDocuments);
+  const failed = n(input.failed);
+  const remaining = n(input.remaining);
+  const parts: string[] = [
+    verified === 0
+      ? "لم يُوثَّق أيُّ سائق — لا أحدَ بانتظارِ التوثيق."
+      : `تمّ التوثيقُ الجماعيّ — عددُ السائقين الموثَّقين: ${formatNumber(verified)}. يبدأُ الشهرُ المجانيُّ تلقائيّاً لمن لا اشتراكَ له.`,
+  ];
+  if (docs > 0) parts.push(`لم يُوثَّق لنقصِ وثائقَ تُلزِمُهم بها مدينتُهم: ${formatNumber(docs)}.`);
+  if (failed > 0) parts.push(`تعذّرَ توثيقُهم: ${formatNumber(failed)}.`);
+  if (remaining > 0)
+    parts.push(`بقيَ بانتظارِ التوثيق: ${formatNumber(remaining)} — اضغطِ الزرَّ مرّةً أخرى.`);
+  return { kind: docs + failed > 0 && verified === 0 ? "error" : "ok", text: parts.join(" ") };
+}
+
+/** WR-56 — قسمُ «التوثيقِ الجماعيّ» أعلى القائمة: زرٌّ بعددِ من سيُوثَّقون، وتأكيدٌ قبلَ الإرسال. */
+function bulkVerifySection(data: DriversPageData): string {
+  if (data.pendingCount === undefined) return "";
+  const cityName =
+    data.filters.cityId === null
+      ? null
+      : (data.cities.find((city) => city.id === data.filters.cityId)?.nameAr ?? null);
+  const scope = cityName === null ? "" : ` في ${cityName}`;
+  if (data.pendingCount === 0) {
+    return section(
+      "التوثيق الجماعي",
+      `<p class="card-hint">لا يوجد سائقون بانتظار التوثيق${escapeHtml(scope)} الآن.</p>`,
+    );
+  }
+  const count = formatNumber(data.pendingCount);
+  const city =
+    data.filters.cityId === null
+      ? ""
+      : `\n  <input type="hidden" name="city" value="${escapeHtml(data.filters.cityId)}">`;
+  return section(
+    "التوثيق الجماعي",
+    `<form class="inline" method="post" action="/admin/drivers/verify-pending" data-confirm="${escapeHtml(
+      `توثيقُ جميعِ السائقين بانتظار التوثيق${scope} (${count}) دفعةً واحدة؟`,
+    )}">
+  <input type="hidden" name="csrf" value="${escapeHtml(data.csrfToken)}">${city}
+  <button type="submit">${escapeHtml(`توثيق جميع السائقين غير الموثَّقين (${count})`)}</button>
+</form>`,
+    `بانتظار التوثيق${scope}: ${count}. يشملُ الزرُّ «بانتظار التوثيق» وحدَهم: المرفوضون والمعلَّقون والمحظورون لا يُمسّون، ولكلِّ سائقٍ سطرُه في سجلِّ التدقيق.`,
+  );
 }
 
 const VERIFICATION_LABEL: Readonly<Record<string, string>> = {
@@ -237,6 +310,7 @@ export function renderDriversPage(data: DriversPageData): string {
 
   return `<h1>السائقون</h1>
 ${filters}
+${bulkVerifySection(data)}
 ${section(
   "القائمة",
   table({

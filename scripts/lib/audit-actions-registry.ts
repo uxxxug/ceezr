@@ -131,6 +131,11 @@ export const AUDITED_PRIVILEGED_ACTIONS: readonly AuditedPrivilegedAction[] = [
     actions: ["admin.document_reviewer_granted", "admin.document_reviewer_revoked"],
   },
   { fn: "admin_set_user_blocked", actions: ["admin.user_blocked_changed"] },
+  // WR-56 (ADR 0318): سطرٌ جامعٌ للدفعة، وسطرُ كلِّ سائقٍ من `admin_set_driver_verification` نفسِها.
+  {
+    fn: "admin_verify_pending_drivers",
+    actions: ["admin.drivers_bulk_verified"],
+  },
   { fn: "admin_update_city_group_ids", actions: ["admin.city_group_ids_updated"] },
   { fn: "admin_update_setting", actions: ["admin.setting_updated"] },
   { fn: "admin_intervene_order", actions: ["order.admin_intervention"] },
@@ -210,8 +215,9 @@ export const AUDIT_EXEMPT_PRIVILEGED_FUNCTIONS: readonly AuditExemption[] = [
  * في الطلبِ العالقِ: إلغاءٌ أو إتمامٌ مع أثرٍ وتدقيقٍ وإشعارٍ للطرفَينِ).
  * 28 → 31 في 2026-11-16 (محادثةُ الدعمِ المباشرةُ): `support_chat_open`
  * و`support_chat_staff_message` و`support_chat_close`.
+ * 31 → 32 في 2026-11-21 (`WR-56` · ADR 0318): `admin_verify_pending_drivers` (توثيقُ المنتظرين دفعةً).
  */
-export const REQUIRED_AUDITED_FUNCTION_COUNT = 31;
+export const REQUIRED_AUDITED_FUNCTION_COUNT = 32;
 
 /** وعددُ الإعفاءاتِ كذلكَ: نموُّهُ خفيةً هوَ بعينِه ما يُخشى. */
 export const REQUIRED_EXEMPTION_COUNT = 2; // 1 → 2 في 2026-11-16: `support_chat_user_message`.
