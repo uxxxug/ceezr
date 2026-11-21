@@ -107,6 +107,7 @@ export {
   renderDriverDetailPage,
 } from "./pages/driver-detail.ts";
 export {
+  bulkVerificationNotice,
   type CityOption,
   type DriverRow,
   type DriverSubscription,

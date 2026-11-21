@@ -1150,6 +1150,20 @@ export const SKIP_REGISTRY: readonly SkipEntry[] = [
     whyNotRun: null,
   },
   {
+    file: "tests/integration/wr-56-bulk-verify-drivers.test.ts",
+    suites: ["WR-56 — توثيقُ المنتظرين دفعةً واحدة"],
+    skipped: 6,
+    gate: "TEST_DATABASE_URL",
+    reason:
+      "المُدَّعى أنّ `admin_verify_pending_drivers` توثّقُ «بانتظار التوثيق» غيرَ المحظورين وحدَهم في نطاقِ المدينة، وتمرُّ بحارسِ الوثائقِ وبدءِ الشهرِ المجانيِّ وسطورِ التدقيق، وتردُّ غيرَ المسؤول، ولا صلاحيةَ لـanon/authenticated. وهذه أحكامُ دوالَّ وأقفالٍ في PostgreSQL لا يقيسُها محرِّكٌ مُصنَّع.",
+    activation:
+      "تُضبَط TEST_DATABASE_URL على قاعدةٍ حقيقيّةٍ بالهجرات مطبَّقة (ومنها 20261121090000). يفعله CI في الوظيفة «تكامل على PostgreSQL حقيقي».",
+    owner: "منفّذ المستودع",
+    criticalPath: "توثيقُ السائق",
+    runsIn: "اختبارات التكامل على قاعدة حقيقية",
+    whyNotRun: null,
+  },
+  {
     file: "tests/integration/wr-40-chat-media-retention.test.ts",
     suites: ["WR-40 — استبقاءُ وسائطِ المحادثة: أيُّ النافذتَينِ أسبق"],
     skipped: 3,

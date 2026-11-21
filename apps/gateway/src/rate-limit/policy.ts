@@ -468,6 +468,15 @@ export const ROUTE_POLICIES: readonly RoutePolicy[] = [
 
   {
     method: "POST",
+    path: "/admin/drivers/verify-pending",
+    file: "apps/gateway/src/routes/admin-ui.ts",
+    exposure: "مُصادَقٌ بجلسةِ مسؤولٍ",
+    limits: [],
+    exemption: null,
+  },
+
+  {
+    method: "POST",
     path: "/admin/drivers/:id/verification",
     file: "apps/gateway/src/routes/admin-ui.ts",
     exposure: "مُصادَقٌ بجلسةِ مسؤولٍ",
@@ -2200,8 +2209,10 @@ export const ROUTE_POLICIES: readonly RoutePolicy[] = [
  *   حذفُ رسالتي لدى الجميع، مُصادَقٌ بجلسةٍ، والحكمُ (صاحبُها والنافذة) في القاعدة.
  * 181 → 194 في 2026-11-20 (WR-55، ADR 0317): `/v1/direct/*` — السائقونَ المفضّلونَ والمحادثةُ
  *   المباشرة (فتحٌ وقوائمُ وإعداداتٌ ورسائلُ ومكالمة)، مُصادَقةٌ بجلسةٍ، والحكمُ كلُّه في القاعدة.
+ * 194 → 195 في 2026-11-21 (WR-56، ADR 0318): `POST /admin/drivers/verify-pending` — توثيقُ
+ *   كلِّ السائقين المنتظرين دفعةً من لوحةِ الإدارة (جلسةُ مسؤولٍ وCSRF كبقيّةِ أفعالِ اللوحة).
  */
-export const ROUTE_POLICY_COUNT = 194;
+export const ROUTE_POLICY_COUNT = 195;
 export const LIMITED_ROUTE_COUNT = 17;
 /** 4 → 5 في 2026-10-18 (ADR 0287): `/internal/realtime/rider-trip-signal` بسرٍّ مشتركٍ كأختِه.
  *  5 → 6 في 2026-10-30: `/internal/realtime/chat-signal` بسرٍّ مشتركٍ كأختَيه. */

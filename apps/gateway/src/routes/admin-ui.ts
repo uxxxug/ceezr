@@ -45,6 +45,7 @@ import {
   type BroadcastAudienceChoice,
   type BroadcastFormState,
   type BroadcastPreview,
+  bulkVerificationNotice,
   type CityGroupStatus,
   type CityOption,
   CONTACT_MESSAGE_LIMIT,
@@ -119,6 +120,7 @@ import {
   adminBreakGlassCredential,
   adminOverviewReading,
   attendanceSummary,
+  countPendingDrivers,
   DAY_WINDOW_HOURS,
   DISPUTES_LIMIT,
   DRIVER_TICKETS_LIMIT,
@@ -160,6 +162,7 @@ import {
   submitAccountRecoveryRequest,
   updateCityGroupIds,
   updateSetting,
+  verifyPendingDrivers,
 } from "../admin/queries.ts";
 import {
   adminConvertToCredit,
@@ -338,6 +341,18 @@ const SERVICE_UNAVAILABLE = 503;
 const FORBIDDEN = 403;
 const TELEGRAM_ID_PATTERN = /^[0-9]{5,20}$/;
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/**
+ * WR-56 — العودةُ بعدَ فعلٍ إداريٍّ إلى مسارٍ داخلَ `/admin/` وحدَه. كانت قيمةُ `back` من النموذجِ
+ * تُمرَّرُ إلى `redirect` كما هي، فقيمةٌ مثلُ `//host` أو `https://host` تُخرجُ المسؤولَ من اللوحة.
+ */
+export function adminBackPath(value: string | null, fallback = "/admin/drivers"): string {
+  if (value === null) return fallback;
+  return /^\/admin(\/[A-Za-z0-9\-_/]*)?(\?[A-Za-z0-9\-_=&%.]*)?$/.test(value) &&
+    !value.includes("//")
+    ? value
+    : fallback;
+}
 const NOT_FOUND = 404;
 const CODE_PATTERN = /^[0-9]{6}$/;
 const MIN_BIGINT = -(2n ** 63n);
@@ -1243,12 +1258,26 @@ export function createAdminUiRoutes(deps: AdminUiDependencies): Hono<AdminEnv> {
     const cityId = cityParam(c.req.query("city"));
     const verification = oneOf(c.req.query("verification"), VERIFICATION_VALUES);
     const query = optionalQuery(c.req.query("q"));
-    const [cities, drivers] = await Promise.all([
+    const pendingCity = cityId !== null && UUID_PATTERN.test(cityId) ? cityId : null;
+    const [cities, drivers, pendingCount] = await Promise.all([
       listCities(deps.sql),
       listDrivers(deps.sql, { cityId, verification, search: query, limit: DRIVERS_LIMIT }),
+      countPendingDrivers(deps.sql, pendingCity),
     ]);
     const verifyParam = c.req.query("verify");
-    const verifyNotice = verifyParam === undefined ? undefined : verificationNotice(verifyParam);
+    const bulkParam = c.req.query("bulk");
+    const verifyNotice =
+      bulkParam !== undefined
+        ? bulkVerificationNotice({
+            code: bulkParam,
+            verified: c.req.query("v"),
+            incompleteDocuments: c.req.query("d"),
+            failed: c.req.query("f"),
+            remaining: c.req.query("r"),
+          })
+        : verifyParam === undefined
+          ? undefined
+          : verificationNotice(verifyParam);
     return page(
       c,
       "السائقون",
@@ -1260,6 +1289,7 @@ export function createAdminUiRoutes(deps: AdminUiDependencies): Hono<AdminEnv> {
         cities: toCityOptions(cities),
         filters: { cityId, verification, query },
         csrfToken: c.get("csrfToken"),
+        pendingCount,
         ...withContact(contactFor(c)),
       }),
       undefined,
@@ -2278,6 +2308,37 @@ export function createAdminUiRoutes(deps: AdminUiDependencies): Hono<AdminEnv> {
     );
   });
 
+  /**
+   * WR-56 (ADR 0318) — «توثيقُ كلِّ السائقين بانتظارِ التوثيق» دفعةً واحدة. كلُّ سائقٍ يمرُّ
+   * بـ`admin_set_driver_verification` نفسِها داخلَ الدالّة (الحارسُ والتدقيقُ والشهرُ المجانيّ)،
+   * والمدينةُ اختياريّة: إن كانَ فلترُ المدينةِ مختاراً فالدفعةُ لها وحدَها.
+   */
+  app.post("/drivers/verify-pending", async (c) => {
+    const checked = await requireCsrf(c);
+    if (!checked.ok) return checked.response;
+    const city = formText(checked.form, "city");
+    const cityId = city !== null && UUID_PATTERN.test(city) ? city : null;
+    const outcome = await verifyPendingDrivers(deps.sql, c.get("admin").userId, cityId);
+    log("admin.drivers_bulk_verified", {
+      ok: outcome.ok,
+      error: outcome.error,
+      verified: outcome.verified,
+      incomplete_documents: outcome.incompleteDocuments,
+      failed: outcome.failed,
+      remaining: outcome.remaining,
+    });
+    const params = new URLSearchParams();
+    if (cityId !== null) params.set("city", cityId);
+    params.set("bulk", outcome.ok ? "ok" : (outcome.error ?? "UNKNOWN"));
+    if (outcome.ok) {
+      params.set("v", String(outcome.verified));
+      params.set("d", String(outcome.incompleteDocuments));
+      params.set("f", String(outcome.failed));
+      params.set("r", String(outcome.remaining));
+    }
+    return c.redirect(`/admin/drivers?${params.toString()}`, SEE_OTHER);
+  });
+
   app.post("/drivers/:id/verification", async (c) => {
     const checked = await requireCsrf(c);
     if (!checked.ok) return checked.response;
@@ -2306,7 +2367,7 @@ export function createAdminUiRoutes(deps: AdminUiDependencies): Hono<AdminEnv> {
      * (وأشهرُها رفضُ حارسِ الوثائقِ `INCOMPLETE_DOCUMENTS`) تحوّلُ إلى الصفحةِ
      * نفسِها بلا أثرٍ مرئيّ — فوقعت في التجربةِ المغلقةِ ضغطاتٌ متتاليةٌ بلا خبر.
      */
-    const backPath = formText(checked.form, "back") ?? "/admin/drivers";
+    const backPath = adminBackPath(formText(checked.form, "back"));
     const code = outcome.ok ? "ok" : (outcome.error ?? "UNKNOWN");
     return c.redirect(
       `${backPath}${backPath.includes("?") ? "&" : "?"}verify=${encodeURIComponent(code)}`,
@@ -2368,7 +2429,7 @@ export function createAdminUiRoutes(deps: AdminUiDependencies): Hono<AdminEnv> {
       blocked,
     );
     log("admin.user_block_changed", { ok: outcome.ok, error: outcome.error, blocked });
-    return c.redirect(formText(checked.form, "back") ?? "/admin/drivers", SEE_OTHER);
+    return c.redirect(adminBackPath(formText(checked.form, "back")), SEE_OTHER);
   });
 
   /*
@@ -2429,7 +2490,7 @@ export function createAdminUiRoutes(deps: AdminUiDependencies): Hono<AdminEnv> {
        */
       return c.text("REVOKED_BUT_NOT_LOGGED", SERVER_ERROR);
     }
-    return c.redirect(formText(checked.form, "back") ?? "/admin/drivers", SEE_OTHER);
+    return c.redirect(adminBackPath(formText(checked.form, "back")), SEE_OTHER);
   });
 
   // ── SEC-20 — مسارُ استردادِ حسابٍ بمراجعةٍ إداريّةٍ صريحةٍ ──────────────────
