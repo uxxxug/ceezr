@@ -100,7 +100,8 @@ export const SURFACE_INVENTORY: readonly SurfaceGroup[] = [
     root: "apps/miniapp/src/surfaces/account",
     ext: ".tsx",
     recursive: true,
-    files: ["AccountRights.tsx"],
+    // WR-57 (ADR 0319): «تابِع وَصْلَة» — زرّا فيسبوك وإنستغرام في «حسابي» للدورَين.
+    files: ["AccountRights.tsx", "FollowLinks.tsx"],
   },
   {
     id: "miniapp/admin",

@@ -93,6 +93,7 @@ import {
   productionOffersSessionReader,
   productionOffersTransport,
 } from "../../services/production-offers-channel.ts";
+import { openSocial } from "../../shell/open-social.ts";
 import type { ROOT_TABS } from "../../shell/root-tabs.ts";
 import { RootTabBar, ScreenFrame, ScreenTransition } from "../../shell/ScreenFrame.tsx";
 import { currentScreenKey } from "../../shell/screen-stack.ts";
@@ -268,6 +269,7 @@ export function DriverSurface({ language, onLanguageChanged, entry }: LanguageSu
             onOpenActivity={go.openActivity}
             onOpenClients={go.openClients}
             onBackToTelegram={closeApp}
+            onOpenSocial={openSocial}
           />
         );
     }

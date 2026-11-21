@@ -183,6 +183,21 @@ export const WASLA_EGRESS_REGISTRY: readonly EgressPeer[] = [
     },
     removed: false,
   },
+  {
+    id: "wasla-social-follow-links",
+    purpose:
+      "روابطُ صفحتَي وَصْلَة على فيسبوك وإنستغرام في ترحيبِ البوتِ و«حسابي» (`WR-57` · ADR 0319) — حرفٌ يضغطُهُ المستخدمُ، لا نداءَ شبكةٍ من الشيفرةِ",
+    peerClass: "CHANNEL",
+    system: "NONE",
+    source: { kind: "literal", hosts: ["www.facebook.com", "www.instagram.com"] },
+    callSite: "packages/shared/social-links/index.ts",
+    runtimeGate: {
+      kind: "not-applicable",
+      reason:
+        "مضيفا الصفحتَينِ لا يُناديان من الشيفرةِ: الرابطُ نصٌّ في رسالةِ تلغرامَ أو زرٌّ يفتحُه `openLink` في متصفّحِ المستخدمِ، وفتحُه فعلُ المستخدمِ لا فعلُ الخدمة",
+    },
+    removed: false,
+  },
 
   // ── تكاملٌ تجاريٌّ مباشرٌ: دَينٌ مُعلَنٌ ينتظرُ `W-7` ─────────────────────
   {
