@@ -125,6 +125,27 @@ describe("المخزن", () => {
     expect(again?.channels.find((c) => c.channel === "bot:driver")?.uniqueVisitors).toBe(2);
   });
 
+  test("التقديرُ الناقصُ لا يُظهِرُ جدداً أكثرَ من الفريدين", async () => {
+    const inner = createMemoryVisitRedis();
+    // HyperLogLog قد ينقصُ نحوَ 1%؛ نحاكي نقصَه بواحدٍ في كلِّ عدّ.
+    const redis: typeof inner = {
+      command: async (args) => {
+        const result = await inner.command(args);
+        if (args[0] !== "PFCOUNT" || !result.ok) return result;
+        return { ok: true, value: Math.max(0, Number(result.value) - 1) };
+      },
+    };
+    const store = createRedisVisitCounterStore(redis, { key: "k", now: () => NOW });
+    await store.record("site:start", "site|1.1.1.1|ua", NOW);
+    await store.record("site:start", "site|2.2.2.2|ua", NOW);
+    const report = await store.month("2026-11");
+    const start = report?.channels.find((c) => c.channel === "site:start");
+    expect(start?.uniqueVisitors).toBe(1);
+    expect(start?.newVisitors).toBe(1);
+    expect(report?.siteUnique).toBe(1);
+    expect(report?.siteNew).toBe(1);
+  });
+
   test("لا مفتاحَ ولا قيمةَ تحملُ الهويّة", async () => {
     const keys: string[] = [];
     const inner = createMemoryVisitRedis();
