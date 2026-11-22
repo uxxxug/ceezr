@@ -10,6 +10,11 @@
  * الشبكةِ الداخليّة، والمسارُ لا يقرأُ شيئاً ولا يكشفُ شيئاً: أسوأُ ما يفعلُه طالبٌ داخليٌّ عابثٌ
  * أن يزيدَ عدّاً، وحدُّ العنوانِ يُقيِّدُه. والجوابُ `204` فوراً والتسجيلُ بعدَه — نسخةُ المرآةِ
  * لا تؤخِّرُ الصفحةَ الأصليّةَ أصلاً، والمهلةُ عندَ nginx ثانيةٌ واحدة.
+ *
+ * ## المكان (`WR-59`، ADR 0321)
+ *
+ * `CF-IPCountry` و`CF-IPCity` تضبطُهما حافّةُ Cloudflare وتطمسُ ما يرسلُه العميل، وتنقلُهما مرآةُ
+ * nginx. يُعَدّانِ عدّاً مُجمَّعاً للدولةِ والمدينةِ ولا يُربَطانِ بزائر.
  */
 
 import { Hono } from "hono";
@@ -19,6 +24,8 @@ import {
   siteChannelOf,
   siteVisitorIdentity,
   type VisitCounterStore,
+  type VisitPlace,
+  visitPlaceOf,
 } from "../../../../packages/application/visits/visitor-counts.ts";
 import type { RateLimiter } from "../rate-limit/fixed-window.ts";
 import { clientAddress } from "../rate-limit/guard.ts";
@@ -38,6 +45,8 @@ export async function recordSiteVisit(
     readonly agent: string | undefined;
     readonly fetchDest: string | undefined;
     readonly at?: Date;
+    /** من ترويساتِ الحافّة؛ غائبٌ في الاستيرادِ من السجلّ (لا مكانَ فيه). */
+    readonly place?: VisitPlace;
   },
 ): Promise<"recorded" | "skipped" | "failed"> {
   const channel = siteChannelOf(input.path);
@@ -47,7 +56,12 @@ export async function recordSiteVisit(
   const address = clientAddress(input.forwardedFor);
   // بلا `X-Forwarded-For` فالطلبُ لم يمرَّ بالحافّةِ — فحصُ صحّةٍ داخليٌّ لا زائر.
   if (address === "unknown") return "skipped";
-  const ok = await store.record(channel, siteVisitorIdentity(address, input.agent ?? ""), input.at);
+  const ok = await store.record(
+    channel,
+    siteVisitorIdentity(address, input.agent ?? ""),
+    input.at,
+    input.place,
+  );
   return ok ? "recorded" : "failed";
 }
 
@@ -65,6 +79,7 @@ export function createInternalSiteVisitRoutes(deps: InternalSiteVisitDependencie
       forwardedFor,
       agent: c.req.header("user-agent"),
       fetchDest: c.req.header("sec-fetch-dest"),
+      place: visitPlaceOf(c.req.header("cf-ipcountry"), c.req.header("cf-ipcity")),
     };
     void recordSiteVisit(deps.store, input)
       .then((outcome) => {

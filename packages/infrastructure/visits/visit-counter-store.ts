@@ -9,6 +9,8 @@
  * - `views:<YYYY-MM>` — Hash: `<قناة>` و`<قناة>|<يوم>` عددُ الزيارات.
  * - `new:<YYYY-MM>` — Hash: `<قناة>` و`site` و`bots` عددُ الزوّارِ الجدد.
  * - `months` — Set الأشهرِ ذاتِ العدّ.
+ * - `u:g:<YYYY-MM>:<دولة>` و`u:g:<YYYY-MM>:<دولة>|<مدينة>` — HyperLogLog زوّارِ الموقعِ حسبَ المكان
+ *   (`WR-59`)، و`places:<YYYY-MM>` — Set الأماكنِ ذاتِ العدِّ (بسقفٍ `PLACES_PER_MONTH`).
  *
  * لا مفتاحَ يحملُ هويّةً: الحقولُ قنواتٌ وأيّام، والسجلّاتُ الاحتماليّةُ لا تحفظُ البصمات.
  * الفشلُ `false`/`null` ولا يُرمى.
@@ -20,6 +22,8 @@ import type {
   VisitCounterStore,
   VisitDay,
   VisitMonthReport,
+  VisitPlace,
+  VisitPlaceCountry,
 } from "../../application/visits/visitor-counts.ts";
 import {
   BOT_CHANNELS,
@@ -28,6 +32,7 @@ import {
   riyadhDayKey,
   riyadhMonthKey,
   SITE_CHANNELS,
+  UNKNOWN_COUNTRY,
   VISIT_CHANNELS,
   visitorFingerprints,
 } from "../../application/visits/visitor-counts.ts";
@@ -37,6 +42,12 @@ export const VISITS_PREFIX = "waslah:visits:v1";
 
 /** نداءاتٌ متوازيةٌ بحدٍّ — التقريرُ مئتا `PFCOUNT` تقريباً ولا خطَّ أنابيبَ في المحوّل. */
 const REPORT_CONCURRENCY = 24;
+
+/**
+ * سقفُ الأماكنِ في الشهر: الدولُ نحوُ 250 والمدنُ ما تُرسلُه الحافّة؛ فوقَ السقفِ تُعَدُّ الدولةُ
+ * وتُسقَطُ المدينةُ الجديدة — لا ينمو Redis بلا حدٍّ ولا تثقُلُ الصفحة.
+ */
+export const PLACES_PER_MONTH = 2000;
 
 function groupOf(channel: VisitChannel): "site" | "bots" {
   return channel.startsWith("site:") ? "site" : "bots";
@@ -75,8 +86,60 @@ export function createRedisVisitCounterStore(
     return result.ok ? Number(result.value) || 0 : 0;
   };
 
+  /** الفشلُ هنا لا يُفشِلُ الزيارة: عدُّ القناةِ قد تمَّ، والمكانُ تفصيل. */
+  const recordPlace = async (month: string, print: string, place: VisitPlace): Promise<void> => {
+    const placesKey = k(`places:${month}`);
+    const members = [place.country];
+    if (place.city !== null) {
+      const size = await redis.command(["SCARD", placesKey]);
+      if (size.ok && Number(size.value) < PLACES_PER_MONTH) {
+        members.push(`${place.country}|${place.city}`);
+      }
+    }
+    await Promise.all([
+      ...members.map((member) => redis.command(["PFADD", k(`u:g:${month}:${member}`), print])),
+      redis.command(["SADD", placesKey, ...members]),
+    ]);
+  };
+
+  const placesOf = async (month: string): Promise<VisitPlaceCountry[]> => {
+    const raw = await redis.command(["SMEMBERS", k(`places:${month}`)]);
+    const members = raw.ok && Array.isArray(raw.value) ? (raw.value as unknown[]).map(String) : [];
+    const counts = await inBatches(members, (member) => count([k(`u:g:${month}:${member}`)]));
+    const countries = new Map<
+      string,
+      { unique: number; cities: { city: string; unique: number }[] }
+    >();
+    const entry = (code: string) => {
+      const found = countries.get(code) ?? { unique: 0, cities: [] };
+      countries.set(code, found);
+      return found;
+    };
+    members.forEach((member, i) => {
+      const unique = counts[i] ?? 0;
+      const bar = member.indexOf("|");
+      if (bar === -1) entry(member).unique = unique;
+      else entry(member.slice(0, bar)).cities.push({ city: member.slice(bar + 1), unique });
+    });
+    return [...countries.entries()]
+      .map(([country, row]) => {
+        // تقديرُ المدينةِ لا يتجاوزُ تقديرَ بلدِها.
+        const cities = row.cities
+          .map((c) => ({ city: c.city, uniqueVisitors: Math.min(c.unique, row.unique) }))
+          .filter((c) => c.uniqueVisitors > 0)
+          .sort((a, b) => b.uniqueVisitors - a.uniqueVisitors || a.city.localeCompare(b.city));
+        return { country, uniqueVisitors: row.unique, cities };
+      })
+      .filter((row) => row.uniqueVisitors > 0)
+      .sort((a, b) => {
+        const unknown =
+          Number(a.country === UNKNOWN_COUNTRY) - Number(b.country === UNKNOWN_COUNTRY);
+        return unknown || b.uniqueVisitors - a.uniqueVisitors || a.country.localeCompare(b.country);
+      });
+  };
+
   return {
-    record: async (channel, identity, at) => {
+    record: async (channel, identity, at, place) => {
       const when = at ?? now();
       const month = riyadhMonthKey(when);
       const day = riyadhDayKey(when);
@@ -98,6 +161,7 @@ export function createRedisVisitCounterStore(
       if (everGroup.ok && Number(everGroup.value) === 1) {
         await redis.command(["HINCRBY", k(`new:${month}`), group, 1]);
       }
+      if (place !== undefined && group === "site") await recordPlace(month, prints.month, place);
       return true;
     },
 
@@ -173,6 +237,7 @@ export function createRedisVisitCounterStore(
         botsNew: Math.min(fresh.get("bots") ?? 0, botsUnique),
         siteDays: dayRows("site", (d) => sumViews(SITE_CHANNELS, d)),
         botsDays: dayRows("bots", (d) => sumViews(BOT_CHANNELS, d)),
+        places: await placesOf(month),
       };
       return report;
     },
@@ -222,6 +287,8 @@ export function createMemoryVisitRedis(): RedisClient {
           for (const key of rest) for (const v of sets.get(key) ?? []) union.add(v);
           return { ok: true, value: union.size };
         }
+        case "SCARD":
+          return { ok: true, value: sets.get(rest[0] ?? "")?.size ?? 0 };
         case "SMEMBERS":
           return { ok: true, value: [...(sets.get(rest[0] ?? "") ?? [])] };
         case "HINCRBY": {
