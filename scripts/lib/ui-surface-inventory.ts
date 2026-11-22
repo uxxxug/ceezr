@@ -163,6 +163,8 @@ export const SURFACE_INVENTORY: readonly SurfaceGroup[] = [
       "referrals.ts",
       "recovery.ts",
       "settings.ts",
+      // WR-58 (ADR 0320): صفحةُ الزوّار — الموقعُ والبوتاتُ الثلاثةُ لكلِّ شهر.
+      "visitors.ts",
     ],
   },
   {

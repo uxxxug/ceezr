@@ -24,6 +24,12 @@ import {
 import type { PanelSendResult } from "../../../../packages/application/support/live-chat.ts";
 import { revokeOrderTrackingTokens } from "../../../../packages/application/tracking/revoke-tracking-token.ts";
 import type { TrackingTokenRpcPort } from "../../../../packages/application/tracking/tracking-token-ports.ts";
+import {
+  isMonthKey,
+  riyadhMonthKey,
+  shiftMonth,
+  type VisitCounterStore,
+} from "../../../../packages/application/visits/visitor-counts.ts";
 import { DEFAULT_SESSION_POLICY } from "../../../../packages/domain/tracking/session.ts";
 import { createBroadcastAdminPort } from "../../../../packages/infrastructure/broadcast/broadcast-adapters.ts";
 import type { Sql } from "../../../../packages/infrastructure/db/client.ts";
@@ -73,6 +79,7 @@ import {
   renderReferralsPage,
   renderSettingsPage,
   renderShell,
+  renderVisitorsPage,
   verificationNotice,
 } from "../../../admin-dashboard/src/index.ts";
 import { renderMapPanel } from "../../../admin-dashboard/src/map.ts";
@@ -213,6 +220,11 @@ export interface AdminUiDependencies {
    * الافتراض عند الغياب: لا أصلَ خارجيّاً — أضيقُ سياسةٍ ممكنة.
    */
   readonly mapOrigins?: readonly string[];
+  /**
+   * `WR-58` (ADR 0320): عدّاداتُ الزوّارِ (الموقعُ والبوتاتُ الثلاثة) — غيابُها يُظهِرُ
+   * الصفحةَ بحالةِ «تعذّرت القراءة» لا خطأً.
+   */
+  readonly visitors?: VisitCounterStore;
   /**
    * نمطُ الخريطة مُحلَّلاً (`resolveMapStyle`). يُمرَّر ولا يُحسب — نفسُ حجّة
    * `mapOrigins`: هذا الموجّه لا يقرأ الضبط. الافتراضُ عند الغياب: غيرُ مُهيَّأ،
@@ -1515,6 +1527,29 @@ export function createAdminUiRoutes(deps: AdminUiDependencies): Hono<AdminEnv> {
         availableWindows: ATTENDANCE_WINDOWS,
         query,
         eventLimit: EVENTS_LIMIT,
+      }),
+    );
+  });
+
+  app.get("/visitors", async (c) => {
+    const current = riyadhMonthKey(new Date());
+    const asked = c.req.query("month");
+    const month = isMonthKey(asked) && asked <= current ? asked : current;
+    const [report, stored] =
+      deps.visitors === undefined
+        ? [null, null]
+        : await Promise.all([deps.visitors.month(month), deps.visitors.months()]);
+    const months = [...new Set([current, month, ...(stored ?? [])])].sort().reverse();
+    return page(
+      c,
+      "الزوار",
+      "/admin/visitors",
+      renderVisitorsPage({
+        month,
+        previousMonth: shiftMonth(month, -1),
+        nextMonth: month < current ? shiftMonth(month, 1) : null,
+        months,
+        report,
       }),
     );
   });

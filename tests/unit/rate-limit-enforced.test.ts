@@ -264,6 +264,9 @@ describe("تحديدُ المعدَّلِ مقيسٌ على الردِّ لا م
       // بوتُ الدعمِ: مقيسٌ في `tests/unit/support-live-chat.test.ts` («تحديدُ معدّلِ ويبهوكِ بوتِ الدعم»).
       "POST /webhook/telegram/support/hook",
       "POST /v1/driver/location",
+      // WR-58: مرآةُ زيارةِ الصفحةِ — مقيسةٌ في `tests/unit/wr-58-visitors.test.ts`
+      // («يجيبُ 204 فوراً ويعدُّ بعدَه، والحدُّ يُسكِتُ بلا خطأ»): ما تجاوزَ الحدَّ لا يُعَدّ.
+      "POST /internal/site-visit",
     ]);
     const unmeasured = limited.filter(
       (name) => !measured.has(name) && !measuredElsewhere.has(name),

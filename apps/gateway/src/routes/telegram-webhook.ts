@@ -24,6 +24,11 @@
  */
 
 import { Hono } from "hono";
+import {
+  botChannelOf,
+  botVisitorIdentity,
+  type VisitCounterStore,
+} from "../../../../packages/application/visits/visitor-counts.ts";
 import { pseudonymise } from "../../../../packages/infrastructure/observability/structured-log.ts";
 import { TELEGRAM_JOB_PRODUCER_RETRY_AFTER_SECONDS } from "../../../../packages/shared/config/domain-ingress.ts";
 import type { RateLimiter } from "../rate-limit/fixed-window.ts";
@@ -83,6 +88,11 @@ export interface UpdateHandler {
 export interface WebhookDependencies {
   readonly webhookSecret: string;
   readonly handler: UpdateHandler;
+  /**
+   * `WR-58` (ADR 0320): عدُّ زائرِ البوتِ (الراكبُ والسائق) لصفحةِ الزوّار — بصمةٌ في سجلٍّ
+   * احتماليٍّ لا معرّفٌ. نداءٌ لا يُنتظَرُ: العدُّ لا يؤخّرُ ردَّ تيليجرام ولا يُسقِطُه.
+   */
+  readonly visits?: VisitCounterStore;
   /** تسجيل الأحداث — يُمرَّر ليكون صامتاً في الاختبار. */
   readonly log?: (message: string, meta: Record<string, unknown>) => void;
   /**
@@ -153,6 +163,17 @@ export { clientAddress };
  * على حصّتِهِ كغيرِهِ — بلا هذا الفرعِ كان الطلبُ خارجَ حدِّ المعدّلِ كلّيّاً).
  * تحديث بلا صاحب معلوم (منشور قناة مثلاً) يُعاد له `null` فلا يُحسب على أحد.
  */
+/** `WR-58`: يعدُّ صاحبَ التحديثِ زائراً لبوتِه — بلا انتظارٍ وبلا رمي. */
+export function countBotVisit(
+  visits: VisitCounterStore | undefined,
+  bot: string,
+  actorId: string | null,
+): void {
+  if (visits === undefined || actorId === null) return;
+  if (bot !== "rider" && bot !== "driver" && bot !== "partners") return;
+  void visits.record(botChannelOf(bot), botVisitorIdentity(actorId)).catch(() => false);
+}
+
 export function updateActorId(update: object): string | null {
   const shape = update as {
     message?: { from?: { id?: unknown } };
@@ -337,6 +358,7 @@ export function createTelegramWebhookRoutes(deps: WebhookDependencies): Hono {
       }
 
       if (outcome === "enqueued") {
+        countBotVisit(deps.visits, bot, actorId);
         // الحمولةُ في الطابورِ، فACK سريعٌ — المعالجةُ شأنُ الدرينرِ لا الطلبِ.
         return c.json({ ok: true }, 200);
       }
@@ -361,6 +383,7 @@ export function createTelegramWebhookRoutes(deps: WebhookDependencies): Hono {
       return c.json({ ok: true, duplicate: true }, 200);
     }
 
+    countBotVisit(deps.visits, bot, actorId);
     return answer(await deps.handler.handle(bot, update));
   });
 

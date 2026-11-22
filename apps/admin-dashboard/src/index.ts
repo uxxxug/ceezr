@@ -166,3 +166,9 @@ export {
   type SettingRow,
   type SettingsPageData,
 } from "./pages/settings.ts";
+export {
+  monthLabel,
+  renderVisitorsPage,
+  VISIT_CHANNEL_LABELS,
+  type VisitorsPageData,
+} from "./pages/visitors.ts";

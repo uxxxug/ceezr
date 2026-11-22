@@ -54,6 +54,8 @@ export const NAV_ITEMS: readonly NavItem[] = [
   { path: "/admin/disputes", label: "النزاعات" },
   { path: "/admin/ratings", label: "التقييمات" },
   { path: "/admin/attendance", label: "الحضور" },
+  // WR-58: الزوّارُ بعدَ الحضورِ — كلاهما عدٌّ لمن حضرَ، هذا للسائقِ وذاك للموقعِ والبوتات.
+  { path: "/admin/visitors", label: "الزوار" },
   { path: "/admin/payments", label: "المدفوعات" },
   // الإحالاتُ بعدَ المدفوعات: مكافآتُ المسوّقينَ مالٌ يُدارُ من هنا — الصرفُ
   // والاستبدالُ وقرارُ الدفترِ أفعالٌ ماليّةٌ لا ضبطٌ يُمسُّ مرّةً.
@@ -324,7 +326,7 @@ background:var(--brand);color:var(--on-solid);font-size:1.125rem;font-weight:800
 .brand-name{display:flex;flex-direction:column;font-size:1.125rem;line-height:1.2}
 .brand-name small{color:var(--muted);font-size:var(--fs-caption);font-weight:600}
 .search{display:flex;gap:6px;flex:1;min-inline-size:240px;margin:0}
-.search input{flex:1;min-block-size:40px;padding-block:8px;padding-inline:14px;border-radius:999px;border:1px solid var(--line);
+.search input{flex:1;min-inline-size:0;min-block-size:40px;padding-block:8px;padding-inline:14px;border-radius:999px;border:1px solid var(--line);
 background:var(--field);color:var(--text);font:inherit}
 .who{display:flex;gap:10px;align-items:center;color:var(--muted);white-space:nowrap}
 .who-avatar{inline-size:32px;block-size:32px;border-radius:999px;display:inline-flex;align-items:center;justify-content:center;

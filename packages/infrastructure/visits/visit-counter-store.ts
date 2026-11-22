@@ -1,0 +1,248 @@
+/**
+ * الغرض: `WR-58` (ADR 0320) — مخزنُ عدّاداتِ الزوّارِ في Redis القائمِ (AOF، `noeviction`).
+ * الحالة: منفّذ فعلياً — 2026-11-22.
+ * ينتمي إلى: packages/infrastructure/visits
+ *
+ * المفاتيحُ (البادئةُ `waslah:visits:v1`):
+ * - `u:m:<YYYY-MM>:<قناة>` و`u:d:<YYYY-MM-DD>:<قناة>` — HyperLogLog للزوّارِ الفريدين.
+ * - `u:e:<قناة>` و`u:e:<site|bots>` — HyperLogLog لكلِّ من رُئيَ قطّ («زائرٌ جديد»).
+ * - `views:<YYYY-MM>` — Hash: `<قناة>` و`<قناة>|<يوم>` عددُ الزيارات.
+ * - `new:<YYYY-MM>` — Hash: `<قناة>` و`site` و`bots` عددُ الزوّارِ الجدد.
+ * - `months` — Set الأشهرِ ذاتِ العدّ.
+ *
+ * لا مفتاحَ يحملُ هويّةً: الحقولُ قنواتٌ وأيّام، والسجلّاتُ الاحتماليّةُ لا تحفظُ البصمات.
+ * الفشلُ `false`/`null` ولا يُرمى.
+ */
+
+import type {
+  ChannelMonth,
+  VisitChannel,
+  VisitCounterStore,
+  VisitDay,
+  VisitMonthReport,
+} from "../../application/visits/visitor-counts.ts";
+import {
+  BOT_CHANNELS,
+  daysOfMonth,
+  isMonthKey,
+  riyadhDayKey,
+  riyadhMonthKey,
+  SITE_CHANNELS,
+  VISIT_CHANNELS,
+  visitorFingerprints,
+} from "../../application/visits/visitor-counts.ts";
+import type { RedisClient } from "../redis/upstash.ts";
+
+export const VISITS_PREFIX = "waslah:visits:v1";
+
+/** نداءاتٌ متوازيةٌ بحدٍّ — التقريرُ مئتا `PFCOUNT` تقريباً ولا خطَّ أنابيبَ في المحوّل. */
+const REPORT_CONCURRENCY = 24;
+
+function groupOf(channel: VisitChannel): "site" | "bots" {
+  return channel.startsWith("site:") ? "site" : "bots";
+}
+
+async function inBatches<T, R>(items: readonly T[], run: (item: T) => Promise<R>): Promise<R[]> {
+  const out: R[] = [];
+  for (let i = 0; i < items.length; i += REPORT_CONCURRENCY) {
+    out.push(...(await Promise.all(items.slice(i, i + REPORT_CONCURRENCY).map(run))));
+  }
+  return out;
+}
+
+function hashFrom(value: unknown): Map<string, number> {
+  const map = new Map<string, number>();
+  const flat = Array.isArray(value) ? (value as unknown[]) : [];
+  for (let i = 0; i + 1 < flat.length; i += 2) map.set(String(flat[i]), Number(flat[i + 1]) || 0);
+  return map;
+}
+
+export interface VisitStoreOptions {
+  /** مفتاحُ HMAC خادميٌّ (مشتقٌّ من سرِّ الجلسات) — لا يُخزَّن. */
+  readonly key: string;
+  readonly now?: () => Date;
+}
+
+export function createRedisVisitCounterStore(
+  redis: RedisClient,
+  options: VisitStoreOptions,
+): VisitCounterStore {
+  const now = options.now ?? (() => new Date());
+  const k = (suffix: string) => `${VISITS_PREFIX}:${suffix}`;
+
+  const count = async (keys: readonly string[]): Promise<number> => {
+    const result = await redis.command(["PFCOUNT", ...keys]);
+    return result.ok ? Number(result.value) || 0 : 0;
+  };
+
+  return {
+    record: async (channel, identity, at) => {
+      const when = at ?? now();
+      const month = riyadhMonthKey(when);
+      const day = riyadhDayKey(when);
+      const prints = visitorFingerprints(options.key, when, identity);
+      const views = await redis.command(["HINCRBY", k(`views:${month}`), channel, 1]);
+      if (!views.ok) return false;
+      const group = groupOf(channel);
+      const [, , , everChannel, everGroup] = await Promise.all([
+        redis.command(["HINCRBY", k(`views:${month}`), `${channel}|${day}`, 1]),
+        redis.command(["PFADD", k(`u:m:${month}:${channel}`), prints.month]),
+        redis.command(["PFADD", k(`u:d:${day}:${channel}`), prints.day]),
+        redis.command(["PFADD", k(`u:e:${channel}`), prints.ever]),
+        redis.command(["PFADD", k(`u:e:${group}`), prints.ever]),
+        redis.command(["SADD", k("months"), month]),
+      ]);
+      if (everChannel.ok && Number(everChannel.value) === 1) {
+        await redis.command(["HINCRBY", k(`new:${month}`), channel, 1]);
+      }
+      if (everGroup.ok && Number(everGroup.value) === 1) {
+        await redis.command(["HINCRBY", k(`new:${month}`), group, 1]);
+      }
+      return true;
+    },
+
+    month: async (month) => {
+      if (!isMonthKey(month)) return null;
+      const viewsRaw = await redis.command(["HGETALL", k(`views:${month}`)]);
+      if (!viewsRaw.ok) return null;
+      const newRaw = await redis.command(["HGETALL", k(`new:${month}`)]);
+      const views = hashFrom(viewsRaw.value);
+      const fresh = newRaw.ok ? hashFrom(newRaw.value) : new Map<string, number>();
+
+      const today = riyadhDayKey(now());
+      const days = daysOfMonth(month).filter((d) => d <= today);
+      const dayKey = (d: string, c: VisitChannel) => k(`u:d:${d}:${c}`);
+
+      const monthUniques = await inBatches(VISIT_CHANNELS, (c) => count([k(`u:m:${month}:${c}`)]));
+      const [siteUnique, botsUnique] = await Promise.all([
+        count(SITE_CHANNELS.map((c) => k(`u:m:${month}:${c}`))),
+        count(BOT_CHANNELS.map((c) => k(`u:m:${month}:${c}`))),
+      ]);
+
+      // الأيّامُ ذاتُ الزياراتِ فقط تُسأَلُ عن فريديها — اليومُ الخالي صفرٌ بلا نداء.
+      type Cell = { day: string; channel: VisitChannel | "site" | "bots" };
+      const cells: Cell[] = [];
+      for (const day of days) {
+        let site = false;
+        let bots = false;
+        for (const channel of VISIT_CHANNELS) {
+          if ((views.get(`${channel}|${day}`) ?? 0) > 0) {
+            cells.push({ day, channel });
+            if (groupOf(channel) === "site") site = true;
+            else bots = true;
+          }
+        }
+        if (site) cells.push({ day, channel: "site" });
+        if (bots) cells.push({ day, channel: "bots" });
+      }
+      const counts = await inBatches(cells, (cell) => {
+        if (cell.channel === "site") return count(SITE_CHANNELS.map((c) => dayKey(cell.day, c)));
+        if (cell.channel === "bots") return count(BOT_CHANNELS.map((c) => dayKey(cell.day, c)));
+        return count([dayKey(cell.day, cell.channel)]);
+      });
+      const uniqueOf = new Map<string, number>();
+      cells.forEach((cell, i) => {
+        uniqueOf.set(`${cell.channel}|${cell.day}`, counts[i] ?? 0);
+      });
+
+      const dayRows = (name: string, viewsOf: (d: string) => number): VisitDay[] =>
+        days.map((day) => ({
+          day,
+          uniqueVisitors: uniqueOf.get(`${name}|${day}`) ?? 0,
+          views: viewsOf(day),
+        }));
+      const sumViews = (group: readonly VisitChannel[], day: string) =>
+        group.reduce((total, c) => total + (views.get(`${c}|${day}`) ?? 0), 0);
+
+      const channels: ChannelMonth[] = VISIT_CHANNELS.map((channel, i) => ({
+        channel,
+        uniqueVisitors: monthUniques[i] ?? 0,
+        newVisitors: fresh.get(channel) ?? 0,
+        views: views.get(channel) ?? 0,
+        days: dayRows(channel, (d) => views.get(`${channel}|${d}`) ?? 0),
+      }));
+
+      const report: VisitMonthReport = {
+        month,
+        channels,
+        siteUnique,
+        botsUnique,
+        siteNew: fresh.get("site") ?? 0,
+        botsNew: fresh.get("bots") ?? 0,
+        siteDays: dayRows("site", (d) => sumViews(SITE_CHANNELS, d)),
+        botsDays: dayRows("bots", (d) => sumViews(BOT_CHANNELS, d)),
+      };
+      return report;
+    },
+
+    months: async () => {
+      const raw = await redis.command(["SMEMBERS", k("months")]);
+      if (!raw.ok) return null;
+      const list = Array.isArray(raw.value) ? (raw.value as unknown[]).map(String) : [];
+      return list.filter(isMonthKey).sort().reverse();
+    },
+  };
+}
+
+/**
+ * Redis في الذاكرةِ بالأوامرِ التي يحتاجُها المخزنُ فقط — للتطويرِ والاختبارِ حينَ لا Redis.
+ * السجلُّ الاحتماليُّ هنا مجموعةٌ دقيقة، والعقدُ واحد.
+ */
+export function createMemoryVisitRedis(): RedisClient {
+  const sets = new Map<string, Set<string>>();
+  const hashes = new Map<string, Map<string, number>>();
+  const setOf = (key: string) => {
+    const found = sets.get(key) ?? new Set<string>();
+    sets.set(key, found);
+    return found;
+  };
+  const hashOf = (key: string) => {
+    const found = hashes.get(key) ?? new Map<string, number>();
+    hashes.set(key, found);
+    return found;
+  };
+  return {
+    command: async (args) => {
+      const [name, ...rest] = args.map(String);
+      switch (name) {
+        case "PFADD":
+        case "SADD": {
+          const set = setOf(rest[0] ?? "");
+          const before = set.size;
+          for (const v of rest.slice(1)) set.add(v);
+          return {
+            ok: true,
+            value: name === "PFADD" ? (set.size > before ? 1 : 0) : set.size - before,
+          };
+        }
+        case "PFCOUNT": {
+          const union = new Set<string>();
+          for (const key of rest) for (const v of sets.get(key) ?? []) union.add(v);
+          return { ok: true, value: union.size };
+        }
+        case "SMEMBERS":
+          return { ok: true, value: [...(sets.get(rest[0] ?? "") ?? [])] };
+        case "HINCRBY": {
+          const hash = hashOf(rest[0] ?? "");
+          const next = (hash.get(rest[1] ?? "") ?? 0) + Number(rest[2] ?? 1);
+          hash.set(rest[1] ?? "", next);
+          return { ok: true, value: next };
+        }
+        case "HGETALL":
+          return {
+            ok: true,
+            value: [...(hashes.get(rest[0] ?? "") ?? new Map()).entries()].flatMap(([f, v]) => [
+              f,
+              String(v),
+            ]),
+          };
+        default:
+          return { ok: false, error: { kind: "redis", detail: `UNSUPPORTED ${name}` } };
+      }
+    },
+  };
+}
+
+export function createMemoryVisitCounterStore(options: VisitStoreOptions): VisitCounterStore {
+  return createRedisVisitCounterStore(createMemoryVisitRedis(), options);
+}

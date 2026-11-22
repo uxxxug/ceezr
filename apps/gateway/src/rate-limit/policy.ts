@@ -368,6 +368,16 @@ export const ROUTE_POLICIES: readonly RoutePolicy[] = [
   },
 
   {
+    // WR-58 (ADR 0320) — صفحةُ الزوّارِ: عدُّ الموقعِ والبوتاتِ لكلِّ شهرٍ، قراءةٌ بلا كتابة.
+    method: "GET",
+    path: "/admin/visitors",
+    file: "apps/gateway/src/routes/admin-ui.ts",
+    exposure: "مُصادَقٌ بجلسةِ مسؤولٍ",
+    limits: [],
+    exemption: null,
+  },
+
+  {
     method: "GET",
     path: "/admin/attendance",
     file: "apps/gateway/src/routes/admin-ui.ts",
@@ -735,6 +745,27 @@ export const ROUTE_POLICIES: readonly RoutePolicy[] = [
           'apps/gateway/src/index.ts:limiterFor("POST", "/v1/partner/campaign-event", "عنوانُ العميلِ")',
         rationale:
           "كتابةُ حدثِ قمعٍ تحليليٍّ من مجهولٍ (WR-47) — الحدُّ قبلَ قراءةِ الجسمِ يمنعُ إغراقَ الجدولِ وتزويرَ أعدادِ منصّةٍ بالجملة (SEC-07 · ADR 0139).",
+      },
+    ],
+    exemption: null,
+  },
+
+  {
+    // WR-58 (ADR 0320) — نسخةُ مرآةِ nginx لكلِّ صفحةٍ تُزار. محجوبٌ في الواجهةِ العامّةِ
+    // (`/internal/*`)، لكنّه بلا جلسةٍ ولا سرٍّ فيُحَدُّ بعنوانِ الزائرِ الأصليِّ.
+    method: "POST",
+    path: "/internal/site-visit",
+    file: "apps/gateway/src/routes/internal-site-visit.ts",
+    exposure: "قبلَ المصادقةِ",
+    limits: [
+      {
+        limit: 120,
+        windowSeconds: 60,
+        keyDimension: "عنوانُ العميلِ",
+        wiredIn:
+          'apps/gateway/src/index.ts:limiterFor("POST", "/internal/site-visit", "عنوانُ العميلِ")',
+        rationale:
+          "كتابةُ عدّادِ زيارةٍ لكلِّ صفحةٍ (WR-58) — الحدُّ بعنوانِ الزائرِ يمنعُ نفخَ الأعدادِ بالتحديثِ المتكرّرِ ويبقي الكلفةَ ثابتةً (SEC-07 · ADR 0139).",
       },
     ],
     exemption: null,
@@ -2211,9 +2242,11 @@ export const ROUTE_POLICIES: readonly RoutePolicy[] = [
  *   المباشرة (فتحٌ وقوائمُ وإعداداتٌ ورسائلُ ومكالمة)، مُصادَقةٌ بجلسةٍ، والحكمُ كلُّه في القاعدة.
  * 194 → 195 في 2026-11-21 (WR-56، ADR 0318): `POST /admin/drivers/verify-pending` — توثيقُ
  *   كلِّ السائقين المنتظرين دفعةً من لوحةِ الإدارة (جلسةُ مسؤولٍ وCSRF كبقيّةِ أفعالِ اللوحة).
+ * 195 → 197 و17 → 18 في 2026-11-22 (WR-58، ADR 0320): `POST /internal/site-visit` — مرآةُ زيارةِ
+ *   صفحةٍ من nginx، محدودةٌ بعنوانِ الزائر؛ و`GET /admin/visitors` — صفحةُ الزوّارِ بجلسةِ مسؤول.
  */
-export const ROUTE_POLICY_COUNT = 195;
-export const LIMITED_ROUTE_COUNT = 17;
+export const ROUTE_POLICY_COUNT = 197;
+export const LIMITED_ROUTE_COUNT = 18;
 /** 4 → 5 في 2026-10-18 (ADR 0287): `/internal/realtime/rider-trip-signal` بسرٍّ مشتركٍ كأختِه.
  *  5 → 6 في 2026-10-30: `/internal/realtime/chat-signal` بسرٍّ مشتركٍ كأختَيه. */
 export const EXEMPT_ROUTE_COUNT = 6;
