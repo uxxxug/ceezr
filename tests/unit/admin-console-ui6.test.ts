@@ -121,8 +121,8 @@ describe("UI-6 · الهيكل", () => {
     expect(STYLE).not.toMatch(/text-align:\s*(left|right)/);
   });
 
-  it("التنقّلُ: خمسة عشر قسماً — العملاءُ أُضيفوا في WR-49", () => {
-    expect(NAV_ITEMS.length).toBe(15);
+  it("التنقّلُ: ستّةَ عشرَ قسماً — العملاءُ في WR-49 والزوارُ في WR-58", () => {
+    expect(NAV_ITEMS.length).toBe(16);
   });
 });
 

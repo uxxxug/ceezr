@@ -43,6 +43,7 @@ import type { SupportResolutionPort } from "../../../../packages/application/dis
 import type { SessionRevocationStore } from "../../../../packages/application/identity/ports.ts";
 import type { RatingFlagPort } from "../../../../packages/application/reputation/index.ts";
 import type { TrackingTokenRpcPort } from "../../../../packages/application/tracking/tracking-token-ports.ts";
+import type { VisitCounterStore } from "../../../../packages/application/visits/visitor-counts.ts";
 import type { Sql } from "../../../../packages/infrastructure/db/client.ts";
 import type { ReadUrlSigner } from "../../../../packages/infrastructure/storage/signed-read.ts";
 import type { TrackingEventBus } from "../../../../packages/infrastructure/tracking/event-bus.ts";
@@ -69,6 +70,8 @@ export interface AdminSurfaceDependencies {
   readonly bus: TrackingEventBus;
   readonly codeSender: AdminCodeSender;
   readonly mapOrigins?: readonly string[];
+  /** `WR-58` (ADR 0320): عدّاداتُ الزوّارِ لصفحةِ `/admin/visitors`. */
+  readonly visitors?: VisitCounterStore;
   readonly mapStyle?: ResolvedMapStyle;
   readonly maplibreSri?: string | null;
   readonly log?: (message: string, meta: Record<string, unknown>) => void;
@@ -151,6 +154,7 @@ export function mountAdminSurface(app: Hono, deps: AdminSurfaceDependencies): Ho
       auth: deps.auth,
       codeSender: deps.codeSender,
       ...(deps.mapOrigins === undefined ? {} : { mapOrigins: deps.mapOrigins }),
+      ...(deps.visitors === undefined ? {} : { visitors: deps.visitors }),
       ...(deps.mapStyle === undefined ? {} : { mapStyle: deps.mapStyle }),
       ...(deps.maplibreSri === undefined ? {} : { maplibreSri: deps.maplibreSri }),
       ...(deps.log === undefined ? {} : { log: deps.log }),

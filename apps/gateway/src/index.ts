@@ -6,7 +6,7 @@
  * ملاحظات مستقبلية: مخزن الجلسات يصير Redis بتبديل سطر واحد في container.ts.
  */
 
-import { createHmac } from "node:crypto";
+import { createHmac, randomBytes } from "node:crypto";
 import http from "node:http";
 import { Server as IoServer } from "socket.io";
 import {
@@ -27,6 +27,7 @@ import type { EmergencyContactDeps } from "../../../packages/application/safety/
 import { liveChatDeepLink } from "../../../packages/application/support/live-chat-links.ts";
 import { requirePrepayWarningAck } from "../../../packages/application/transport/prepay-warning-guard.ts";
 import type { RideRequestCommand } from "../../../packages/application/transport/ride-request-ports.ts";
+import { visitorHashKey } from "../../../packages/application/visits/visitor-counts.ts";
 import { createFulfillmentLifecycle } from "../../../packages/application/wasla/fulfillment-lifecycle.ts";
 import { isSupportedLanguage } from "../../../packages/domain/i18n-translation/value-objects.ts";
 import { parseCitySettings, subscriptionPriceFor } from "../../../packages/domain/policy/entity.ts";
@@ -173,6 +174,10 @@ import {
 } from "../../../packages/infrastructure/transport/ride-summary-store.ts";
 import { createRideTraceReader } from "../../../packages/infrastructure/transport/ride-trace-store.ts";
 import { createRiderTripEventsStore } from "../../../packages/infrastructure/transport/rider-trip-events-store.ts";
+import {
+  createMemoryVisitCounterStore,
+  createRedisVisitCounterStore,
+} from "../../../packages/infrastructure/visits/visit-counter-store.ts";
 import { createOperationalJobRepository } from "../../../packages/infrastructure/wasla/operational-job-repository.ts";
 import {
   MAPLIBRE_CDN_ORIGIN,
@@ -255,6 +260,7 @@ import { createRiderTripChannel } from "./realtime/rider-trip-channel.ts";
 import { createUpstashRedis, sanitizeUpstashError } from "./redis/upstash.ts";
 import type { ProbeOutcome } from "./routes/health.ts";
 import { createInternalOffersSignalRoutes } from "./routes/internal-offers-signal.ts";
+import { createInternalSiteVisitRoutes } from "./routes/internal-site-visit.ts";
 import { createMetricsRoutes } from "./routes/metrics.ts";
 import { createPublicTrackingRoutes } from "./routes/public-tracking.ts";
 import { createUpdateDeduplicator } from "./routes/update-dedup.ts";
@@ -688,6 +694,22 @@ const partnerCampaign =
           .update("wr47:partner-campaign:visitor")
           .digest("hex"),
       };
+
+/**
+ * `WR-58` (ADR 0320): عدّاداتُ الزوّارِ — الموقعُ (مرآةُ nginx إلى `/internal/site-visit`) والبوتاتُ
+ * الثلاثة (الويبهوك). في Redis القائمِ كعدّاداتِ الحملات، ومفتاحُ البصمةِ مشتقٌّ من سرِّ الجلسةِ
+ * بوسمٍ خاصٍّ؛ وبلا سرٍّ فمفتاحٌ عشوائيٌّ لهذه العمليّةِ (عدٌّ صحيحٌ داخلَها، لا تخمينَ للبصمة).
+ */
+const visitStoreOptions = {
+  key:
+    config.miniappSessionSecret === null
+      ? randomBytes(32).toString("hex")
+      : visitorHashKey(config.miniappSessionSecret),
+};
+const visitCounter =
+  rateRedis === null
+    ? createMemoryVisitCounterStore(visitStoreOptions)
+    : createRedisVisitCounterStore(rateRedis, visitStoreOptions);
 
 /** عنوانُ لوحةِ الشركاءِ القائمةِ (`<أصلُ الميني‌آبِ>/partner`) — زرُّ بوتِ الشركاءِ وزرُّ قائمتِه. */
 const partnersPanelUrl = partnerPanelUrl(config.miniAppUrl);
@@ -1923,6 +1945,7 @@ const app = createServer({
     webhookSecret: config.telegramWebhookSecret,
     log,
     handler: instrumentTelegramHandler(container.handler, operationalMetrics, { log }),
+    visits: visitCounter,
     // مصدرُ قرارِ منعِ التكرارِ في الإنتاج: القاعدةُ لا الذاكرةُ (ADR 0054 §٣-أ).
     // ويبقى `dedup` موصولاً للمقاييسِ وللتدهورِ المُعلَنِ حينَ يغيبُ `intake`.
     intake: wakeDrainerOnEnqueue(
@@ -1946,6 +1969,7 @@ const app = createServer({
           panelUrl: partnersPanelUrl,
           log,
           campaigns: partnerCampaignStore,
+          visits: visitCounter,
           referrals: referralStore,
           rateLimits: {
             probes: limiterFor("POST", "/webhook/telegram/partners/hook", "عنوانُ العميلِ"),
@@ -2106,6 +2130,7 @@ if (config.runAdminInGateway) {
     // مُوقِّعُ روابطِ القراءةِ للوثائقِ — نفسُ المُوقِّعِ الذي يخدمُ مسارَ المركبةِ.
     ...(vehicleReadStorage === null ? {} : { readSigner: new HttpReadSigner(vehicleReadStorage) }),
     mapOrigins,
+    visitors: visitCounter,
     ...(mapStyle.ok ? { mapStyle: mapStyle.value } : {}),
     maplibreSri: config.maplibreSri,
     // `ADM-MSG-01` — معاينةُ معرضِ الرسائلِ: مُرسِلٌ خامٌ لكلِّ بوتٍ (لا غلافَ دخولٍ —
@@ -2527,6 +2552,19 @@ if (config.miniappSessionSecret !== null) {
     });
   };
 }
+
+/**
+ * `WR-58` (ADR 0320) — مرآةُ زيارةِ الصفحةِ من nginx التطبيقِ المصغَّر: كلُّ صفحةٍ تُزارُ تُعَدُّ
+ * زيارةَ موقعٍ ولو لم يدخلْ صاحبُها بوتاً. `/internal/*` محجوبٌ في الواجهةِ العامّة.
+ */
+app.route(
+  "/",
+  createInternalSiteVisitRoutes({
+    store: visitCounter,
+    perAddress: limiterFor("POST", "/internal/site-visit", "عنوانُ العميلِ"),
+    log,
+  }),
+);
 
 /**
  * `LOAD-01 Recovery` — مسارُ الإشارةِ الداخليُّ: نداءُ شوطِ التسليمِ (العاملُ)

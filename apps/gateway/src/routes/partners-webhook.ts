@@ -25,10 +25,12 @@ import { Hono } from "hono";
 import { partnersBotReply } from "../../../../packages/application/bots/partners-bot.ts";
 import type { PartnerCampaignStore } from "../../../../packages/application/referral/partner-campaign.ts";
 import type { ReferralStore } from "../../../../packages/application/referral/ports.ts";
+import type { VisitCounterStore } from "../../../../packages/application/visits/visitor-counts.ts";
 import { pseudonymise } from "../../../../packages/infrastructure/observability/structured-log.ts";
 import type { RateLimiter } from "../rate-limit/fixed-window.ts";
 import { clientAddress, tooManyRequests } from "../rate-limit/guard.ts";
 import {
+  countBotVisit,
   MAX_WEBHOOK_BODY_BYTES,
   readBounded,
   secretsMatch,
@@ -48,6 +50,8 @@ export interface PartnersWebhookDependencies {
   readonly log?: (message: string, meta: Record<string, unknown>) => void;
   /** `WR-47`: يُسجَّلُ `bot_start` حينَ يحملُ `/start` مصدرَ حملةٍ — بلا معرّفِ تيليجرام. */
   readonly campaigns?: PartnerCampaignStore;
+  /** `WR-58` (ADR 0320): عدُّ زائرِ بوتِ الشركاءِ لصفحةِ الزوّار — بصمةٌ لا معرّف. */
+  readonly visits?: VisitCounterStore;
   /**
    * `WR-48`: زيارةُ رابطِ استقطابِ المسوّقِ (`/start partner_CODE`) تُكتَبُ بهويّةِ المُرسِلِ
    * الموثَّقةِ (التحديثُ لا يصلُ إلا بسرِّ هذا البوتِ). كتابةٌ تحليليّةٌ Idempotent في القاعدةِ
@@ -112,6 +116,7 @@ export function createPartnersWebhookRoutes(deps: PartnersWebhookDependencies): 
     if (updateId !== null && !dedup.admit("partners", updateId)) {
       return c.json({ ok: true, duplicate: true }, 200);
     }
+    countBotVisit(deps.visits, "partners", actorId);
 
     const reply = partnersBotReply(update, { panelUrl: deps.panelUrl });
     if (reply === null) return c.json({ ok: true }, 200);
