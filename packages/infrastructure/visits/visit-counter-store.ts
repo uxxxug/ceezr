@@ -148,7 +148,8 @@ export function createRedisVisitCounterStore(
       const dayRows = (name: string, viewsOf: (d: string) => number): VisitDay[] =>
         days.map((day) => ({
           day,
-          uniqueVisitors: uniqueOf.get(`${name}|${day}`) ?? 0,
+          // التقديرُ لا يتجاوزُ العدَّ الدقيق: زائرٌ فريدٌ بلا زيارةٍ مُحالٌ.
+          uniqueVisitors: Math.min(uniqueOf.get(`${name}|${day}`) ?? 0, viewsOf(day)),
           views: viewsOf(day),
         }));
       const sumViews = (group: readonly VisitChannel[], day: string) =>
@@ -157,7 +158,8 @@ export function createRedisVisitCounterStore(
       const channels: ChannelMonth[] = VISIT_CHANNELS.map((channel, i) => ({
         channel,
         uniqueVisitors: monthUniques[i] ?? 0,
-        newVisitors: fresh.get(channel) ?? 0,
+        // «الجددُ» عدٌّ دقيقٌ و«الفريدون» تقدير؛ فلا يُعرَضُ جديدٌ أكثرَ من الفريدين.
+        newVisitors: Math.min(fresh.get(channel) ?? 0, monthUniques[i] ?? 0),
         views: views.get(channel) ?? 0,
         days: dayRows(channel, (d) => views.get(`${channel}|${d}`) ?? 0),
       }));
@@ -167,8 +169,8 @@ export function createRedisVisitCounterStore(
         channels,
         siteUnique,
         botsUnique,
-        siteNew: fresh.get("site") ?? 0,
-        botsNew: fresh.get("bots") ?? 0,
+        siteNew: Math.min(fresh.get("site") ?? 0, siteUnique),
+        botsNew: Math.min(fresh.get("bots") ?? 0, botsUnique),
         siteDays: dayRows("site", (d) => sumViews(SITE_CHANNELS, d)),
         botsDays: dayRows("bots", (d) => sumViews(BOT_CHANNELS, d)),
       };
