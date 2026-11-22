@@ -193,6 +193,10 @@ const GLYPHS = {
   people:
     "M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM23 21v-2a4 4 0 0 0-3-3.9M16 3.1a4 4 0 0 1 0 7.8",
   telegram: "M22 2L11 13M22 2l-7 20-4-9-9-4z",
+  // `WR-57`: شعارا المتابعةِ في «حسابي» — خطٌّ واحدٌ كبقيّةِ الرموز.
+  facebook: "M18 2h-3a5 5 0 0 0-5 5v3H7v4h3v8h4v-8h3l1-4h-4V7a1 1 0 0 1 1-1h3z",
+  instagram:
+    "M7 2h10a5 5 0 0 1 5 5v10a5 5 0 0 1-5 5H7a5 5 0 0 1-5-5V7a5 5 0 0 1 5-5zM16 11.37A4 4 0 1 1 12.63 8 4 4 0 0 1 16 11.37zM17.5 6.5h.01",
 } as const;
 
 export type GlyphName = keyof typeof GLYPHS;

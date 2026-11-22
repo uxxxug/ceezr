@@ -44,6 +44,7 @@ import {
   type MiniAppTarget,
   miniAppUrl,
 } from "../../shared/miniapp-link/index.ts";
+import { SOCIAL_LINKS } from "../../shared/social-links/index.ts";
 import { referralCodeFromStartText } from "../referral/referral-links.ts";
 import {
   allItemsFor,
@@ -398,8 +399,12 @@ export function entryReplies(
     // `WR-44`: الترحيبُ يصلُ في لحظةٍ والفيديو بعدَه بثوانٍ (أطولَ على اتّصالٍ ضعيف) — فيُقالُ
     // في الترحيبِ نفسِه إنَّ الفيديو يُجهَّزُ، لئلّا يظنَّ المنتظرُ أنَّ شيئاً لا يعملُ (ولا رسالةَ
     // رابعةَ: الدفقةُ ≤ ٣ كما هي).
+    // `WR-57` (ADR 0319): ترحيبُ `/start` يدعو إلى متابعةِ صفحتَي وَصْلَة — سطرٌ في الرسالةِ نفسِها
+    // لا رسالةٌ رابعة (الدفقةُ ≤ ٣ · ECO-003)، و`/help` بلا دعوةٍ: هو شرحٌ لا ترحيب.
+    const welcome =
+      command === "/start" ? `${intro}\n\n${tr("miniapp.entry.follow_us", SOCIAL_LINKS)}` : intro;
     const introText =
-      videoUrl === undefined ? intro : `${intro}\n\n${tr("miniapp.entry.tutorial_preparing")}`;
+      videoUrl === undefined ? welcome : `${welcome}\n\n${tr("miniapp.entry.tutorial_preparing")}`;
     return [
       { chatId: context.chatId, text: introText, keyboard: basicMenuKeyboard(context.language) },
       ...notice,

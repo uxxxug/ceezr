@@ -39,9 +39,11 @@ import {
   MINIAPP_DEFAULT_LANGUAGE,
   miniAppTranslator,
 } from "../../../../../../packages/shared/i18n/miniapp/core.ts";
+import type { SocialNetwork } from "../../../../../../packages/shared/social-links/index.ts";
 import { Glyph, IconChevron } from "../../../system/ui/icons.tsx";
 import type { AccountRightsProps } from "../../account/AccountRights.tsx";
 import { AccountRights } from "../../account/AccountRights.tsx";
+import { FollowLinks } from "../../account/FollowLinks.tsx";
 import { EmergencyContactPanel } from "../settings/EmergencyContactPanel.tsx";
 import type { EmergencyContactResponse } from "../settings/emergency-contact.ts";
 import { SavedPlacesPanel } from "../settings/SavedPlacesPanel.tsx";
@@ -73,6 +75,8 @@ export interface AccountScreenProps extends Omit<AccountRightsProps, "view"> {
   readonly onOpenFavorites?: () => void;
   /** `WR-55` — «العودة إلى تيليجرام»: يُغلِقُ التطبيقَ صراحةً. */
   readonly onBackToTelegram?: () => void;
+  /** `WR-57` (ADR 0319) — «تابِع وَصْلَة»: يفتحُ صفحةَ فيسبوك أو إنستغرام. */
+  readonly onOpenSocial?: (network: SocialNetwork) => void;
 }
 
 /**
@@ -88,6 +92,7 @@ export function AccountScreen(props: AccountScreenProps) {
     onOpenEmergencyContact,
     onOpenFavorites,
     onBackToTelegram,
+    onOpenSocial,
     emergencyContact,
     placesApi,
     ...rights
@@ -148,6 +153,16 @@ export function AccountScreen(props: AccountScreenProps) {
             </div>
           )}
           {onOpenSos === undefined ? null : <SosEntry onOpen={onOpenSos} language={language} />}
+          {onOpenSocial === undefined ? null : (
+            <FollowLinks
+              label={t("rider.account.follow.label")}
+              labels={{
+                facebook: t("rider.account.follow.facebook"),
+                instagram: t("rider.account.follow.instagram"),
+              }}
+              onOpen={onOpenSocial}
+            />
+          )}
           {onBackToTelegram === undefined ? null : (
             <div className="ac__links">
               <button type="button" className="ac__link" onClick={onBackToTelegram}>

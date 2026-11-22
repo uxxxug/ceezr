@@ -147,6 +147,7 @@ import {
   miniAppTranslator,
 } from "../../../../../packages/shared/i18n/miniapp/core.ts";
 import type { LanguageSurfaceProps } from "../../routing/RoleRouter.tsx";
+import { openSocial } from "../../shell/open-social.ts";
 import type { ROOT_TABS } from "../../shell/root-tabs.ts";
 import { RootTabBar, ScreenFrame, ScreenTransition } from "../../shell/ScreenFrame.tsx";
 import { currentScreenKey } from "../../shell/screen-stack.ts";
@@ -949,6 +950,7 @@ function RiderRootScreens({
               }
               onOpenSos={onOpenSos}
               onBackToTelegram={closeApp}
+              onOpenSocial={openSocial}
             />
           </Deferred>
         );
