@@ -19,6 +19,12 @@
  *   من (العنوانِ، المتصفّحِ)، فيُعَدُّ الزائرُ ولو لم يدخلْ أيَّ بوتٍ. والزواحفُ ومعايناتُ الروابطِ
  *   مستبعدةٌ بنصِّ المتصفّح.
  * - **البوت**: كلُّ تحديثٍ من إنسانٍ (رسالةٌ أو زرٌّ أو طلبُ انضمامٍ) يقبلُه ويبهوكُ البوتِ.
+ *
+ * ## من أين زارونا (`WR-59`، ADR 0321)
+ *
+ * دولةُ زائرِ الموقعِ ومدينتُه من ترويستَي حافّةِ Cloudflare (`CF-IPCountry` و`CF-IPCity`،
+ * «Add visitor location headers»): عدٌّ مُجمَّعٌ (HyperLogLog لكلِّ دولةٍ ولكلِّ مدينةٍ في الشهر)
+ * لا موقعَ لزائرٍ بعينِه. وتيليجرامُ لا يرسلُ موقعَ مستخدمِ البوت، فالتوزيعُ للموقعِ وحدَه.
  */
 
 import { createHmac } from "node:crypto";
@@ -152,6 +158,64 @@ export function botVisitorIdentity(telegramId: string): string {
   return `tg|${telegramId}`;
 }
 
+/** الدولةُ مجهولةً: `XX` من Cloudflare، و`T1` (Tor) يُعامَلُ مثلَها. */
+export const UNKNOWN_COUNTRY = "XX";
+
+/** مكانُ الزائرِ كما تقدّرُه حافّةُ Cloudflare من عنوانه — لا يُخزَّنُ إلّا عدّاً مُجمَّعاً. */
+export interface VisitPlace {
+  /** رمزُ ISO 3166-1 بحرفين كبيرين، أو `XX`. */
+  readonly country: string;
+  /** اسمُ المدينةِ كما أرسلَته الحافّة (إنجليزيّاً غالباً)، أو `null`. */
+  readonly city: string | null;
+}
+
+const CITY_NAME = /^[\p{L}\p{M}][\p{L}\p{M} '’.-]{0,58}[\p{L}\p{M}.]?$/u;
+
+/**
+ * قيمُ الترويسةِ تصلُ بايتاتٍ تقرؤُها بيئةُ التشغيلِ latin1؛ فالمدينةُ ذاتُ الحروفِ غيرِ اللاتينيّةِ
+ * (São Paulo) تُعادُ إلى UTF-8، وما لا يُشبِهُ اسمَ مدينةٍ يُسقَطُ ويبقى البلد.
+ */
+function cityFrom(raw: string | undefined | null): string | null {
+  let value = (raw ?? "").trim();
+  if (value === "") return null;
+  const codes = [...value].map((ch) => ch.codePointAt(0) ?? 0);
+  if (codes.some((c) => c > 0x7f) && codes.every((c) => c <= 0xff)) {
+    try {
+      const bytes = Uint8Array.from(codes);
+      value = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+    } catch {
+      // ليست UTF-8 — تبقى كما وصلت، والنمطُ يحكم.
+    }
+  }
+  value = value.replace(/\s+/g, " ");
+  return CITY_NAME.test(value) ? value : null;
+}
+
+/** يُطبِّعُ ترويستَي الحافّة. الدولةُ دائماً (`XX` إن غابت)، والمدينةُ إن صلحت. */
+export function visitPlaceOf(
+  country: string | undefined | null,
+  city: string | undefined | null,
+): VisitPlace {
+  const code = (country ?? "").trim().toUpperCase();
+  if (!/^[A-Z]{2}$/.test(code) || code === "XX" || code === "T1") {
+    return { country: UNKNOWN_COUNTRY, city: null };
+  }
+  return { country: code, city: cityFrom(city) };
+}
+
+export interface VisitPlaceCity {
+  readonly city: string;
+  readonly uniqueVisitors: number;
+}
+
+export interface VisitPlaceCountry {
+  /** رمزُ ISO أو `XX`. */
+  readonly country: string;
+  readonly uniqueVisitors: number;
+  /** المدنُ من الأكثرِ زوّاراً؛ ومن لم تُعرَف مدينتُه يُعَدُّ في البلدِ وحدَه. */
+  readonly cities: readonly VisitPlaceCity[];
+}
+
 export interface VisitDay {
   readonly day: string;
   readonly uniqueVisitors: number;
@@ -181,11 +245,13 @@ export interface VisitMonthReport {
   readonly botsNew: number;
   readonly siteDays: readonly VisitDay[];
   readonly botsDays: readonly VisitDay[];
+  /** زوّارُ الموقعِ الفريدونَ حسبَ الدولةِ ثمّ المدينة، من الأكثر؛ والمجهولُ آخراً. */
+  readonly places: readonly VisitPlaceCountry[];
 }
 
 export interface VisitCounterStore {
   /** يسجّلُ زيارةً. الفشلُ `false` لا رميٌ: العدُّ لا يُسقِطُ رحلةَ زائر. */
-  record(channel: VisitChannel, identity: string, at?: Date): Promise<boolean>;
+  record(channel: VisitChannel, identity: string, at?: Date, place?: VisitPlace): Promise<boolean>;
   /** تقريرُ شهرٍ، أو `null` إن تعذّرت القراءة. */
   month(month: string): Promise<VisitMonthReport | null>;
   /** الأشهرُ التي فيها عدٌّ، من الأحدث. */

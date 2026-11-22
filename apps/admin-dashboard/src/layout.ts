@@ -310,6 +310,7 @@ font-size:var(--fs-body);line-height:1.6;font-variant-numeric:tabular-nums linin
 a{color:var(--brand);text-decoration:none}
 a:hover{text-decoration:underline}
 :focus-visible{outline:2px solid var(--focus);outline-offset:2px}
+.place{white-space:nowrap}
 .vh{position:absolute;inline-size:1px;block-size:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 .skip{position:absolute;inset-inline-start:12px;inset-block-start:-48px;padding:8px 14px;border-radius:8px;
 background:var(--brand);color:var(--on-solid);font-weight:700;z-index:10}
