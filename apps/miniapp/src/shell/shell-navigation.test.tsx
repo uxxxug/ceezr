@@ -17,6 +17,7 @@ import {
   bindNativeBack,
   motionClass,
   RootTabBar,
+  registerNativeBack,
   ScreenFrame,
   ScreenTransition,
   TELEGRAM_BACK_BUTTON,
@@ -242,6 +243,42 @@ describe("BackButton — زرُّ تيليجرامَ الأصليّ", () => {
 
   it("خارجَ تيليجرامَ المنفذُ الافتراضيُّ غيرُ متاحٍ فيُرسَمُ زرُّ الرأس", () => {
     expect(TELEGRAM_BACK_BUTTON.available()).toBe(false);
+  });
+});
+
+// ─── منسّقُ الرجوعِ: السائقُ لا يعلقُ في المحادثة ─────────────────────────────
+
+describe("منسّقُ الرجوعِ الأصليّ — غرفةٌ تُفتَحُ من إشعارٍ ثمَّ تُغلَق", () => {
+  it("الطبقةُ تُسجَّلُ قبلَ الشاشة (أثرُ الابنِ أوّلاً) ثمَّ تُغلَق: الزرُّ يبقى ظاهراً ويعودُ للشاشة", () => {
+    const f = fakePort(true);
+    const hits: string[] = [];
+    const dropOverlay = registerNativeBack(f.port, "overrides", {
+      handler: () => hits.push("chat"),
+    });
+    const dropScreen = registerNativeBack(f.port, "screens", {
+      handler: () => hits.push("screen"),
+    });
+    f.click();
+    expect(hits).toEqual(["chat"]);
+    dropOverlay();
+    // الخللُ القديم: إغلاقُ الغرفةِ كانَ يُخفي الزرَّ فيعلقُ السائقُ على شاشةٍ بلا رجوع.
+    expect(f.calls.at(-1)).not.toBe("hide");
+    expect(f.calls.filter((c) => c === "subscribe")).toHaveLength(1);
+    f.click();
+    expect(hits).toEqual(["chat", "screen"]);
+    dropScreen();
+    expect(f.calls.slice(-2)).toEqual(["unsubscribe", "hide"]);
+  });
+
+  it("سلبيّ: نقرةٌ واحدةٌ والغرفةُ مفتوحةٌ لا تصلُ إلى الشاشةِ أيضاً", () => {
+    const f = fakePort(true);
+    const hits: string[] = [];
+    const s = registerNativeBack(f.port, "screens", { handler: () => hits.push("screen") });
+    const o = registerNativeBack(f.port, "overrides", { handler: () => hits.push("chat") });
+    f.click();
+    expect(hits).toEqual(["chat"]);
+    o();
+    s();
   });
 });
 
