@@ -54,6 +54,76 @@ export function bindNativeBack(port: BackButtonPort, handler: () => void): () =>
   };
 }
 
+// ─── منسّقُ الرجوعِ الأصليّ (إصلاحُ «السائقُ عالقٌ في المحادثة») ──────────────
+//
+// كانت الشاشةُ والطبقةُ (غرفةُ المحادثة) تربطانِ الزرَّ الأصليَّ كلٌّ بنفسِه. وحين تُفتَحُ الغرفةُ
+// مع تركيبِ الشاشة (إشعارُ رسالةٍ مباشرةٍ ⇒ `initiallyOpen`) يجري أثرُ الابنِ قبلَ أثرِ الأب، فتجدُ
+// الطبقةُ ألّا شاشةَ ربطَت الزرَّ فتربطُه بنفسِها؛ ثمَّ عندَ إغلاقِها **تُخفي الزرَّ** وشاشةُ التدفّقِ
+// ما زالت تحتاجُه — ولا رأسَ رجوعٍ داخليٌّ (لأنَّ الرجوعَ «أصليّ») ولا شريطَ تبويب: سائقٌ عالقٌ.
+// الحلّ: اشتراكٌ واحدٌ لكلِّ منفذٍ، والظهورُ = (شاشاتٌ + طبقاتٌ) > 0، والنقرُ للطبقةِ الأعلى ثمَّ الشاشةِ الأعلى.
+
+interface BackEntry {
+  readonly handler: () => void;
+}
+
+interface NativeBackChannel {
+  readonly screens: BackEntry[];
+  readonly overrides: BackEntry[];
+  unbind: (() => void) | null;
+}
+
+const channels = new Map<BackButtonPort, NativeBackChannel>();
+
+function channelOf(port: BackButtonPort): NativeBackChannel {
+  let channel = channels.get(port);
+  if (channel === undefined) {
+    channel = { screens: [], overrides: [], unbind: null };
+    channels.set(port, channel);
+  }
+  return channel;
+}
+
+function dispatchBack(channel: NativeBackChannel): void {
+  const top = channel.overrides.at(-1) ?? channel.screens.at(-1);
+  if (top === undefined) return;
+  try {
+    top.handler();
+  } catch {
+    /* معالجٌ معطوبٌ لا يُسقِطُ الزرّ */
+  }
+}
+
+function syncChannel(port: BackButtonPort, channel: NativeBackChannel): void {
+  const wanted = channel.screens.length + channel.overrides.length > 0;
+  if (wanted && channel.unbind === null) {
+    channel.unbind = bindNativeBack(port, () => dispatchBack(channel));
+  } else if (!wanted && channel.unbind !== null) {
+    const unbind = channel.unbind;
+    channel.unbind = null;
+    unbind();
+  } else if (wanted) {
+    // إعادةُ تأكيدِ الظهور: أيُّ إخفاءٍ خارجيٍّ لا يتركُ المستخدمَ بلا رجوع.
+    port.setVisible(true);
+  }
+}
+
+/** يُصدَّرُ للاختبار: تسجيلُ رجوعِ شاشةٍ أو طبقةٍ في منسّقِ المنفذ، ويُعيدُ الفكّ. */
+export function registerNativeBack(
+  port: BackButtonPort,
+  kind: "screens" | "overrides",
+  entry: BackEntry,
+): () => void {
+  const channel = channelOf(port);
+  channel[kind].push(entry);
+  syncChannel(port, channel);
+  return () => {
+    const list = channel[kind];
+    const at = list.lastIndexOf(entry);
+    if (at >= 0) list.splice(at, 1);
+    syncChannel(port, channel);
+  };
+}
+
 /**
  * يُظهِرُ الزرَّ الأصليَّ ويربطُ فعلَه ما دامَ `onBack` حاضراً والمضيفُ داعماً،
  * ويُخفيه ويفكُّ الربطَ عندَ الغيابِ أو التفكيك. يُعيدُ: هل الرجوعُ أصليٌّ؟
@@ -68,40 +138,23 @@ export function useBackButton(
   latest.current = onBack;
   useEffect(() => {
     if (!native) return;
-    screenBackBindings += 1;
-    const unbind = bindNativeBack(port, () => {
-      // `WR-52`: طبقةٌ مفتوحةٌ فوقَ الشاشة (غرفةُ المحادثة) تُغلَقُ أوّلاً ولا تُغادَرُ الشاشة.
-      const top = backOverrides.at(-1);
-      if (top !== undefined) top.handler();
-      else latest.current?.();
-    });
-    return () => {
-      screenBackBindings -= 1;
-      unbind();
-    };
+    // `WR-52`: طبقةٌ مفتوحةٌ فوقَ الشاشة (غرفةُ المحادثة) تأخذُ الرجوعَ أوّلاً — في المنسّق.
+    return registerNativeBack(port, "screens", { handler: () => latest.current?.() });
   }, [native, port]);
   return native;
 }
 
 // ─── `WR-52` (ADR 0314) — رجوعٌ يُغلِقُ طبقةً فوقَ الشاشة ──────────────────────
 
-interface BackOverride {
-  readonly handler: () => void;
-}
-
-/** مكدّسُ الطبقاتِ المفتوحة؛ الأحدثُ يأخذُ الرجوعَ الأصليَّ قبلَ الشاشة. */
-const backOverrides: BackOverride[] = [];
-/** كم شاشةً ربطت الزرَّ الأصليّ — إن لم تربطه شاشةٌ تربطُه الطبقةُ بنفسِها. */
-let screenBackBindings = 0;
-
 /** للاختبار: حالةُ المكدّس. */
-export function backOverrideDepth(): number {
-  return backOverrides.length;
+export function backOverrideDepth(port: BackButtonPort = TELEGRAM_BACK_BUTTON): number {
+  return channels.get(port)?.overrides.length ?? 0;
 }
 
 /**
  * ما دامَ `active`: زرُّ تيليجرامَ للرجوعِ يستدعي `handler` بدلَ رجوعِ الشاشة.
- * إن لم تكن للشاشةِ رجوعٌ أصليٌّ يُظهَرُ الزرُّ لهذه الطبقةِ ويُخفى عندَ إغلاقِها.
+ * إن لم تكن للشاشةِ رجوعٌ أصليٌّ يُظهَرُ الزرُّ لهذه الطبقةِ، ولا يُخفى عندَ إغلاقِها إلّا إن
+ * لم تبقَ شاشةٌ تحتاجُه (المنسّقُ يحسبُ الظهورَ، لا الطبقة).
  */
 export function useBackOverride(
   active: boolean,
@@ -111,18 +164,8 @@ export function useBackOverride(
   const latest = useRef(handler);
   latest.current = handler;
   useEffect(() => {
-    if (!active) return;
-    const entry: BackOverride = { handler: () => latest.current() };
-    backOverrides.push(entry);
-    const own =
-      screenBackBindings === 0 && port.available()
-        ? bindNativeBack(port, () => backOverrides.at(-1)?.handler())
-        : null;
-    return () => {
-      const at = backOverrides.lastIndexOf(entry);
-      if (at >= 0) backOverrides.splice(at, 1);
-      own?.();
-    };
+    if (!active || !port.available()) return;
+    return registerNativeBack(port, "overrides", { handler: () => latest.current() });
   }, [active, port]);
 }
 
