@@ -31,7 +31,7 @@ function bytesOf(hex: string): Uint8Array {
 
 describe("معرّفُ وصلة: الأبجديّةُ والعقد", () => {
   it("الأبجديّةُ Crockford Base32 بلا I ولا L ولا O ولا U، 32 محرفًا فريدًا", () => {
-    expect(WASLA_CODE_ALPHABET).toBe(vectors.alphabet);
+    expect<string>(WASLA_CODE_ALPHABET).toBe(vectors.alphabet);
     expect(new Set(WASLA_CODE_ALPHABET).size).toBe(32);
     expect(WASLA_CODE_ALPHABET).not.toMatch(/[ILOU]/);
   });
