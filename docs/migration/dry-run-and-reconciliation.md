@@ -74,7 +74,7 @@ bun run scripts/check-migration-dry-run.ts --write               # توليدُ 
 <!-- BEGIN GENERATED: dry-run-and-reconciliation -->
 <!-- مولَّدٌ من `scripts/lib/wasla-migration-dry-run.ts`. لا يُحرَّرُ يدوياً: مصدرُ الحقيقةِ واحدٌ (القاعدةُ 0.6). -->
 
-## المسابرُ (6)
+## المسابرُ (7)
 
 ### `users`
 
@@ -110,6 +110,15 @@ SELECT "city_id", count(*)::bigint AS rows FROM "admin_sessions" GROUP BY "city_
 
 ```sql
 SELECT "city_id", count(*)::bigint AS rows FROM "admin_login_codes" GROUP BY "city_id" ORDER BY "city_id"
+```
+
+### `wasla_identities`
+
+- **يُجمَّعُ بـ**: `qr_token_version`
+- **ولماذا**: عددُ معرّفاتِ وصلةَ التي تُسلَّمُ في الموجةِ ١ (`HANDOVER_WITH_OPAQUE_REFERENCE`) إلى `identity_public_handle` في CORE، موزَّعاً على **إصدارِ رمزِ QR**. ولا `city_id` في هذا الجدولِ فلا تجزئةَ مدينيّةً. والإصدارُ لازمٌ: المعرّفُ يُنسَخُ حرفاً معَ إصدارِه، ومعرّفٌ دُوِّرَ رمزُه يُسلَّمُ بإصدارِه لا بالأوّلِ، فعدٌّ يجمعُهما رقماً واحداً يُخفي ما يُبطِلُ رموزاً مطبوعةً. ويُطابَقُ عددُه بعددِ `users` في التشغيلِ نفسِه: لكلِّ مستخدمٍ حيٍّ معرّفٌ واحدٌ.
+
+```sql
+SELECT "qr_token_version", count(*)::bigint AS rows FROM "wasla_identities" GROUP BY "qr_token_version" ORDER BY "qr_token_version"
 ```
 
 ### `orders`

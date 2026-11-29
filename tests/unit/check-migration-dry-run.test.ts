@@ -57,6 +57,11 @@ create table if not exists admin_login_codes (
   id uuid primary key,
   city_id uuid not null
 );
+create table if not exists wasla_identities (
+  user_id uuid primary key,
+  wasla_code text not null,
+  qr_token_version integer not null
+);
 create table if not exists orders (
   id uuid primary key,
   city_id uuid not null,
@@ -435,7 +440,7 @@ describe("منطقُ الاشتقاقِ من المصفوفةِ لا تكرار�
       probesForWave(1)
         .map((probe) => probe.table)
         .sort(),
-    ).toEqual(["admin_login_codes", "admin_sessions", "riders", "users"]);
+    ).toEqual(["admin_login_codes", "admin_sessions", "riders", "users", "wasla_identities"]);
     expect(probesForWave(6).map((probe) => probe.table)).toEqual(["orders"]);
     expect(probesForWave(99)).toEqual([]);
   });
