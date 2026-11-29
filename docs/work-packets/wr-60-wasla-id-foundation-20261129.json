@@ -45,8 +45,10 @@
     "tests/integration/session-bootstrap-snapshot.test.ts",
     "tests/integration/wasla-identities.test.ts",
     "tests/unit/check-migration-dry-run.test.ts",
+    "tests/unit/check-migration-matrix.test.ts",
     "tests/unit/me-route.test.ts",
     "tests/unit/resolve-viewer.test.ts",
+    "tests/unit/skip-audit.test.ts",
     "tests/unit/viewer-account-reader.test.ts",
     "tests/unit/wasla-code.test.ts",
     "tests/unit/wasla-qr-token.test.ts"
@@ -71,8 +73,10 @@
     "tests/integration/session-bootstrap-snapshot.test.ts",
     "tests/integration/wasla-identities.test.ts",
     "tests/unit/check-migration-dry-run.test.ts",
+    "tests/unit/check-migration-matrix.test.ts",
     "tests/unit/me-route.test.ts",
     "tests/unit/resolve-viewer.test.ts",
+    "tests/unit/skip-audit.test.ts",
     "tests/unit/viewer-account-reader.test.ts",
     "tests/unit/wasla-code.test.ts",
     "tests/unit/wasla-qr-token.test.ts"
