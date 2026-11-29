@@ -61,6 +61,7 @@ import {
 } from "../../../../../../packages/shared/i18n/miniapp/core.ts";
 import { EmptyState } from "../../../system/EmptyState.tsx";
 import { Glyph } from "../../../system/ui/icons.tsx";
+import { UiToast } from "../../../system/ui/index.tsx";
 import { openExternalLink } from "../../../tg/index.ts";
 import { OrderChat } from "../../chat/OrderChat.tsx";
 import type { SosSurfaceResponse, SosTriggerResponse } from "../../rider/sos/sos-contract.ts";
@@ -74,6 +75,7 @@ import {
   markDriverArrived,
   readDriverActiveJob,
   readDriverSafetyNarrative,
+  refreshDriverActiveJob,
   reportDriverCannotComplete,
   startDriverRide,
   triggerDriverSos,
@@ -97,6 +99,11 @@ export interface JobScreenProps {
   /** `UI-4`: حينَ يرسمُ `ScreenFrame` العنوانَ (H1) لا يُكرَّرُ ههنا. الافتراضُ `true`. */
   readonly showTitle?: boolean;
   readonly readJob?: () => Promise<DriverActiveJobResponse>;
+  /**
+   * `WR-61` — قراءةٌ **بعدَ كتابةٍ** (`refresh` في `single-flight.ts`): تُنشَرُ بها سياسةُ
+   * البثِّ الجديدةُ فوراً. وحينَ يُحقَنُ `readJob` وحدَه للاختبارِ يُستعمَلُ هوَ.
+   */
+  readonly refreshJob?: () => Promise<DriverActiveJobResponse>;
   readonly arrive?: (orderId: string) => Promise<unknown>;
   readonly start?: (orderId: string) => Promise<unknown>;
   readonly complete?: (orderId: string) => Promise<unknown>;
@@ -168,6 +175,8 @@ type AbortState =
 /** حالةُ زرِّ الاستغاثةِ (`DEC-29`). */
 type SosState =
   | { readonly kind: "idle" }
+  /** `WR-61` — الخطوةُ الأولى من تأكيدَين: لمسةٌ عابرةٌ لا تُوقِظُ فريقاً. */
+  | { readonly kind: "armed" }
   | { readonly kind: "busy" }
   | { readonly kind: "sent"; readonly created: boolean }
   | { readonly kind: "refused"; readonly refusal: string }
@@ -180,6 +189,9 @@ function codeOf(thrown: unknown): string {
   }
   return "UNKNOWN";
 }
+
+/** `WR-61` — مُهلةُ توستِ النجاحِ العلويِّ: تكفي لقراءةِ سطرٍ ولا تحجبُ غرفةَ المحادثة طويلاً. */
+export const SUCCESS_TOAST_MS = 4000;
 
 const DONE_KEY: Readonly<Record<ApiDriverJobAction, string>> = {
   MARK_ARRIVED: "driver.job.done.MARK_ARRIVED",
@@ -222,6 +234,7 @@ export function JobScreen({
   onBack,
   showTitle = true,
   readJob = readDriverActiveJob,
+  refreshJob,
   arrive = markDriverArrived,
   start = startDriverRide,
   complete = completeDriverRide,
@@ -235,6 +248,8 @@ export function JobScreen({
 }: JobScreenProps) {
   const t = miniAppTranslator(language);
   const formId = useId();
+  const readAfterWrite =
+    refreshJob ?? (readJob === readDriverActiveJob ? refreshDriverActiveJob : readJob);
   const [state, setState] = useState<JobState>({ kind: "loading" });
   const [act, setAct] = useState<ActState>({ kind: "idle" });
   /** `WR-51` — إقرارُ السائقِ بالاتفاقِ على الأجرة قبلَ «بدء الرحلة» (لا يُحفَظ: يُسألُ لكلِّ رحلة). */
@@ -245,6 +260,16 @@ export function JobScreen({
   // (WR-31) القطعُ حالةٌ مستقلّةٌ عن أفعالِ الطورِ: هدمٌ مؤكَّدٌ لا يُخلَطُ بها.
   const [abortState, setAbortState] = useState<AbortState>({ kind: "idle" });
   const [abortReason, setAbortReason] = useState("");
+  /** `WR-61` — توستُ النجاحِ في أعلى الشاشةِ: يُغلَقُ بزرِّه أو بعدَ مُهلةٍ قصيرة. */
+  const [toastOpen, setToastOpen] = useState(false);
+  const [exceptionsPinned, setExceptionsPinned] = useState(false);
+  const doneKey = act.kind === "done" ? act.key : null;
+  useEffect(() => {
+    if (doneKey === null) return;
+    setToastOpen(true);
+    const timer = setTimeout(() => setToastOpen(false), SUCCESS_TOAST_MS);
+    return () => clearTimeout(timer);
+  }, [doneKey]);
 
   /**
    * سردُ البلاغِ القائمِ (`PD-020`) — يُقرأُ **من القاعدةِ** في كلِّ تركيبٍ
@@ -282,19 +307,22 @@ export function JobScreen({
     [refreshNarrative, reportCannotComplete],
   );
 
-  const load = useCallback(async () => {
-    setState({ kind: "loading" });
-    try {
-      const response = await readJob();
-      const job = response.job === null ? null : toActiveJob(response.job);
-      setState({ kind: "ready", job, serverTime: response.server_time });
-      // `PD-020` — سردُ بلاغٍ قائمٍ يُقرأُ مع المَهمّةِ: سائقٌ عادَ إلى شاشةٍ
-      // بعدَ بلاغٍ يجدُ أثرَهُ، لا شاشةً تقولُ إنَّ شيئاً لم يقعْ.
-      if (job !== null) void refreshNarrative();
-    } catch (thrown) {
-      setState({ kind: "failed", code: codeOf(thrown) });
-    }
-  }, [readJob, refreshNarrative]);
+  const load = useCallback(
+    async (after: "mount" | "write" = "mount") => {
+      setState({ kind: "loading" });
+      try {
+        const response = await (after === "write" ? readAfterWrite() : readJob());
+        const job = response.job === null ? null : toActiveJob(response.job);
+        setState({ kind: "ready", job, serverTime: response.server_time });
+        // `PD-020` — سردُ بلاغٍ قائمٍ يُقرأُ مع المَهمّةِ: سائقٌ عادَ إلى شاشةٍ
+        // بعدَ بلاغٍ يجدُ أثرَهُ، لا شاشةً تقولُ إنَّ شيئاً لم يقعْ.
+        if (job !== null) void refreshNarrative();
+      } catch (thrown) {
+        setState({ kind: "failed", code: codeOf(thrown) });
+      }
+    },
+    [readJob, readAfterWrite, refreshNarrative],
+  );
 
   const sendSos = useCallback(async () => {
     setSos({ kind: "busy" });
@@ -329,16 +357,18 @@ export function JobScreen({
         await abort(job.orderId, reason);
         setAbortState({ kind: "idle" });
         setAbortReason("");
+        // `WR-61`: القطعُ يُنهي الرحلةَ فتتبدّلُ سياسةُ البثِّ — تُقرأُ فوراً لا بعدَ عشرِ نبضات.
+        void readAfterWrite().catch(() => undefined);
         // **القاعدةُ حكمتْ**: المَهمّةُ انتهَت قطعًا — إلى الملخّصِ وفيه تقييمُ
         // الراكبِ، لا يُنتظَرُ ضغطُ زرِّ «الملخّصِ» بعدَ زرِّ القطعِ.
         if (onAborted !== undefined) onAborted(job.orderId);
       } catch (thrown) {
         const code = codeOf(thrown);
         setAbortState({ kind: "failed", code });
-        if (shouldReloadAfterJobError(code)) await load();
+        if (shouldReloadAfterJobError(code)) await load("write");
       }
     },
-    [abort, abortReason, load, onAborted],
+    [abort, abortReason, load, onAborted, readAfterWrite],
   );
 
   const runAction = useCallback(
@@ -359,11 +389,11 @@ export function JobScreen({
         if (job.action === "COMPLETE_RIDE" && onCompleted !== undefined) {
           onCompleted(job.orderId);
         }
-        await load();
+        await load("write");
       } catch (thrown) {
         const code = codeOf(thrown);
         setAct({ kind: "failed", key: jobErrorKey(code) });
-        if (shouldReloadAfterJobError(code)) await load();
+        if (shouldReloadAfterJobError(code)) await load("write");
       }
     },
     [arrive, complete, load, onCompleted, start],
@@ -459,6 +489,8 @@ export function JobScreen({
   }
 
   const job = state.job;
+  const exceptionsOpen =
+    exceptionsPinned || abortState.kind !== "idle" || cannot.kind !== "idle" || incident !== null;
 
   return (
     <section className="djb" aria-labelledby={showTitle ? `${formId}-title` : undefined}>
@@ -466,6 +498,20 @@ export function JobScreen({
         <h1 id={`${formId}-title`} className="djb__title">
           {t("driver.job.title")}
         </h1>
+      ) : null}
+
+      {/*
+        `WR-61` (FX-01) — توستُ النجاحِ («سُجّل وصولك» · «بدأت الرحلة») في **أعلى الشاشة**
+        لا أسفلَها: زرُّ الطَورِ في أسفلِ المحتوى، ونجاحُه كانَ يُقالُ تحتَ الشريطِ السفليِّ فلا يُرى.
+      */}
+      {act.kind === "done" && toastOpen ? (
+        <div className="djb__toast">
+          <UiToast
+            tone="ok"
+            message={t(act.key)}
+            dismiss={{ label: t("driver.job.toast.dismiss"), onDismiss: () => setToastOpen(false) }}
+          />
+        </div>
       ) : null}
 
       <div className="djb__hero">
@@ -488,6 +534,61 @@ export function JobScreen({
             </span>
           )}
         </p>
+      </div>
+
+      {/*
+        زرُّ الاستغاثةِ (`F12-22` · DEC-29 · ADR 0226) — مسارُ السائقِ خاصُّ بهِ
+        لا يُركِّبُ دورَ الراكبِ. `WR-61` (FX-01): **شريطٌ مستقلٌّ داكنٌ في رأسِ المَهمّةِ**
+        بعيداً عن زرِّ الطَورِ، وتأكيدٌ بخطوتَينِ كما في استغاثةِ الراكبِ: بلاغٌ يُوقِظُ
+        فريقاً لا يُرسَلُ بلمسةٍ عابرةٍ. والخادمُ يقيّدُه صفّاً في `safety_incidents` وإشعاراً في `notification_outbox`.
+      */}
+      <div className="djb__sos djb__sos--top">
+        {sos.kind === "sent" ? (
+          <p className="djb__sos-sent" role="status">
+            {sos.created ? t("driver.job.sos.sent") : t("driver.job.sos.alreadyOpen")}
+          </p>
+        ) : null}
+        {sos.kind === "refused" ? (
+          <p className="djb__sos-refusal" role="alert">
+            {t("driver.job.sos.refused")}
+          </p>
+        ) : null}
+        {sos.kind === "failed" ? (
+          <p className="djb__sos-failed" role="alert">
+            {t("driver.job.sos.failed")}
+          </p>
+        ) : null}
+        {sos.kind === "armed" ? (
+          <div className="djb__sos-confirm">
+            <p className="djb__sos-question">{t("driver.job.sos.confirmQuestion")}</p>
+            <button type="button" className="djb__sos-button" onClick={() => void sendSos()}>
+              {t("driver.job.sos.confirmSend")}
+            </button>
+            <button
+              type="button"
+              className="djb__sos-cancel"
+              onClick={() => setSos({ kind: "idle" })}
+            >
+              {t("driver.job.sos.confirmCancel")}
+            </button>
+          </div>
+        ) : sos.kind === "busy" ? (
+          <button type="button" className="djb__sos-button djb__sos-button--busy" disabled>
+            {t("driver.job.sos.sending")}
+          </button>
+        ) : sos.kind === "sent" ? (
+          <button type="button" className="djb__sos-button" disabled>
+            {t("driver.job.sos.sent")}
+          </button>
+        ) : (
+          <button
+            type="button"
+            className="djb__sos-button"
+            onClick={() => setSos({ kind: "armed" })}
+          >
+            {t("driver.job.sos.label")}
+          </button>
+        )}
       </div>
 
       {/* WR-04: غرفةُ المحادثةِ مع الراكبِ — على المهمّةِ نفسِها لا في شاشةٍ منفصلة.
@@ -629,163 +730,144 @@ export function JobScreen({
         {job.fareAgreementRequired && !fareAgreed ? (
           <p className="djb__fare-hint">{t("driver.job.fareAgreement.hint")}</p>
         ) : null}
-        {/*
-          (WR-31) زرُّ القطعِ الأحمرُ — إلى جانبِ زرِّ الطَورِ لا مكانَه: قطعٌ
-          قبلَ الوصولِ بسببهِ (راكبٌ يعبثُ أو طارئٌ) وتأكيدٌ بخطوتَينِ بعده.
+      </div>
+
+      {/*
+        `WR-61` (FX-01) — لوحُ الاستثناءاتِ: «قطع الرحلة» و«تعذّر الإكمال» **مطويّانِ** خلفَ
+        بابٍ يُفتَحُ عمداً، بعيداً عن زرِّ الطَورِ، ولكلٍّ منهما تأكيدُه بخطوتَين بعدَ فتحِه.
+        وبلاغٌ قائمٌ أو ردٌّ يُقالُ يفتحُ اللوحَ بنفسِه فلا يُخفى أثرٌ وقع.
+      */}
+      <div className="djb__exceptions">
+        <button
+          type="button"
+          className="djb__exceptions-toggle"
+          aria-expanded={exceptionsOpen}
+          aria-controls={`${formId}-exceptions`}
+          onClick={() => setExceptionsPinned((open) => !open)}
+        >
+          {t("driver.job.exceptions.label")}
+        </button>
+        {exceptionsOpen ? (
+          <div id={`${formId}-exceptions`} className="djb__exceptions-body">
+            {/*
+          (WR-31) زرُّ القطعِ الأحمرُ — `WR-61`: داخلَ لوحِ الاستثناءاتِ لا بجوارِ زرِّ الطَورِ،
+          فقطعٌ قبلَ الوصولِ (راكبٌ يعبثُ أو طارئٌ) يمرُّ بفتحِ اللوحِ ثمَّ تأكيدٍ بخطوتَين.
         */}
-        {job.canAbort ? (
-          <button
-            type="button"
-            className="djb__abort"
-            disabled={abortState.kind === "busy" || act.kind === "busy"}
-            onClick={() => setAbortState({ kind: "armed" })}
-          >
-            {t("driver.job.abort.label")}
-          </button>
-        ) : null}
-      </div>
+            {job.canAbort && abortState.kind === "idle" ? (
+              <button
+                type="button"
+                className="djb__abort"
+                disabled={act.kind === "busy"}
+                onClick={() => setAbortState({ kind: "armed" })}
+              >
+                {t("driver.job.abort.label")}
+              </button>
+            ) : null}
+            {/*
+            (WR-31) تأكيدُ القطعِ بخطوتَينِ — سببٌ حُرٌّ اختياريٌّ يُقيَّدُ في السجلِّ،
+            والرفضُ يُقالُ نصَّهُ والشاشةُ تُعيدُ القراءةَ إن كانَ ما فيها أقدمَ.
+          */}
+            {job.canAbort &&
+            (abortState.kind === "armed" ||
+              abortState.kind === "busy" ||
+              abortState.kind === "failed") ? (
+              <div className="djb__abort-confirm">
+                {abortState.kind === "failed" ? (
+                  <p className="djb__abort-error" role="alert">
+                    {t(jobErrorKey(abortState.code))}
+                  </p>
+                ) : null}
+                <p className="djb__abort-question">{t("driver.job.abort.confirmQuestion")}</p>
+                <input
+                  className="djb__abort-reason"
+                  type="text"
+                  value={abortReason}
+                  maxLength={500}
+                  placeholder={t("driver.job.abort.reasonPlaceholder")}
+                  onChange={(event) => setAbortReason(event.target.value)}
+                />
+                <button
+                  type="button"
+                  className="djb__abort-send"
+                  disabled={abortState.kind === "busy"}
+                  onClick={() => void sendAbort(job)}
+                >
+                  {t("driver.job.abort.confirmSend")}
+                </button>
+                <button
+                  type="button"
+                  className="djb__abort-cancel"
+                  disabled={abortState.kind === "busy"}
+                  onClick={() => setAbortState({ kind: "idle" })}
+                >
+                  {t("driver.job.abort.cancel")}
+                </button>
+              </div>
+            ) : null}
 
-      {/*
-        (WR-31) تأكيدُ القطعِ بخطوتَينِ — سببٌ حُرٌّ اختياريٌّ يُقيَّدُ في السجلِّ،
-        والرفضُ يُقالُ نصَّهُ والشاشةُ تُعيدُ القراءةَ إن كانَ ما فيها أقدمَ.
-      */}
-      {job.canAbort &&
-      (abortState.kind === "armed" ||
-        abortState.kind === "busy" ||
-        abortState.kind === "failed") ? (
-        <div className="djb__abort-confirm">
-          {abortState.kind === "failed" ? (
-            <p className="djb__abort-error" role="alert">
-              {t(jobErrorKey(abortState.code))}
-            </p>
-          ) : null}
-          <p className="djb__abort-question">{t("driver.job.abort.confirmQuestion")}</p>
-          <input
-            className="djb__abort-reason"
-            type="text"
-            value={abortReason}
-            maxLength={500}
-            placeholder={t("driver.job.abort.reasonPlaceholder")}
-            onChange={(event) => setAbortReason(event.target.value)}
-          />
-          <button
-            type="button"
-            className="djb__abort-send"
-            disabled={abortState.kind === "busy"}
-            onClick={() => void sendAbort(job)}
-          >
-            {t("driver.job.abort.confirmSend")}
-          </button>
-          <button
-            type="button"
-            className="djb__abort-cancel"
-            disabled={abortState.kind === "busy"}
-            onClick={() => setAbortState({ kind: "idle" })}
-          >
-            {t("driver.job.abort.cancel")}
-          </button>
-        </div>
-      ) : null}
-
-      {/*
-        قسمُ «تعذّرَ الإكمالُ» (`PD-020` · `ADR 0159`) — بلاغُ سلامةٍ لا تغييرُ
-        حالةٍ: يُعرَضُ في المَهمّةِ قبلَ الإكمالِ لا في طَورٍ دونَ طَورٍ، لأنَّ
-        العجزَ لا يُنتَظِرُ ختمَ وصولٍ. وتأكيدٌ بخطوتَينِ كما في استغاثةِ الراكبِ:
-        بلاغٌ يُوقِظُ فريقاً لا يُرسَلُ بلمسةٍ عابرةٍ.
-      */}
-      <div className="djb__cannot">
-        {incident !== null && (
-          <p className="djb__cannot-narrative" role="status">
-            {t(cannotCompleteNarrativeKey(incident.status, incident.teamDeliveryStatus))}
-          </p>
-        )}
-        {cannot.kind === "sent" ? (
-          <p className="djb__cannot-sent" role="status">
-            {t("driver.job.cannotComplete.sent")}
-          </p>
-        ) : null}
-        {cannot.kind === "refused" ? (
-          <p className="djb__cannot-refusal" role="alert">
-            {t(cannotCompleteRefusalKey(cannot.refusal))}
-          </p>
-        ) : null}
-        {cannot.kind === "failed" ? (
-          <p className="djb__cannot-failed" role="alert">
-            {t("driver.job.cannotComplete.failed")}
-          </p>
-        ) : null}
-        {cannot.kind === "armed" || cannot.kind === "busy" ? (
-          <div className="djb__cannot-confirm">
-            <p className="djb__cannot-question">{t("driver.job.cannotComplete.confirmQuestion")}</p>
-            <button
-              type="button"
-              className="djb__cannot-send"
-              disabled={cannot.kind === "busy"}
-              onClick={() => void sendCannot(job.orderId)}
-            >
-              {t("driver.job.cannotComplete.confirmSend")}
-            </button>
-            <button
-              type="button"
-              className="djb__cannot-cancel"
-              disabled={cannot.kind === "busy"}
-              onClick={() => setCannot({ kind: "idle" })}
-            >
-              {t("driver.job.cannotComplete.cancel")}
-            </button>
+            {/*
+            قسمُ «تعذّرَ الإكمالُ» (`PD-020` · `ADR 0159`) — بلاغُ سلامةٍ لا تغييرُ
+            حالةٍ: يُعرَضُ في المَهمّةِ قبلَ الإكمالِ لا في طَورٍ دونَ طَورٍ، لأنَّ
+            العجزَ لا يُنتَظِرُ ختمَ وصولٍ. وتأكيدٌ بخطوتَينِ كما في استغاثةِ الراكبِ:
+            بلاغٌ يُوقِظُ فريقاً لا يُرسَلُ بلمسةٍ عابرةٍ.
+          */}
+            <div className="djb__cannot">
+              {incident !== null && (
+                <p className="djb__cannot-narrative" role="status">
+                  {t(cannotCompleteNarrativeKey(incident.status, incident.teamDeliveryStatus))}
+                </p>
+              )}
+              {cannot.kind === "sent" ? (
+                <p className="djb__cannot-sent" role="status">
+                  {t("driver.job.cannotComplete.sent")}
+                </p>
+              ) : null}
+              {cannot.kind === "refused" ? (
+                <p className="djb__cannot-refusal" role="alert">
+                  {t(cannotCompleteRefusalKey(cannot.refusal))}
+                </p>
+              ) : null}
+              {cannot.kind === "failed" ? (
+                <p className="djb__cannot-failed" role="alert">
+                  {t("driver.job.cannotComplete.failed")}
+                </p>
+              ) : null}
+              {cannot.kind === "armed" || cannot.kind === "busy" ? (
+                <div className="djb__cannot-confirm">
+                  <p className="djb__cannot-question">
+                    {t("driver.job.cannotComplete.confirmQuestion")}
+                  </p>
+                  <button
+                    type="button"
+                    className="djb__cannot-send"
+                    disabled={cannot.kind === "busy"}
+                    onClick={() => void sendCannot(job.orderId)}
+                  >
+                    {t("driver.job.cannotComplete.confirmSend")}
+                  </button>
+                  <button
+                    type="button"
+                    className="djb__cannot-cancel"
+                    disabled={cannot.kind === "busy"}
+                    onClick={() => setCannot({ kind: "idle" })}
+                  >
+                    {t("driver.job.cannotComplete.cancel")}
+                  </button>
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  className="djb__cannot-arm"
+                  onClick={() => setCannot({ kind: "armed" })}
+                >
+                  {t("driver.job.cannotComplete.label")}
+                </button>
+              )}
+            </div>
           </div>
-        ) : (
-          <button
-            type="button"
-            className="djb__cannot-arm"
-            onClick={() => setCannot({ kind: "armed" })}
-          >
-            {t("driver.job.cannotComplete.label")}
-          </button>
-        )}
+        ) : null}
       </div>
 
-      {/*
-        زرُّ الاستغاثةِ (`F12-22` · DEC-29 · ADR 0226) — مسارُ السائقِ خاصُّ بهِ
-        لا يُركِّبُ دورَ الراكبِ. زرٌّ أحمرُ يُؤكِّدُ بخطوتَينِ كما في استغاثةِ
-        الراكبِ: بلاغٌ يُوقِظُ فريقاً لا يُرسَلُ بلمسةٍ عابرةٍ.
-      */}
-      <div className="djb__sos">
-        {sos.kind === "sent" ? (
-          <p className="djb__sos-sent" role="status">
-            {sos.created ? t("driver.job.sos.sent") : t("driver.job.sos.alreadyOpen")}
-          </p>
-        ) : null}
-        {sos.kind === "refused" ? (
-          <p className="djb__sos-refusal" role="alert">
-            {t("driver.job.sos.refused")}
-          </p>
-        ) : null}
-        {sos.kind === "failed" ? (
-          <p className="djb__sos-failed" role="alert">
-            {t("driver.job.sos.failed")}
-          </p>
-        ) : null}
-        {sos.kind === "busy" ? (
-          <button type="button" className="djb__sos-button djb__sos-button--busy" disabled>
-            {t("driver.job.sos.sending")}
-          </button>
-        ) : sos.kind === "sent" ? (
-          <button type="button" className="djb__sos-button" disabled>
-            {t("driver.job.sos.sent")}
-          </button>
-        ) : (
-          <button type="button" className="djb__sos-button" onClick={() => void sendSos()}>
-            {t("driver.job.sos.label")}
-          </button>
-        )}
-      </div>
-
-      {act.kind === "done" ? (
-        <p className="djb__done" role="status">
-          {t(act.key)}
-        </p>
-      ) : null}
       {act.kind === "done" &&
       act.key === DONE_KEY.COMPLETE_RIDE &&
       onCompleted !== undefined &&

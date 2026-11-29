@@ -64,6 +64,7 @@ import {
   DRIVER_GUIDE,
   tourLabels,
 } from "../guide/driver-guides.ts";
+import { refreshDriverActiveJob } from "../job/job-api.ts";
 import { offerTimerProps } from "./offer-timer.ts";
 import {
   type ApiDriverNegotiationCard,
@@ -154,6 +155,12 @@ export interface OffersScreenProps {
   readonly reject?: (offerId: string) => Promise<unknown>;
   readonly setAvailability?: (isAvailable: boolean) => Promise<DriverAvailabilityResponse>;
   /**
+   * `WR-61` — بعدَ نجاحِ تبديلِ التوافرِ تُقرأُ المَهمّةُ قراءةً بعدَ كتابةٍ فتُنشَرُ سياسةُ
+   * البثِّ الجديدةُ فوراً (لا بعدَ عشرِ نبضات). وحينَ يُحقَنُ `setAvailability` وحدَه
+   * للاختبارِ لا يُنادى الخادمُ الحقيقيُّ.
+   */
+  readonly refreshLocationPolicy?: () => Promise<unknown>;
+  /**
    * اشتراكُ تحديثِ العروضِ الآنيِّ (`DEC-32` · `ADR 0229`) — اختياريٌّ: غيابُهُ يُبقي
    * السلوكَ كالسابقِ (لا تحديثٌ آليٌّ). حضورُهُ يُجدِّدُ القائمةَ عند كلِّ إشارةٍ.
    */
@@ -242,6 +249,8 @@ function DistanceRow({
  */
 const systemNowMs = (): number => Date.now();
 
+const noRefresh = (): Promise<undefined> => Promise.resolve(undefined);
+
 export function OffersScreen({
   language = MINIAPP_DEFAULT_LANGUAGE,
   onBack,
@@ -260,6 +269,7 @@ export function OffersScreen({
   leaveNegotiation = leaveDriverNegotiation,
   reject = rejectDriverOffer,
   setAvailability = setDriverAvailability,
+  refreshLocationPolicy,
   subscribeToOfferUpdates,
   now = systemNowMs,
 }: OffersScreenProps) {
@@ -289,6 +299,9 @@ export function OffersScreen({
     >
   >({});
   const [availabilityState, setAvailabilityState] = useState<ActionState>({ kind: "idle" });
+  const afterAvailability =
+    refreshLocationPolicy ??
+    (setAvailability === setDriverAvailability ? refreshDriverActiveJob : noRefresh);
   const [rows, setRows] = useState<Readonly<Record<string, ActionState>>>({});
   const [refresh, setRefresh] = useState<BoardRefreshState>({ kind: "idle" });
   /**
@@ -415,12 +428,13 @@ export function OffersScreen({
       try {
         await setAvailability(next);
         setAvailabilityState({ kind: "idle" });
+        void afterAvailability().catch(() => undefined);
         await load();
       } catch (thrown) {
         setAvailabilityState({ kind: "failed", key: offersErrorKey(codeOf(thrown)) });
       }
     },
-    [load, setAvailability],
+    [load, setAvailability, afterAvailability],
   );
 
   /**

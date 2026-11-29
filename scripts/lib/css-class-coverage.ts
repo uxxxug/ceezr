@@ -175,6 +175,8 @@ export const STYLESHEETS: readonly string[] = [
   "apps/miniapp/src/styles/global.css",
   // WR-60 (ADR 0323): رموزُ شبكةِ وصلةَ المعزولةُ — لا صنفَ فيها في المرحلة 0 (حاويةٌ بسِمةٍ).
   "apps/miniapp/src/styles/wasla-network/tokens.css",
+  // WR-61 (FX-01): إصلاحاتُ شاشةِ مَهمّةِ السائقِ — امتدادُ كتلةِ `djb` خارجَ `global.css` القديم.
+  "apps/miniapp/src/styles/driver-mission-fixes.css",
 ];
 
 /** جذورُ الشِّفرةِ التي تُصدِرُ أصنافاً. */

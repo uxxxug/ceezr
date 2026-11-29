@@ -1,0 +1,42 @@
+{
+  "id": "wr-61-1a-miniapp-fixes-20261130",
+  "goal": "طلبُ الدمجِ الأوّلُ من المرحلة 1A لشبكةِ ثقةِ وصلة (WR-61) بإذنِ المالكِ 2026-11-30 — المجموعة 1 وحدَها: إصلاحاتُ 1-miniapp التشغيليّةُ الموثّقةُ في Specs/Implementation-Notes.md — تزامنُ LocationBroadcast، وحاشيةُ الشريطِ السفليّ في ScreenFrame، ونقلُ توستِ النجاحِ للأعلى، وعزلُ أزرارِ قطعِ الرحلة/تعذّرِ الإكمال/SOS، ومنعُ تكرارِ GET /v1/driver/job بـsingle-flight مع dirty flag وحارسِ ترتيب — بلا خادمٍ ولا هجرةٍ ولا جداولِ شبكة.",
+  "canonical_source": [
+    "apps/miniapp/src/surfaces/driver/job/single-flight.ts",
+    "apps/miniapp/src/surfaces/driver/job/job-api.ts",
+    "apps/miniapp/src/styles/driver-mission-fixes.css"
+  ],
+  "implementation": [
+    "apps/miniapp/src/main.tsx",
+    "apps/miniapp/src/styles/driver-mission-fixes.css",
+    "apps/miniapp/src/styles/global.css",
+    "apps/miniapp/src/surfaces/driver/job/JobScreen.tsx",
+    "apps/miniapp/src/surfaces/driver/job/job-api.ts",
+    "apps/miniapp/src/surfaces/driver/job/single-flight.test.ts",
+    "apps/miniapp/src/surfaces/driver/job/single-flight.ts",
+    "apps/miniapp/src/surfaces/driver/job/wr-61-mission-fixes.test.ts",
+    "apps/miniapp/src/surfaces/driver/location/LocationBroadcast.tsx",
+    "apps/miniapp/src/surfaces/driver/offers/OffersScreen.tsx",
+    "packages/shared/i18n/miniapp/ar.json",
+    "packages/shared/i18n/miniapp/en.json",
+    "packages/shared/i18n/miniapp/ur.json",
+    "scripts/lib/css-class-coverage.ts"
+  ],
+  "state": ["docs/SYSTEM_STATE.md"],
+  "roadmap": ["ROADMAP.md"],
+  "affected_docs": ["docs/roadmap/execution/STATUS.md"],
+  "decision": "(1) قراءةُ مهمّةِ السائقِ تمرُّ بمسارٍ واحد: read ينضمُّ إلى النداءِ الجاري، وrefresh أثناءَ نداءٍ جارٍ يرفعُ dirty فيُطلَقُ نداءٌ لاحقٌ واحدٌ بالضبطِ عندَ التسوية، والردُّ الأقدمُ تسلسلًا لا يُطبَّق؛ بلا مؤقّتاتٍ ولا polling جديد (نبضةُ LocationBroadcast العاشرةُ شبكةُ أمانٍ كما هي). (2) سياسةُ البثِّ تُنشَرُ من الردِّ نفسِه فيتزامنُ LocationBroadcast بعدَ الكتابةِ وتبديلِ التوافر. (3) ScreenFrame: إصلاحُ القاعدةِ البنيويّةِ القائمةِ وحدَها في global.css (صفُّ الإجراءِ الفارغِ لا يحجزُ مساحةً حين يحملُ الإطارُ المتداخلُ الشريط) بلا wn-*؛ والأنماطُ الجديدةُ معزولةٌ في driver-mission-fixes.css. (4) توستُ النجاحِ ثابتٌ في الأعلى ويختفي بعدَ 4 ثوانٍ. (5) SOS شريطٌ داكنٌ بعدَ البطاقةِ بتأكيدٍ من خطوتَين، وقطعُ الرحلةِ وتعذّرُ الإكمالِ في لوحةِ «مشكلة في الرحلة؟» منفصلةٍ عن الإجراءِ الأساسيّ.",
+  "tests": [
+    "apps/miniapp/src/surfaces/driver/job/single-flight.test.ts",
+    "apps/miniapp/src/surfaces/driver/job/wr-61-mission-fixes.test.ts",
+    "bun run ci"
+  ],
+  "not_done": [
+    "لا دمجَ ولا نشرَ ولا هجرةَ قبلَ موافقةِ المالك",
+    "لا تسجيلَ لـSOS في audit_log (trigger_sos يكتبُ safety_incidents وnotification_outbox وحدَهما) — قرارٌ قبلَ PR 2",
+    "لا جداولَ شبكةٍ ولا API ولا QR ولا تزكياتٍ ولا تبديلَ سطح — PR 2 وما بعدَه",
+    "تعديلُ city_id في wasla_code_tombstones إلى RESTRICT مؤجَّلٌ إلى أوّلِ هجرةِ 1A",
+    "تداخلُ ‎.guide__jump--down‎ مع شريطِ السائقِ المرتفعِ (~6px) خارجَ ScreenFrame — متابعةٌ لاحقة",
+    "لا 1B ولا 2 ولا 3 ولا 4 ولا بوّابةَ دفع"
+  ]
+}
