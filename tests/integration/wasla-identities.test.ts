@@ -67,6 +67,8 @@ async function cleanup(): Promise<void> {
     await sql`delete from wasla_identities where user_id = ${id}`;
     await sql`delete from users where id = ${id}`;
   }
+  // حذفُ `wasla_identities` أعلاه يكتبُ تجزئاتِه بالمُشغِّل؛ ومدينةُ الملفِّ خاصّةٌ به.
+  await sql`delete from wasla_code_tombstones where city_id = ${cityId}`;
 }
 
 describeIf("معرّفُ وصلةَ على قاعدةٍ حقيقيّةٍ (WR-60)", () => {
@@ -245,5 +247,95 @@ describeIf("معرّفُ وصلةَ على قاعدةٍ حقيقيّةٍ (WR-60)
       select count(*)::int as n from wasla_identities where user_id = ${userId}
     `;
     expect(left?.n).toBe(0);
+
+    // منعُ إعادةِ الاستعمال: المحوُ ترك تجزئةَ الرمزِ وحدَها — لا `user_id` ولا رمزًا خامًّا.
+    const columns = await sql<{ column_name: string }[]>`
+      select column_name from information_schema.columns
+       where table_schema = 'public' and table_name = 'wasla_code_tombstones'
+       order by column_name
+    `;
+    expect(columns.map((c) => c.column_name)).toEqual(["city_id", "code_hash", "retired_at"]);
+    const [stone] = await sql<{ hash_matches: boolean; raw_absent: boolean }[]>`
+      select t.code_hash = identity_hash(${code?.c ?? ""}) as hash_matches,
+             t.code_hash <> ${code?.c ?? ""} as raw_absent
+        from wasla_code_tombstones t
+       where t.code_hash = identity_hash(${code?.c ?? ""})
+    `;
+    expect(stone).toEqual({ hash_matches: true, raw_absent: true });
+  });
+
+  it("الرمزُ الممحوُّ لا يُعادُ إسنادُه: يُرفَضُ داخلَ حدِّ المحاولاتِ ثمَّ يُسنَدُ غيرُه", async () => {
+    await expect(
+      sql.begin(async (tx) => {
+        const retired = "WSL-0000-0000-0";
+        await tx`
+          insert into wasla_code_tombstones (code_hash, city_id)
+          values (identity_hash(${retired}), ${cityId})
+        `;
+        await tx`create temporary sequence wr60_attempts`;
+        await tx.unsafe(`
+          create or replace function pg_temp.wr60_fake() returns text language sql volatile as
+          $f$ select case when nextval('wr60_attempts') <= 2 then '${retired}'
+                          else wasla_code_from_bytes(gen_random_bytes(5)) end $f$
+        `);
+        await tx.unsafe(`
+          create or replace function generate_wasla_code() returns text language sql volatile
+          set search_path = public, extensions, pg_temp as $f$ select pg_temp.wr60_fake() $f$
+        `);
+        const userId = await insertUser(tx as unknown as Sql, TG_B);
+        const [row] = await tx<{ c: string }[]>`
+          select wasla_code as c from wasla_identities where user_id = ${userId}
+        `;
+        expect(row?.c).toMatch(WASLA_CODE_PATTERN);
+        expect(row?.c).not.toBe(retired);
+        const [seq] = await tx<{ n: string }[]>`select last_value::text as n from wr60_attempts`;
+        expect(seq?.n).toBe("3");
+        throw new Rollback();
+      }),
+    ).rejects.toBeInstanceOf(Rollback);
+  });
+
+  it("والرمزُ الممحوُّ يستهلكُ الحدَّ نفسَه: ثماني محاولاتٍ ثمَّ `WASLA_CODE_EXHAUSTED`", async () => {
+    await expect(
+      sql.begin(async (tx) => {
+        const retired = "WSL-0000-0000-0";
+        await tx`
+          insert into wasla_code_tombstones (code_hash, city_id)
+          values (identity_hash(${retired}), ${cityId})
+        `;
+        await tx`create temporary sequence wr60_attempts`;
+        await tx.unsafe(`
+          create or replace function pg_temp.wr60_fake() returns text language sql volatile as
+          $f$ select '${retired}' || substr(nextval('wr60_attempts')::text, 1, 0) $f$
+        `);
+        await tx.unsafe(`
+          create or replace function generate_wasla_code() returns text language sql volatile
+          set search_path = public, extensions, pg_temp as $f$ select pg_temp.wr60_fake() $f$
+        `);
+        let message = "";
+        try {
+          await tx`savepoint before_insert`;
+          await insertUser(tx as unknown as Sql, TG_C);
+        } catch (e) {
+          message = e instanceof Error ? e.message : String(e);
+          await tx`rollback to savepoint before_insert`;
+        }
+        expect(message).toContain("WASLA_CODE_EXHAUSTED");
+        const [seq] = await tx<{ n: string }[]>`select last_value::text as n from wr60_attempts`;
+        expect(seq?.n).toBe("8");
+        throw new Rollback();
+      }),
+    ).rejects.toBeInstanceOf(Rollback);
+  });
+
+  it("جدولُ المنعِ يرفضُ الرمزَ الخامَّ: لا يُقبَلُ إلّا ٦٤ خانةً ستّعشريّة", async () => {
+    await expect(
+      run(
+        () => sql`
+          insert into wasla_code_tombstones (code_hash, city_id)
+          values ('WSL-0000-0000-0', ${cityId})
+        `,
+      ),
+    ).rejects.toThrow(/wasla_code_tombstones_hash_only/);
   });
 });

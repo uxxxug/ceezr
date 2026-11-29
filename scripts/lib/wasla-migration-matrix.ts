@@ -676,6 +676,17 @@ export const WASLA_MIGRATION_MATRIX: readonly MatrixEntry[] = [
     executed: false,
   },
   {
+    table: "wasla_code_tombstones",
+    mechanism: "HANDOVER_WITH_OPAQUE_REFERENCE",
+    wave: 1,
+    prerequisites: ["B-1", "B-2", "B-3"],
+    rollback:
+      "يُسلَّمُ مع `wasla_identities` في الموجةِ نفسِها ولا يُفصَلُ عنه: التجزئاتُ تُنسَخُ حرفاً (الفلفلُ نفسُه أو تجزئةٌ يُعادُ اشتقاقُها لا تُوجَدُ — فلا رمزَ خامَّ يُشتقُّ منه)، والجدولُ المحليُّ يبقى مصدرَ الرفضِ حتّى تُقاسَ المطابقة؛ والعودةُ إرجاعُ الفاحصِ إلى المحليِّ.",
+    verification:
+      "عددُ التجزئاتِ متساوٍ في الطرفَين، **ورمزٌ ممحوٌّ ههنا يُرفَضُ إسنادُه هناك** — يُقاسُ في اختبارِ تكاملٍ لا بإعلان.",
+    executed: false,
+  },
+  {
     table: "wasla_identities",
     mechanism: "HANDOVER_WITH_OPAQUE_REFERENCE",
     wave: 1,

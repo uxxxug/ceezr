@@ -382,6 +382,11 @@ export const TABLE_RETENTION: Readonly<Record<string, RetentionClass>> = {
   users: RETENTION_CLASSES.lifecycleBound,
   /** `WR-60` (ADR 0322): معرّفُ وصلةَ العامُّ — يعيشُ بعمرِ الحسابِ ويُمحى في `erase_my_account`. */
   wasla_identities: RETENTION_CLASSES.lifecycleBound,
+  /**
+   * `WR-60` (ADR 0322): تجزئاتُ المعرّفاتِ المحذوفةِ وحدَها — تبقى ما بقيَ احتمالُ أن يُولَّدَ الرمزُ
+   * نفسُه، أي ما بقيَت المنصّة. لا مؤقِّتَ: إخراجُ صفٍّ منها يُعيدُ رمزًا ممحوًّا إلى التداول.
+   */
+  wasla_code_tombstones: RETENTION_CLASSES.lifecycleBound,
   webhook_events: RETENTION_CLASSES.pendingDecision,
 };
 

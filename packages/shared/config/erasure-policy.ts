@@ -653,6 +653,14 @@ export const TABLE_ERASURE: Readonly<Record<string, ErasureRule>> = {
     deferredTo: null,
   },
 
+  /**
+   * `WR-60` (ADR 0322): منعُ إعادةِ إسنادِ معرّفٍ ممحوٍّ. **لا بيانةَ إنسانٍ فيه**: لا `user_id` ولا
+   * رمزٌ خامٌّ، بل `identity_hash(wasla_code)` (HMAC-SHA256 بفلفلٍ لا يُصدَّرُ، ADR 0113) لرمزٍ
+   * عشوائيٍّ لا يُشتقُّ من معرّفٍ للشخصِ. فلا مسارَ يردُّ الصفَّ إلى إنسانٍ، ولا قسمَ تنزيلٍ له،
+   * ويُكتَبُ بعدَ المحوِ لا قبلَه. والقيدُ `wasla_code_tombstones_hash_only` يرفضُ غيرَ التجزئة.
+   */
+  wasla_code_tombstones: reference(),
+
   riders: {
     disposition: D.anonymize,
     subjects: [S.rider],

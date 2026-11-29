@@ -42,6 +42,7 @@
     "supabase/migrations/20261129120000_wr_60_wasla_identities.sql",
     "supabase/migrations/20261129120100_wr_60_wasla_identities_backfill.sql",
     "supabase/migrations/20261129120200_wr_60_wasla_identity_erasure.sql",
+    "tests/e2e/ride-soak.test.ts",
     "tests/integration/session-bootstrap-snapshot.test.ts",
     "tests/integration/wasla-identities.test.ts",
     "tests/unit/check-migration-dry-run.test.ts",
@@ -65,11 +66,12 @@
     "docs/wasla/boundary-audit.md",
     "docs/wasla/cutover-plan.md"
   ],
-  "decision": "(1 أ) ceezr يُصدِرُ المعرّفَ الآن في wasla_identities بمُشغِّلٍ بعدَ إدراجِ users وgen_random_bytes(5) وإعادةِ محاولةٍ حتّى 8 عندَ تصادمِ UNIQUE؛ وwasla-core مخطّطٌ ونطاقٌ فقط (ADR 0021 هناك). (2) /v1/me يُبقي role/status/languageCode و403 ويُضيفُ identity_id (= users.id في المرحلة 0) وwasla_code (المرجعُ الخارجيُّ الثابت) وactive_surface (من الدورِ لا البوت) وcapabilities. (3) Crockford Base32 وLuhn mod 32 بمتّجهاتٍ مشتركةٍ بين SQL وTypeScript.",
+  "decision": "(1 أ) ceezr يُصدِرُ المعرّفَ الآن في wasla_identities بمُشغِّلٍ بعدَ إدراجِ users وgen_random_bytes(5) وإعادةِ محاولةٍ حتّى 8 عندَ تصادمِ UNIQUE؛ وwasla-core مخطّطٌ ونطاقٌ فقط (ADR 0021 هناك). (2) /v1/me يُبقي role/status/languageCode و403 ويُضيفُ identity_id (= users.id في المرحلة 0) وwasla_code (المرجعُ الخارجيُّ الثابت) وactive_surface (من الدورِ لا البوت) وcapabilities. (3) Crockford Base32 وLuhn mod 32 بمتّجهاتٍ مشتركةٍ بين SQL وTypeScript. ومنعُ إعادةِ الاستعمالِ بعدَ المحو: wasla_code_tombstones يحفظُ identity_hash(wasla_code) وحدَه (بلا user_id ولا رمزٍ خامّ) بمُشغِّلِ after delete، وتفحصُه insert_wasla_identity داخلَ حدِّ المحاولاتِ الثماني. وactive_surface يتبعُ users.role (قرارُ المالك)، وتبديلُ السطحِ الصريحُ مؤجَّلٌ إلى 1A على capabilities.",
   "tests": [
     "apps/miniapp/src/identity/viewer.test.ts",
     "apps/miniapp/src/styles/wasla-network/wasla-network-css.test.ts",
     "bun run ci",
+    "tests/e2e/ride-soak.test.ts",
     "tests/integration/session-bootstrap-snapshot.test.ts",
     "tests/integration/wasla-identities.test.ts",
     "tests/unit/check-migration-dry-run.test.ts",
