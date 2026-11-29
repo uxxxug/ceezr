@@ -25,6 +25,7 @@ import { err, ok, type Result } from "../../shared/result/index.ts";
 import type {
   MiniAppSessionReader,
   ViewerAccountReader,
+  ViewerIdentity,
   ViewerRole,
   ViewerSessionRejectionReason,
   ViewerStatus,
@@ -48,11 +49,50 @@ export interface ResolveViewerInput {
  */
 export type ResolvedViewerRole = ViewerRole | "unknown";
 
+/**
+ * `WR-60` (ADR 0322): السطحُ النشِطُ كما يوجِّهُ إليه التطبيقُ اليومَ — مشتقٌّ من
+ * `users.role` وحدَه، **لا من البوتِ الذي فُتحَ منه التطبيق** (سائقٌ يفتحُ بوتَ الراكبِ
+ * يهبطُ على سطحِ السائقِ؛ ADR 0322 §١). `null` لمن لا سطحَ له: غيرُ المسجَّلِ (يُوجَّهُ إلى
+ * التسجيلِ بـ`status`) و`support` (لا سطحَ له بعدُ).
+ */
+export type ViewerActiveSurface = "rider" | "driver" | "admin";
+
+/** `WR-60`: القدراتُ المنتَجيّةُ في المرحلة 0 — راكبٌ وسائقٌ موثَّقٌ فقط. */
+export type ViewerCapability = "rider" | "driver";
+
 export interface ResolveViewerOutput {
   readonly role: ResolvedViewerRole;
   readonly status: ViewerStatus;
   /** `PD-030` (2026-09-23): لغةُ الواجهةِ من الحسابِ — `ar` إذا لم يكن صفٌّ. */
   readonly languageCode: string;
+  /** `WR-60`: `users.id` في المرحلة 0 (ADR 0322 §٣) — `null` لغيرِ المسجَّل. */
+  readonly identityId: string | null;
+  /** `WR-60`: المرجعُ الخارجيُّ الثابت — `null` لغيرِ المسجَّلِ أو قبلَ الإسناد. */
+  readonly waslaCode: string | null;
+  readonly activeSurface: ViewerActiveSurface | null;
+  readonly capabilities: readonly ViewerCapability[];
+}
+
+/** `WR-60`: اشتقاقُ السطحِ النشِطِ — مرآةُ `routeForViewer` في التطبيقِ المصغَّر. */
+export function activeSurfaceFor(
+  role: ResolvedViewerRole,
+  status: ViewerStatus,
+): ViewerActiveSurface | null {
+  if (status !== "active") return null;
+  if (role === "rider" || role === "driver" || role === "admin") return role;
+  return null;
+}
+
+/**
+ * `WR-60`: القدراتُ من الصفوفِ لا من الدور. `driver` لا تُمنحُ إلّا بتوثيقٍ (`verified`)؛
+ * و`merchant`/`service_provider` لا تُمنحُ في المرحلة 0 أبدًا. الترتيبُ ثابت.
+ */
+export function capabilitiesFor(identity: ViewerIdentity | undefined): readonly ViewerCapability[] {
+  if (identity === undefined) return [];
+  const out: ViewerCapability[] = [];
+  if (identity.hasRiderProfile) out.push("rider");
+  if (identity.hasVerifiedDriverProfile) out.push("driver");
+  return out;
 }
 
 /**
@@ -108,6 +148,8 @@ export interface AuthorizedViewer {
   readonly role: ResolvedViewerRole;
   readonly status: ViewerStatus;
   readonly languageCode: string;
+  /** `WR-60`: الهويّةُ المقروءةُ في العبارةِ نفسِها — غائبةٌ لغيرِ المسجَّل. */
+  readonly identity?: ViewerIdentity;
 }
 
 /**
@@ -176,6 +218,7 @@ export async function authorizeViewer(
     role: account.value.role,
     status: "active",
     languageCode: account.value.languageCode,
+    ...(account.value.identity === undefined ? {} : { identity: account.value.identity }),
   });
 }
 
@@ -191,9 +234,14 @@ export async function resolveViewer(
 ): Promise<Result<ResolveViewerOutput, ResolveViewerError>> {
   const authorized = await authorizeViewer(input, deps);
   if (!authorized.ok) return err(authorized.error);
+  const { role, status, languageCode, identity } = authorized.value;
   return ok({
-    role: authorized.value.role,
-    status: authorized.value.status,
-    languageCode: authorized.value.languageCode,
+    role,
+    status,
+    languageCode,
+    identityId: identity?.userId ?? null,
+    waslaCode: identity?.waslaCode ?? null,
+    activeSurface: activeSurfaceFor(role, status),
+    capabilities: capabilitiesFor(identity),
   });
 }

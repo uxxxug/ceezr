@@ -58,6 +58,10 @@ const SECRET_NAMES = [
   // يُكتَب في `Authorization`، ومن ملكَه كتب في لوحةِ مراقبتِنا ما شاء.
   "METRICS_EXPORT_HEADERS",
   "metricsExportHeaders",
+  // WR-60 (ADR 0322): سرُّ توقيعِ رموزِ QR لمعرّفِ وصلةَ — من ملكَه زوّرَ رمزَ أيِّ إنسان.
+  "WASLA_QR_SIGNING_SECRET",
+  "waslaQrSigningSecret",
+  "qrSigningSecret",
 ] as const;
 
 /**

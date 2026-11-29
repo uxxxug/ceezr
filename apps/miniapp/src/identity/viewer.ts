@@ -37,12 +37,28 @@ export type ViewerRole = ServerRole | "unknown";
 
 export type ViewerStatus = "active" | "unregistered";
 
+/**
+ * `WR-60` (ADR 0322): هويّةُ وصلةَ كما يعيدُها الخادم. **لا تُغيِّرُ التوجيهَ في المرحلة 0**
+ * (`routeForViewer` يبقى بالدورِ والحالة)؛ تُقرأُ ليعرضَها «شبكتي» في 1A. وغيابُها من ردِّ
+ * بوّابةٍ أقدمَ لا يُفسِدُ الردَّ: الحقلُ يغيبُ ولا يصيرُ الردُّ `unavailable`.
+ * `identity_id` لا يُحمَلُ إلى العميلِ عن قصد: معرّفٌ داخليٌّ لا تحتاجُه واجهة.
+ */
+export type ViewerCapability = "rider" | "driver";
+export type ViewerActiveSurface = "rider" | "driver" | "admin";
+
+export interface ViewerNetworkIdentity {
+  readonly waslaCode: string | null;
+  readonly activeSurface: ViewerActiveSurface | null;
+  readonly capabilities: readonly ViewerCapability[];
+}
+
 export type ViewerView =
   | {
       readonly kind: "viewer";
       readonly role: ViewerRole;
       readonly status: ViewerStatus;
       readonly languageCode: MiniAppLanguage;
+      readonly network?: ViewerNetworkIdentity;
     }
   /** حسابٌ محجوبٌ — قرارُ تفويضٍ من الخادمِ (`403`) لا استنتاجٌ محلي. */
   | { readonly kind: "blocked" }
@@ -65,6 +81,34 @@ interface MePayload {
   readonly role?: unknown;
   readonly status?: unknown;
   readonly languageCode?: unknown;
+  readonly wasla_code?: unknown;
+  readonly active_surface?: unknown;
+  readonly capabilities?: unknown;
+}
+
+const WASLA_CODE_SHAPE = /^WSL-[0-9A-HJKMNP-TV-Z]{4}-[0-9A-HJKMNP-TV-Z]{4}-[0-9A-HJKMNP-TV-Z]$/;
+
+/**
+ * `WR-60`: قراءةٌ متسامحةٌ إلى الداخلِ ومُقيَّدةٌ إلى الخارج — قيمةٌ لا تُعرَفُ تُسقَطُ ولا
+ * تُختلَق، و`network` يغيبُ كلُّه إن لم يُرسِلِ الخادمُ أيَّ حقلٍ منه (بوّابةٌ أقدم).
+ */
+function readNetwork(payload: MePayload): ViewerNetworkIdentity | null {
+  if (
+    !("wasla_code" in payload) &&
+    !("active_surface" in payload) &&
+    !("capabilities" in payload)
+  ) {
+    return null;
+  }
+  const code = payload.wasla_code;
+  const surface = payload.active_surface;
+  const caps = Array.isArray(payload.capabilities) ? payload.capabilities : [];
+  return {
+    waslaCode: typeof code === "string" && WASLA_CODE_SHAPE.test(code) ? code : null,
+    activeSurface:
+      surface === "rider" || surface === "driver" || surface === "admin" ? surface : null,
+    capabilities: caps.filter((c): c is ViewerCapability => c === "rider" || c === "driver"),
+  };
 }
 
 function readLanguage(value: unknown): MiniAppLanguage | null {
@@ -104,7 +148,10 @@ function viewFromPayload(payload: MePayload): ViewerView {
   const languageCode = readLanguage(payload.languageCode);
   // ردٌّ ناقصٌ أو بقيمةٍ لا تُعرَف = `unavailable`، لا افتراضَ راكبٍ ولا مشرف.
   if (role === null || status === null || languageCode === null) return { kind: "unavailable" };
-  return { kind: "viewer", role, status, languageCode };
+  const network = readNetwork(payload);
+  return network === null
+    ? { kind: "viewer", role, status, languageCode }
+    : { kind: "viewer", role, status, languageCode, network };
 }
 
 export async function fetchViewer(): Promise<ViewerView> {

@@ -167,10 +167,15 @@ export const DECLARED_BLOCKS: readonly string[] = [
   "ui-ds",
   "ui-pg",
   "ui-copy",
+  "wn", // شبكةُ وصلة (WR-60 · ADR 0323) — ورقةٌ معزولةٌ في `styles/wasla-network/`، أصنافُها من 1A
 ];
 
 /** أوراقُ النمطِ المقروءةُ — مكتوبةً لا مُكتشَفةً بنمطٍ. */
-export const STYLESHEETS: readonly string[] = ["apps/miniapp/src/styles/global.css"];
+export const STYLESHEETS: readonly string[] = [
+  "apps/miniapp/src/styles/global.css",
+  // WR-60 (ADR 0323): رموزُ شبكةِ وصلةَ المعزولةُ — لا صنفَ فيها في المرحلة 0 (حاويةٌ بسِمةٍ).
+  "apps/miniapp/src/styles/wasla-network/tokens.css",
+];
 
 /** جذورُ الشِّفرةِ التي تُصدِرُ أصنافاً. */
 export const EMITTING_ROOTS: readonly string[] = ["apps/miniapp/src"];

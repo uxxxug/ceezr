@@ -13,6 +13,9 @@
  * والتحويلُ من الصفوفِ في `accountFromRow` و`consentsFromRows` — مصدرٌ واحدٌ لا نسخةٌ.
  *
  * ما لا يفعله عن قصدٍ: لا يكتبُ، ولا يقرأُ عموداً لم تكن تقرؤه العبارتانِ، ولا يُخزِّن.
+ * `WR-60` (ADR 0322): أعمدةُ الهويّةِ نفسُها التي تقرؤها `VIEWER_ACCOUNT_SQL` في
+ * `viewer-account.ts` (`user_id` · `wasla_code` · قدرتا الراكبِ والسائقِ الموثَّق) — في العبارةِ
+ * نفسِها، فلا عبارةَ ثانيةَ في الإقلاع.
  */
 
 import type {
@@ -26,15 +29,23 @@ import { accountFromRow, asTelegramId } from "./viewer-account.ts";
 
 /** النصُّ مُصدَّرٌ كي يفحصَ اختبارُ التكاملِ خطّتَه وعددَ عباراتِه بلا نسخٍ. */
 export const SESSION_BOOTSTRAP_SNAPSHOT_SQL = `select u.role::text as role, u.is_blocked, u.language_code,
+       u.id::text as user_id, wi.wasla_code,
+       coalesce(exists (select 1 from riders r where r.user_id = u.id), false) as has_rider_profile,
+       coalesce(exists (select 1 from drivers d where d.user_id = u.id and d.verification_status = 'verified'), false) as has_verified_driver_profile,
        (select coalesce(json_agg(json_build_object('kind', c.kind, 'version', c.version, 'accepted_at', c.accepted_at) order by c.ord), '[]'::json)
           from list_user_consents($1::bigint) with ordinality as c(kind, version, accepted_at, ord)) as consents
   from (select 1) as one
-  left join users u on u.telegram_id = $1::bigint`;
+  left join users u on u.telegram_id = $1::bigint
+  left join wasla_identities wi on wi.user_id = u.id`;
 
 interface SnapshotRow {
   readonly role: string | null;
   readonly is_blocked: boolean | null;
   readonly language_code: string | null;
+  readonly user_id: string | null;
+  readonly wasla_code: string | null;
+  readonly has_rider_profile: boolean | null;
+  readonly has_verified_driver_profile: boolean | null;
   readonly consents: unknown;
 }
 
@@ -92,6 +103,10 @@ export function createSessionBootstrapSnapshotReader(sql: Sql): SessionBootstrap
                 role: row.role,
                 is_blocked: row.is_blocked === true,
                 language_code: row.language_code,
+                user_id: row.user_id,
+                wasla_code: row.wasla_code,
+                has_rider_profile: row.has_rider_profile,
+                has_verified_driver_profile: row.has_verified_driver_profile,
               });
 
       const consentRows = readConsentRows(row.consents);

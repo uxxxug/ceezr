@@ -156,7 +156,8 @@ describeIf("صمود: ثلاثون رحلة متتابعة بلا تدخّل", (
                              trip_tracking_tokens, driver_location_history,
                              driver_offers_board_receipts, queue_backpressure_events,
                              job_heartbeats, eta_observations, user_notifications,
-                             safety_incidents, safety_incident_deliveries restart identity cascade`;
+                             safety_incidents, safety_incident_deliveries,
+                             wasla_code_tombstones restart identity cascade`;
     await sql`
       update cities
          set is_active = true,

@@ -41,6 +41,7 @@ import type { ReferralStore } from "../../../../packages/application/referral/po
 import { referralCodeFromPayload } from "../../../../packages/application/referral/referral-links.ts";
 import type { RateLimiter } from "../rate-limit/fixed-window.ts";
 import { clientAddress, rateLimitRejection } from "../rate-limit/guard.ts";
+import { mePayloadFrom } from "./me.ts";
 import { readBounded } from "./telegram-webhook.ts";
 
 /** حدُّ الجسم: `initData` نصٌّ صغير؛ وما تجاوز 16KB ليس `initData`. */
@@ -115,14 +116,8 @@ export async function bootstrapReads(
       ? Promise.resolve(undefined)
       : resolveViewer({ accessToken }, viewerDeps).then(
           (r) =>
-            r.ok
-              ? {
-                  ok: true,
-                  role: r.value.role,
-                  status: r.value.status,
-                  languageCode: r.value.languageCode,
-                }
-              : undefined,
+            // `WR-60`: شكلُ `/v1/me` نفسُه من مصدرِه الواحد (`mePayloadFrom`).
+            r.ok ? mePayloadFrom(r.value) : undefined,
           () => undefined,
         );
   const consents =

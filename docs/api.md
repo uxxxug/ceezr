@@ -100,6 +100,20 @@
 التجاوز (`readBounded`)، لا بقراءة الجسم كاملاً ثم قياسه — وإلا لكانت الحماية
 وهمية. القياس بالبايت لا بالمحارف.
 
+### `GET /v1/me` — هويّةُ الناظر (WR-60 · ADR 0322)
+
+الحقولُ القائمةُ باقيةٌ بأسمائها ومعانيها: `role` · `status` · `languageCode`، والمحظورُ `403` كما كان.
+وتُضافُ أربعةٌ بأسماءِ `snake_case` (إضافةٌ لا تبديل؛ العميلُ القديمُ يتجاهلُها):
+
+| الحقل | النوع | المعنى |
+|---|---|---|
+| `identity_id` | `string \| null` | **`users.id` خلالَ المرحلة 0 وحدَها** — معرّفٌ داخليٌّ لا مرجعٌ خارجيّ، يُستبدَلُ بـ`core_identity_id` عندَ الربطِ بـwasla-core. `null` لغيرِ المسجَّل |
+| `wasla_code` | `string \| null` | معرّفُ وصلةَ العامُّ `WSL-XXXX-XXXX-C` — **المرجعُ الخارجيُّ الثابت** (لا يتغيّرُ بالدورِ ولا بالربط) |
+| `active_surface` | `"rider" \| "driver" \| "admin" \| null` | من `users.role` وحدَه؛ **لا من البوتِ الذي فُتحَ منه التطبيق**. `null` للدعمِ ولغيرِ المسجَّل |
+| `capabilities` | `("rider" \| "driver")[]` | `rider` إن وُجدَ صفُّ `riders`، و`driver` إن كانَ صفُّ `drivers` موثَّقاً (`verified`)؛ بالترتيبِ نفسِه |
+
+والشكلُ نفسُه في `user` من `POST /v1/session/telegram`.
+
 ---
 
 ## 2) لوحة الإدارة
@@ -204,6 +218,8 @@
 | `consume_admin_login_code(...)` · `open_admin_session` · `touch_admin_session` · `close_admin_session` | الجلسات |
 | `admin_set_driver_verification` · `admin_set_user_blocked` · `admin_update_setting` · `admin_update_city_group_ids` | إجراءات اللوحة |
 | `grant_bootstrap_admin(...)` | يرقّي `BOOTSTRAP_ADMIN_TELEGRAM_ID` عند أوّل تسجيل |
+| `assign_wasla_identity(user_id)` | WR-60: يُسنِدُ معرّفَ وصلةَ (متساوي القوى)، يُعيدُ عندَ تصادمِ `UNIQUE` حتّى 8 محاولاتٍ ثمَّ `WASLA_CODE_EXHAUSTED`. يُشغِّلُه `users_assign_wasla_identity` بعدَ كلِّ إدراج |
+| `generate_wasla_code()` · `wasla_code_from_bytes(bytea)` · `wasla_code_check_char(text)` · `wasla_code_alphabet()` | WR-60: توليدٌ من `gen_random_bytes(5)` وترميزُ Crockford Base32 وحرفُ تحقّقِ Luhn mod 32 — مطابقةٌ لـ`packages/domain/identity/wasla-code.ts` بمتّجهاتٍ مشتركة |
 
 ### الإعدادات واللغة والقياس
 

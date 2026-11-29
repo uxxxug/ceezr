@@ -131,6 +131,7 @@ export const CONTRACT_FUNCTIONS: readonly string[] = [
   "get_user_language",
   "get_user_notifications",
   "grant_bootstrap_admin",
+  "identity_hash",
   "is_support_actor",
   "issue_admin_login_code",
   "issue_subscription_invoice",
@@ -272,6 +273,7 @@ export const CONTRACT_FUNCTIONS: readonly string[] = [
   "upsert_emergency_contact",
   "upsert_notification_prefs",
   "upsert_saved_place",
+  "wasla_code_from_bytes",
   "withdraw_unsubscribed_claim",
 ];
 

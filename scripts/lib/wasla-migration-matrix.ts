@@ -676,6 +676,28 @@ export const WASLA_MIGRATION_MATRIX: readonly MatrixEntry[] = [
     executed: false,
   },
   {
+    table: "wasla_code_tombstones",
+    mechanism: "HANDOVER_WITH_OPAQUE_REFERENCE",
+    wave: 1,
+    prerequisites: ["B-1", "B-2", "B-3"],
+    rollback:
+      "يُسلَّمُ مع `wasla_identities` في الموجةِ نفسِها ولا يُفصَلُ عنه: التجزئاتُ تُنسَخُ حرفاً (الفلفلُ نفسُه أو تجزئةٌ يُعادُ اشتقاقُها لا تُوجَدُ — فلا رمزَ خامَّ يُشتقُّ منه)، والجدولُ المحليُّ يبقى مصدرَ الرفضِ حتّى تُقاسَ المطابقة؛ والعودةُ إرجاعُ الفاحصِ إلى المحليِّ.",
+    verification:
+      "عددُ التجزئاتِ متساوٍ في الطرفَين، **ورمزٌ ممحوٌّ ههنا يُرفَضُ إسنادُه هناك** — يُقاسُ في اختبارِ تكاملٍ لا بإعلان.",
+    executed: false,
+  },
+  {
+    table: "wasla_identities",
+    mechanism: "HANDOVER_WITH_OPAQUE_REFERENCE",
+    wave: 1,
+    prerequisites: ["B-1", "B-2", "B-3"],
+    rollback:
+      "**لا عودةَ بتوليدٍ جديدٍ**: المعرّفُ مطبوعٌ في رموزِ QR وفي أيدي الناس، فرمزٌ جديدٌ يُبطِلُ كلَّ ما وُزِّعَ. فالتسليمُ نسخُ `wasla_code` و`qr_token_version` حرفاً إلى `identity_public_handle` وملءُ `core_identity_id`، والصفُّ المحليُّ مصدرُ الحقيقةِ حتّى تُقاسَ المطابقة؛ والعودةُ إرجاعُ القارئِ إلى المحليِّ.",
+    verification:
+      "لكلِّ مستخدمٍ حيٍّ معرّفٌ واحدٌ **يساوي حرفاً** نظيرَه في CORE، وعدُّ الصفوفِ متساوٍ، وإصدارُ QR نفسُه في الطرفَين؛ ومحوُ الحسابِ يمحوه في الطرفَينِ معاً — يُقاسُ في اختبارِ تكاملٍ لا بإعلان.",
+    executed: false,
+  },
+  {
     table: "webhook_events",
     mechanism: "READ_THROUGH_CORE",
     wave: 3,

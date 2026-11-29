@@ -98,7 +98,15 @@ describe("تحديد الدور: القبول", () => {
 
     expect(result.ok).toBe(true);
     if (!result.ok) throw new Error("متوقَّع نجاح");
-    expect(result.value).toEqual({ role: "rider", status: "active", languageCode: "ar" });
+    expect(result.value).toEqual({
+      role: "rider",
+      status: "active",
+      languageCode: "ar",
+      identityId: null,
+      waslaCode: null,
+      activeSurface: "rider",
+      capabilities: [],
+    });
     // المعرّفُ المستعملُ في القراءةِ هو المستخرَجُ من الرمزِ الموقَّعِ لا مُدخَلٌ.
     expect(h.reader.calls).toEqual([TELEGRAM_ID]);
   });
@@ -128,6 +136,11 @@ describe("تحديد الدور: القبول", () => {
       role: "support",
       status: "active",
       languageCode: "ar",
+      identityId: null,
+      waslaCode: null,
+      // `WR-60`: لا سطحَ لـ`support` بعدُ — `null` لا سطحٌ مُختلَق.
+      activeSurface: null,
+      capabilities: [],
     });
   });
 
@@ -135,16 +148,104 @@ describe("تحديد الدور: القبول", () => {
     const result = await resolveViewer({ accessToken: tokenFor() }, harness(null).deps);
     expect(result.ok).toBe(true);
     if (!result.ok) throw new Error("متوقَّع نجاح");
-    expect(result.value).toEqual({ role: "unknown", status: "unregistered", languageCode: "ar" });
+    expect(result.value).toEqual({
+      role: "unknown",
+      status: "unregistered",
+      languageCode: "ar",
+      identityId: null,
+      waslaCode: null,
+      activeSurface: null,
+      capabilities: [],
+    });
   });
 
-  it("٦) الردُّ ثلاثةُ حقول: لا اسمَ ولا هاتفَ ولا مدينةَ ولا معرّفَ جلسة", async () => {
+  it("٦) الردُّ حقولُه محصورة: لا اسمَ ولا هاتفَ ولا مدينةَ ولا معرّفَ جلسةٍ ولا تيليجرام", async () => {
     const result = await resolveViewer(
       { accessToken: tokenFor() },
       harness({ role: "rider", isBlocked: false, languageCode: "ar" }).deps,
     );
     if (!result.ok) throw new Error("متوقَّع نجاح");
-    expect(Object.keys(result.value).sort()).toEqual(["languageCode", "role", "status"]);
+    expect(Object.keys(result.value).sort()).toEqual([
+      "activeSurface",
+      "capabilities",
+      "identityId",
+      "languageCode",
+      "role",
+      "status",
+      "waslaCode",
+    ]);
+  });
+});
+
+describe("WR-60: هويّةُ وصلةَ والسطحُ والقدرات (ADR 0322)", () => {
+  const USER_ID = "7f1c2b4e-0000-4000-8000-000000000001";
+  const CODE = "WSL-0000-0000-0";
+
+  it("السائقُ الموثَّقُ ذو صفِّ الراكبِ: السطحُ من الدورِ والقدرتانِ من الصفوف", async () => {
+    const result = await resolveViewer(
+      { accessToken: tokenFor() },
+      harness({
+        role: "driver",
+        isBlocked: false,
+        languageCode: "ar",
+        identity: {
+          userId: USER_ID,
+          waslaCode: CODE,
+          hasRiderProfile: true,
+          hasVerifiedDriverProfile: true,
+        },
+      }).deps,
+    );
+    if (!result.ok) throw new Error("متوقَّع نجاح");
+    expect(result.value.identityId).toBe(USER_ID);
+    expect(result.value.waslaCode).toBe(CODE);
+    expect(result.value.activeSurface).toBe("driver");
+    expect(result.value.capabilities).toEqual(["rider", "driver"]);
+  });
+
+  it("البوتُ الموقِّعُ لا يُبدِّلُ السطح: رمزُ بوتِ الراكبِ لسائقٍ يُعيدُ `driver`", async () => {
+    // `tokenFor` يُصدِرُ الجلسةَ بـ`bot: "rider"` — أي سائقٌ فتحَ التطبيقَ من بوتِ الراكب.
+    const result = await resolveViewer(
+      { accessToken: tokenFor() },
+      harness({ role: "driver", isBlocked: false, languageCode: "ar" }).deps,
+    );
+    expect(result.ok && result.value.activeSurface).toBe("driver");
+  });
+
+  it("سائقٌ غيرُ موثَّقٍ لا يُمنحُ قدرةَ `driver`", async () => {
+    const result = await resolveViewer(
+      { accessToken: tokenFor() },
+      harness({
+        role: "driver",
+        isBlocked: false,
+        languageCode: "ar",
+        identity: {
+          userId: USER_ID,
+          waslaCode: CODE,
+          hasRiderProfile: false,
+          hasVerifiedDriverProfile: false,
+        },
+      }).deps,
+    );
+    expect(result.ok && result.value.capabilities).toEqual([]);
+  });
+
+  it("المحجوبُ يبقى 403 ولا تخرجُ هويّتُه", async () => {
+    const result = await resolveViewer(
+      { accessToken: tokenFor() },
+      harness({
+        role: "rider",
+        isBlocked: true,
+        languageCode: "ar",
+        identity: {
+          userId: USER_ID,
+          waslaCode: CODE,
+          hasRiderProfile: true,
+          hasVerifiedDriverProfile: false,
+        },
+      }).deps,
+    );
+    expect(result.ok === false && result.error.publicCode).toBe("ACCOUNT_BLOCKED");
   });
 });
 
