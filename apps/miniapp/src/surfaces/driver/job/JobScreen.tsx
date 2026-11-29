@@ -53,7 +53,7 @@
  * متاحاً ويفتحُ الملخّصَ وفيهِ تقييمُ الراكبِ.
  */
 
-import { useCallback, useEffect, useId, useState } from "react";
+import { type KeyboardEvent, useCallback, useEffect, useId, useRef, useState } from "react";
 import {
   MINIAPP_DEFAULT_LANGUAGE,
   type MiniAppLanguage,
@@ -86,9 +86,12 @@ import {
   cannotCompleteNarrativeKey,
   cannotCompleteRefusalKey,
   isRetryableJobError,
+  isSosButtonDisabled,
   jobErrorKey,
   riderLanguageText,
+  type SosButtonState,
   shouldReloadAfterJobError,
+  sosStateKey,
   stampAgeMinutes,
   toActiveJob,
 } from "./job-view.ts";
@@ -172,16 +175,6 @@ type AbortState =
   | { readonly kind: "busy" }
   | { readonly kind: "failed"; readonly code: string };
 
-/** حالةُ زرِّ الاستغاثةِ (`DEC-29`). */
-type SosState =
-  | { readonly kind: "idle" }
-  /** `WR-61` — الخطوةُ الأولى من تأكيدَين: لمسةٌ عابرةٌ لا تُوقِظُ فريقاً. */
-  | { readonly kind: "armed" }
-  | { readonly kind: "busy" }
-  | { readonly kind: "sent"; readonly created: boolean }
-  | { readonly kind: "refused"; readonly refusal: string }
-  | { readonly kind: "failed" };
-
 function codeOf(thrown: unknown): string {
   if (thrown !== null && typeof thrown === "object" && "code" in thrown) {
     const code = (thrown as { code?: unknown }).code;
@@ -256,7 +249,15 @@ export function JobScreen({
   const [fareAgreed, setFareAgreed] = useState(false);
   const [cannot, setCannot] = useState<CannotState>({ kind: "idle" });
   const [incident, setIncident] = useState<IncidentState>(null);
-  const [sos, setSos] = useState<SosState>({ kind: "idle" });
+  /** حالةُ زرِّ الاستغاثةِ (`DEC-29`) — النموذجُ المشتركُ في `job-view.ts` لا نوعٌ محلّيٌّ ثانٍ (ADR 0324). */
+  const [sos, setSos] = useState<SosButtonState>({ kind: "idle" });
+  /**
+   * `WR-61` (ADR 0324) — التركيزُ يتبعُ الخطوةَ: عندَ التسليحِ ينتقلُ إلى زرِّ التأكيدِ (لوحةُ
+   * المفاتيحِ وقارئُ الشاشةِ يبلغانِ السؤالَ مباشرةً)، وعندَ التراجعِ يعودُ إلى زرِّ الاستغاثة.
+   */
+  const sosConfirmRef = useRef<HTMLButtonElement | null>(null);
+  const sosArmRef = useRef<HTMLButtonElement | null>(null);
+  const sosWasArmed = useRef(false);
   // (WR-31) القطعُ حالةٌ مستقلّةٌ عن أفعالِ الطورِ: هدمٌ مؤكَّدٌ لا يُخلَطُ بها.
   const [abortState, setAbortState] = useState<AbortState>({ kind: "idle" });
   const [abortReason, setAbortReason] = useState("");
@@ -270,6 +271,35 @@ export function JobScreen({
     const timer = setTimeout(() => setToastOpen(false), SUCCESS_TOAST_MS);
     return () => clearTimeout(timer);
   }, [doneKey]);
+
+  /**
+   * `WR-61` (مراجعةُ المالك) — مَهمّةٌ **أخرى** (`job.orderId` تغيّرَ) تُصفِّرُ نتيجةَ الفعلِ وتوستَها:
+   * نجاحُ مَهمّةٍ سابقةٍ لا يُقالُ على شاشةِ مَهمّةٍ جديدة. أمّا انتهاءُ المَهمّةِ (`job: null`
+   * بعدَ «أنهِ الرحلة») فيُغلِقُ التوستَ ويُبقي نتيجةَ الفعلِ: منها يُقالُ زرُّ الملخّصِ (ADR 0249 · D4).
+   * وطورُ التحميلِ بينَ قراءتَين ليسَ تغيُّراً.
+   */
+  const readyOrderId = state.kind === "ready" ? (state.job?.orderId ?? null) : undefined;
+  const lastOrderId = useRef<string | null | undefined>(undefined);
+  useEffect(() => {
+    if (readyOrderId === undefined) return;
+    const previous = lastOrderId.current;
+    lastOrderId.current = readyOrderId;
+    if (previous === undefined || previous === readyOrderId) return;
+    setToastOpen(false);
+    if (readyOrderId !== null) setAct({ kind: "idle" });
+  }, [readyOrderId]);
+
+  useEffect(() => {
+    if (sos.kind === "armed") {
+      sosWasArmed.current = true;
+      sosConfirmRef.current?.focus();
+    } else if (sosWasArmed.current && sos.kind === "idle") {
+      sosWasArmed.current = false;
+      sosArmRef.current?.focus();
+    } else {
+      sosWasArmed.current = false;
+    }
+  }, [sos.kind]);
 
   /**
    * سردُ البلاغِ القائمِ (`PD-020`) — يُقرأُ **من القاعدةِ** في كلِّ تركيبٍ
@@ -323,6 +353,13 @@ export function JobScreen({
     },
     [readJob, readAfterWrite, refreshNarrative],
   );
+
+  /** `WR-61` (ADR 0324) — `Escape` على زرَّي التأكيدِ تراجعٌ كزرِّ «تراجع» الظاهر. */
+  const cancelSosOnEscape = useCallback((event: KeyboardEvent<HTMLButtonElement>) => {
+    if (event.key !== "Escape") return;
+    event.preventDefault();
+    setSos({ kind: "idle" });
+  }, []);
 
   const sendSos = useCallback(async () => {
     setSos({ kind: "busy" });
@@ -500,20 +537,6 @@ export function JobScreen({
         </h1>
       ) : null}
 
-      {/*
-        `WR-61` (FX-01) — توستُ النجاحِ («سُجّل وصولك» · «بدأت الرحلة») في **أعلى الشاشة**
-        لا أسفلَها: زرُّ الطَورِ في أسفلِ المحتوى، ونجاحُه كانَ يُقالُ تحتَ الشريطِ السفليِّ فلا يُرى.
-      */}
-      {act.kind === "done" && toastOpen ? (
-        <div className="djb__toast">
-          <UiToast
-            tone="ok"
-            message={t(act.key)}
-            dismiss={{ label: t("driver.job.toast.dismiss"), onDismiss: () => setToastOpen(false) }}
-          />
-        </div>
-      ) : null}
-
       <div className="djb__hero">
         <div className="djb__head">
           <span className="djb__service">{t(job.serviceKey)}</span>
@@ -545,45 +568,64 @@ export function JobScreen({
       <div className="djb__sos djb__sos--top">
         {sos.kind === "sent" ? (
           <p className="djb__sos-sent" role="status">
-            {sos.created ? t("driver.job.sos.sent") : t("driver.job.sos.alreadyOpen")}
+            {t(sosStateKey(sos) ?? "driver.job.sos.sent")}
           </p>
         ) : null}
         {sos.kind === "refused" ? (
           <p className="djb__sos-refusal" role="alert">
-            {t("driver.job.sos.refused")}
+            {t(sosStateKey(sos) ?? "driver.job.sos.refused")}
           </p>
         ) : null}
         {sos.kind === "failed" ? (
           <p className="djb__sos-failed" role="alert">
-            {t("driver.job.sos.failed")}
+            {t(sosStateKey(sos) ?? "driver.job.sos.failed")}
           </p>
         ) : null}
         {sos.kind === "armed" ? (
+          // `WR-61` (ADR 0324) — التركيزُ ينتقلُ إلى زرِّ التأكيدِ، وقارئُ الشاشةِ يقولُ السؤالَ معه
+          // (`aria-describedby`)، و`Escape` تراجعٌ كزرِّ «تراجع» الظاهرِ. لا مُهلةَ إلغاءٍ تلقائيّة.
           <div className="djb__sos-confirm">
-            <p className="djb__sos-question">{t("driver.job.sos.confirmQuestion")}</p>
-            <button type="button" className="djb__sos-button" onClick={() => void sendSos()}>
+            <p id={`${formId}-sos-question`} className="djb__sos-question">
+              {t(sosStateKey(sos) ?? "driver.job.sos.confirmQuestion")}
+            </p>
+            <button
+              ref={sosConfirmRef}
+              type="button"
+              className="djb__sos-button"
+              aria-describedby={`${formId}-sos-question`}
+              onKeyDown={cancelSosOnEscape}
+              onClick={() => void sendSos()}
+            >
               {t("driver.job.sos.confirmSend")}
             </button>
             <button
               type="button"
               className="djb__sos-cancel"
+              onKeyDown={cancelSosOnEscape}
               onClick={() => setSos({ kind: "idle" })}
             >
               {t("driver.job.sos.confirmCancel")}
             </button>
           </div>
         ) : sos.kind === "busy" ? (
-          <button type="button" className="djb__sos-button djb__sos-button--busy" disabled>
+          <button
+            type="button"
+            className="djb__sos-button djb__sos-button--busy"
+            disabled={isSosButtonDisabled(sos)}
+            aria-busy="true"
+          >
             {t("driver.job.sos.sending")}
           </button>
         ) : sos.kind === "sent" ? (
-          <button type="button" className="djb__sos-button" disabled>
+          <button type="button" className="djb__sos-button" disabled={isSosButtonDisabled(sos)}>
             {t("driver.job.sos.sent")}
           </button>
         ) : (
           <button
+            ref={sosArmRef}
             type="button"
             className="djb__sos-button"
+            disabled={isSosButtonDisabled(sos)}
             onClick={() => setSos({ kind: "armed" })}
           >
             {t("driver.job.sos.label")}
@@ -600,6 +642,23 @@ export function JobScreen({
           statusText={t(job.phaseKey)}
           labels={driverChatLabels(t)}
         />
+        {/*
+          `WR-61` (FX-01) — توستُ النجاحِ («سُجّل وصولك» · «بدأت الرحلة») في **أعلى الشاشة**
+          لا أسفلَها: زرُّ الطَورِ في أسفلِ المحتوى، ونجاحُه كانَ يُقالُ تحتَ الشريطِ السفليِّ فلا يُرى.
+          ومراجعةُ المالكِ: داخلَ الغرفةِ الملتصقةِ وتحتَ شريطِها — يلتصقُ معها ولا يُغطّيها ولا الاستغاثة.
+        */}
+        {act.kind === "done" && toastOpen ? (
+          <div className="djb__toast">
+            <UiToast
+              tone="ok"
+              message={t(act.key)}
+              dismiss={{
+                label: t("driver.job.toast.dismiss"),
+                onDismiss: () => setToastOpen(false),
+              }}
+            />
+          </div>
+        ) : null}
       </div>
 
       {/* `WR-05` — معنى المبلغِ بعدَ القبول: ما اتّفقَ عليه الراكبُ في طلبِه. */}

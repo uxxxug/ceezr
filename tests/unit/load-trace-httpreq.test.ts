@@ -210,6 +210,11 @@ describe("LOAD-01 — httpreq/pseat/arr1s خلف DISPATCH_TRACE_FILE", () => {
       label: "ceezr:gatewayRequest",
     });
     const RID = "req-arr-1";
+    // الاصطفافُ بعيدًا عن حدودِ الثواني (كالاختبارِ التالي): الوصولانِ في الثانيةِ نفسِها حتمًا،
+    // فلا يُقسَمُ العدُّ على ثانيتَين إن عبرَ حدُّ الثانيةِ بينَ النداءَين (WR-61 · CI 46315397029).
+    while (Date.now() % 1000 < 250 || Date.now() % 1000 > 750) {
+      await new Promise((r) => setTimeout(r, 25));
+    }
     await runWithCorrelation({ requestId: RID, entry: "gateway" }, async () => {
       await trace.inRoute("/v1/rides", "POST", async () => {
         await (sql`select 1` as unknown as Promise<unknown>);

@@ -5,7 +5,7 @@
  * الحالة: منفَّذٌ فعليّاً — `WR-61`.
  * ينتمي إلى: apps/miniapp/src/surfaces/driver/job
  * يُستخدم من: `job-api.ts` (`readDriverActiveJob` · `refreshDriverActiveJob`)
- * يحرسُه: tests/unit/driver-job-single-flight.test.ts
+ * يحرسُه: apps/miniapp/src/surfaces/driver/job/single-flight.test.ts
  *
  * ## القواعدُ الثلاثُ
  *

@@ -19,10 +19,11 @@ const FIXES_CSS = read("../../../styles/driver-mission-fixes.css");
 const GLOBAL_CSS = read("../../../styles/global.css");
 const MAIN = read("../../../main.tsx");
 
-/** مقطعُ `<div className="<cls>">` حتّى إغلاقِه المتوازن. */
+/** مقطعُ `<div className="<cls>">` حتّى إغلاقِه المتوازن (وإن كُسِرَت سماتُه على أسطر). */
 function block(src: string, cls: string): string {
-  const start = src.indexOf(`<div className="${cls}"`);
-  if (start < 0) return "";
+  const opening = new RegExp(`<div\\s+className="${cls}"`).exec(src);
+  if (opening === null) return "";
+  const start = opening.index;
   let depth = 0;
   const re = /<div\b|<\/div>/g;
   re.lastIndex = start;
@@ -71,12 +72,16 @@ describe("FX-01 — عزلُ الأفعالِ الخطيرةِ عن شريطِ �
 });
 
 describe("FX-01 — توستُ النجاحِ في أعلى الشاشة", () => {
-  it("نجاحُ الوصولِ والبدءِ يُقالُ في `UiToast` داخلَ `djb__toast` قبلَ بطاقةِ المَهمّة", () => {
-    const toast = JOB.indexOf('<div className="djb__toast">');
-    expect(toast).toBeGreaterThan(-1);
-    expect(toast).toBeLessThan(JOB.indexOf('<div className="djb__hero">'));
+  it("نجاحُ الوصولِ والبدءِ يُقالُ في `UiToast` داخلَ `djb__toast` في الغرفةِ الملتصقةِ تحتَ المحادثة", () => {
+    // مراجعةُ المالكِ: التوستُ لا يُغطّي المحادثةَ ولا الاستغاثةَ — يلتصقُ مع الغرفةِ تحتَ شريطِها.
+    const dock = block(JOB, "djb__chat-dock");
+    expect(dock).toContain('<div className="djb__toast">');
+    expect(dock.indexOf("<OrderChat")).toBeLessThan(dock.indexOf('<div className="djb__toast">'));
     expect(JOB).toMatch(/<UiToast\s+tone="ok"\s+message=\{t\(act\.key\)\}/);
-    expect(FIXES_CSS).toMatch(/\.djb__toast \{[^}]*position: fixed;[^}]*inset-block-start:/);
+    const rule = /\.djb__toast \{[^}]*\}/.exec(FIXES_CSS)?.[0] ?? "";
+    expect(rule).not.toBe("");
+    expect(rule).not.toContain("position: fixed");
+    expect(rule).not.toContain("z-index");
   });
 
   it("لا سطرَ نجاحٍ في أسفلِ بطاقةِ المَهمّةِ القائمة", () => {

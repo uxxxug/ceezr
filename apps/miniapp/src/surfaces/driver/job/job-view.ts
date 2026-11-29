@@ -241,6 +241,11 @@ export function cannotCompleteRefusalKey(refusal: string): string {
  */
 export type SosButtonState =
   | { readonly kind: "idle" }
+  /**
+   * `WR-61` (ADR 0324): الخطوةُ الأولى من تأكيدَين — لمسةٌ تُسلِّحُ ولا تُرسِل، وزرُّ التأكيدِ
+   * وحدَه يُرسِل. لا مُهلةَ إلغاءٍ تلقائيّة: يبقى مُسلَّحاً حتّى يؤكِّدَ السائقُ أو يتراجع.
+   */
+  | { readonly kind: "armed" }
   | { readonly kind: "busy" }
   | { readonly kind: "sent"; readonly created: boolean }
   | { readonly kind: "refused"; readonly refusal: string }
@@ -248,12 +253,14 @@ export type SosButtonState =
 
 /**
  * مفتاحُ نصِّ حالةِ الاستغاثةِ — يُقابِلُ قائمةَ الطبقةِ حرفاً.
- * يعودُ `null` للولاياتِ التي لا نصَّ لها (idle, busy).
+ * يعودُ `null` للولاياتِ التي لا نصَّ حالةٍ لها (idle, busy)، ولـ`armed` سؤالُ التأكيد.
  */
 export function sosStateKey(state: SosButtonState): string | null {
   switch (state.kind) {
     case "idle":
       return null;
+    case "armed":
+      return "driver.job.sos.confirmQuestion";
     case "busy":
       return null;
     case "sent":
@@ -266,7 +273,8 @@ export function sosStateKey(state: SosButtonState): string | null {
 }
 
 /**
- * هل الزرُّ معطَّلٌ؟ — `true` في `busy` و `sent` (لا ضغطتانِ).
+ * هل الزرُّ معطَّلٌ؟ — `true` في `busy` و `sent` (لا ضغطتانِ). و`armed` غيرُ معطَّلٍ:
+ * زرُّ التأكيدِ فيه هوَ الذي يُرسِل.
  */
 export function isSosButtonDisabled(state: SosButtonState): boolean {
   return state.kind === "busy" || state.kind === "sent";

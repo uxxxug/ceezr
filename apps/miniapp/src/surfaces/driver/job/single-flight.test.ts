@@ -158,6 +158,87 @@ describe("single-flight + dirty — طلبُ تحديثٍ أثناءَ نداء�
     expect(applied).toEqual(["fresh"]);
   });
 
+  it("فشلُ النداءِ اللاحقِ يُرفَضُ لكلِّ منتظريه ولا يُطبَّقُ، ولا يُعلِّقُ ما بعدَه", async () => {
+    const { calls, fetcher } = controlledFetcher<string>();
+    const applied: string[] = [];
+    const flight = createSingleFlight(fetcher, (v) => applied.push(v));
+
+    const first = flight.read();
+    const r1 = flight.refresh();
+    const r2 = flight.refresh();
+    calls[0]?.resolve("before");
+    expect(await first).toBe("before");
+    await flush();
+    expect(calls.length).toBe(2);
+    // المعالجانِ يُعلَّقانِ قبلَ الفشلِ: كلا المنتظرَين يُرفَضُ بالسببِ نفسِه.
+    const outcomes = Promise.allSettled([r1, r2]);
+    calls[1]?.reject(new Error("trailing-down"));
+    const [o1, o2] = await outcomes;
+    expect(o1?.status).toBe("rejected");
+    expect(o2?.status).toBe("rejected");
+    expect(o1?.status === "rejected" ? String(o1.reason) : "").toContain("trailing-down");
+    expect(o2?.status === "rejected" ? String(o2.reason) : "").toContain("trailing-down");
+    expect(applied).toEqual(["before"]);
+    await flush();
+    expect(calls.length).toBe(2);
+    // بعدَ الفشلِ لا نداءَ عالقٌ: القراءةُ التاليةُ تفتحُ نداءً جديداً.
+    const next = flight.read();
+    expect(calls.length).toBe(3);
+    calls[2]?.resolve("recovered");
+    expect(await next).toBe("recovered");
+    expect(applied).toEqual(["before", "recovered"]);
+  });
+
+  it("كلُّ المنتظرينَ يُحسَمونَ ولا يبقى وعدٌ معلَّق", async () => {
+    const { calls, fetcher } = controlledFetcher<number>();
+    const flight = createSingleFlight(fetcher, () => undefined);
+    const settled: string[] = [];
+    const track = (name: string, p: Promise<number>) =>
+      p.then(
+        (v) => settled.push(`${name}:${v}`),
+        () => settled.push(`${name}:x`),
+      );
+
+    const all = [
+      track("read1", flight.read()),
+      track("read2", flight.read()),
+      track("refresh1", flight.refresh()),
+      track("refresh2", flight.refresh()),
+    ];
+    calls[0]?.resolve(1);
+    await flush();
+    // الجاري حُسِمَ لقارئَيه، والتحديثانِ ينتظرانِ اللاحقَ وحدَه.
+    expect([...settled].sort()).toEqual(["read1:1", "read2:1"]);
+    expect(calls.length).toBe(2);
+    calls[1]?.resolve(2);
+    await Promise.all(all);
+    expect([...settled].sort()).toEqual(["read1:1", "read2:1", "refresh1:2", "refresh2:2"]);
+    await flush();
+    expect(calls.length).toBe(2);
+    // لا علَمَ اتّساخٍ باقٍ: تحديثٌ جديدٌ يفتحُ نداءً فوراً لا ينتظرُ لاحقاً لن يأتي.
+    const again = flight.refresh();
+    expect(calls.length).toBe(3);
+    calls[2]?.resolve(3);
+    expect(await again).toBe(3);
+  });
+
+  it("`read()` أثناءَ تحديثٍ معلَّقٍ ينضمُّ إلى الجاري لا إلى اللاحق، ولا يفتحُ نداءً", async () => {
+    const { calls, fetcher } = controlledFetcher<string>();
+    const flight = createSingleFlight(fetcher, () => undefined);
+
+    const mount = flight.read();
+    const refreshed = flight.refresh();
+    const joined = flight.read();
+    expect(calls.length).toBe(1);
+    calls[0]?.resolve("current");
+    expect(await mount).toBe("current");
+    expect(await joined).toBe("current");
+    await flush();
+    expect(calls.length).toBe(2);
+    calls[1]?.resolve("after-write");
+    expect(await refreshed).toBe("after-write");
+  });
+
   it("تحديثٌ بلا نداءٍ جارٍ يفتحُ نداءً فوراً", async () => {
     const { calls, fetcher } = controlledFetcher<string>();
     const flight = createSingleFlight(fetcher, () => undefined);
