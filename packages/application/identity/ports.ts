@@ -214,12 +214,33 @@ export type ViewerRole = "rider" | "driver" | "support" | "admin";
 /** حالةُ الحسابِ كما تُقرأ — لا كما يقرّرها العميل. */
 export type ViewerStatus = "active" | "unregistered";
 
+/**
+ * `WR-60` (ADR 0322): هويّةُ وصلةَ كما تُقرأُ من القاعدةِ في العبارةِ نفسِها — لا كتابةَ.
+ * - `userId` هوَ `users.id` (المعرّفُ الداخليُّ) ويخرجُ في `/v1/me` باسمِ `identity_id`
+ *   **خلالَ المرحلة 0 وحدَها**، إلى أن يُربطَ بـ`core_identity_id`.
+ * - `waslaCode` المرجعُ الخارجيُّ الثابتُ (`null` إن لم يُسنَد بعدُ — حالٌ لا يُتوقَّعُ بعدَ
+ *   الملءِ الرجعيِّ والمُشغِّل، ويُعادُ صريحًا لا يُختلَق).
+ * - `hasRiderProfile`: صفٌّ في `riders`. `hasVerifiedDriverProfile`: صفٌّ في `drivers`
+ *   حالتُه `verified`. منهما تُشتقُّ `capabilities` في المنتجِ لا في CORE (core ADR 0002/0018).
+ */
+export interface ViewerIdentity {
+  readonly userId: string;
+  readonly waslaCode: string | null;
+  readonly hasRiderProfile: boolean;
+  readonly hasVerifiedDriverProfile: boolean;
+}
+
 /** صفُّ الحسابِ المقروءُ: الدورُ والحجبُ ولغةُ الواجهةِ. لا اسمَ ولا هاتفَ ولا مدينة. */
 export interface ViewerAccount {
   readonly role: ViewerRole;
   readonly isBlocked: boolean;
   /** `PD-030` (2026-09-23): لغةُ الواجهةِ من الحسابِ لا الجلسةِ. */
   readonly languageCode: string;
+  /**
+   * `WR-60`: يملؤه المحوّلانِ الحقيقيّانِ دائمًا. اختياريٌّ في النوعِ كي لا تُلزَمَ بدائلُ
+   * الاختبارِ القائمةُ به؛ وغيابُه يُقرأُ «لا هويّةَ معروفةً» (حقولٌ فارغةٌ) لا خطأً.
+   */
+  readonly identity?: ViewerIdentity;
 }
 
 export type ViewerLookupFailureReason = "READER_ERROR" | "UNSUPPORTED_ROLE";

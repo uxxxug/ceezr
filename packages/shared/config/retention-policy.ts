@@ -380,6 +380,8 @@ export const TABLE_RETENTION: Readonly<Record<string, RetentionClass>> = {
   user_consents: RETENTION_CLASSES.auditUnboundedUntilCompliance,
   user_notifications: RETENTION_CLASSES.pendingDecision,
   users: RETENTION_CLASSES.lifecycleBound,
+  /** `WR-60` (ADR 0322): معرّفُ وصلةَ العامُّ — يعيشُ بعمرِ الحسابِ ويُمحى في `erase_my_account`. */
+  wasla_identities: RETENTION_CLASSES.lifecycleBound,
   webhook_events: RETENTION_CLASSES.pendingDecision,
 };
 

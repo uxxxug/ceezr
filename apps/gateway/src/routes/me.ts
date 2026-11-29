@@ -24,6 +24,7 @@ import type { ViewerAccountLanguageWriter } from "../../../../packages/applicati
 import {
   authorizeViewer,
   type ResolveViewerDeps,
+  type ResolveViewerOutput,
   resolveViewer,
   type ViewerPublicErrorCode,
 } from "../../../../packages/application/identity/resolve-viewer.ts";
@@ -78,6 +79,26 @@ export function bearerTokenFrom(header: string | undefined): string | undefined 
   return token === undefined || token.length === 0 ? undefined : token;
 }
 
+/**
+ * `WR-60` (ADR 0322): جسمُ `/v1/me` — **المصدرُ الوحيدُ** يستعملُه هذا المسارُ وإقلاعُ الجلسةِ
+ * (`session-telegram.ts`) فلا يتباعدُ الشكلانِ. الحقولُ الثلاثةُ القديمةُ كما هي حرفًا
+ * (`role` · `status` · `languageCode`)؛ والجديدةُ بأسماءِ `snake_case` تُضافُ ولا تُبدِّل:
+ *   `identity_id` = `users.id` في المرحلة 0 · `wasla_code` المرجعُ الخارجيُّ الثابت ·
+ *   `active_surface` من الدورِ لا من البوت · `capabilities` من الصفوف.
+ */
+export function mePayloadFrom(view: ResolveViewerOutput) {
+  return {
+    ok: true as const,
+    role: view.role,
+    status: view.status,
+    languageCode: view.languageCode,
+    identity_id: view.identityId,
+    wasla_code: view.waslaCode,
+    active_surface: view.activeSurface,
+    capabilities: view.capabilities,
+  };
+}
+
 export function createMeRoutes(deps: MeDependencies): Hono {
   const app = new Hono();
 
@@ -93,12 +114,7 @@ export function createMeRoutes(deps: MeDependencies): Hono {
 
     // الردُّ: دورٌ وحالةٌ فقط — قرارُ المالكِ في `F1-05`. لا اسمَ ولا هاتفَ ولا
     // مدينةَ ولا لغةَ ولا معرّفَ جلسةٍ ولا معرّفَ تيليجرام.
-    return c.json({
-      ok: true,
-      role: result.value.role,
-      status: result.value.status,
-      languageCode: result.value.languageCode,
-    });
+    return c.json(mePayloadFrom(result.value));
   });
 
   // `PD-030` (2026-09-23): تحديثُ لغةِ الواجهةِ في الحسابِ.

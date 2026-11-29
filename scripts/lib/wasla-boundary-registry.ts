@@ -769,6 +769,14 @@ export const WASLA_BOUNDARY_INVENTORY: readonly BoundaryEntry[] = [
       "الهويّةُ والرابطُ والدورُ مملوكةٌ لـCORE؛ وهذا الجدولُ اليومَ مصدرُ الحقيقةِ الفعليُّ للهويّةِ في MOVE، فنقلُه هو البندُ `W-3` بعينِه.",
   },
   {
+    table: "wasla_identities",
+    concern: "معرّفُ وصلةَ العامُّ الثابتُ وإصدارُ رمزِ QR (WR-60، ADR 0322)",
+    owner: "CORE",
+    disposition: "MOVE_TO_CORE",
+    rationale:
+      "المعرّفُ العامُّ صفةُ هويّةٍ يملكُها CORE (نظيرُه `identity_public_handle` في wasla-core، ADR 0021 هناك). يُصدِرُه ceezr في المرحلة 0 لأنَّ CORE غيرُ منشورٍ (B-5، O-7)، والعمودُ `core_identity_id` خانةُ الربطِ؛ فالنقلُ تسليمٌ للقيمةِ نفسِها لا توليدٌ جديدٌ.",
+  },
+  {
     table: "webhook_events",
     concern: "إيصالُ خطّافِ مزوّدِ الدفعِ",
     owner: "CORE",

@@ -272,6 +272,7 @@ export const CONTRACT_FUNCTIONS: readonly string[] = [
   "upsert_emergency_contact",
   "upsert_notification_prefs",
   "upsert_saved_place",
+  "wasla_code_from_bytes",
   "withdraw_unsubscribed_claim",
 ];
 

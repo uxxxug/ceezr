@@ -16,6 +16,7 @@
 import type {
   ViewerAccount,
   ViewerAccountReader,
+  ViewerIdentity,
   ViewerLookupFailure,
   ViewerRole,
 } from "../../application/identity/ports.ts";
@@ -26,7 +27,25 @@ export interface AccountRow {
   readonly role: string;
   readonly is_blocked: boolean;
   readonly language_code: string;
+  /** `WR-60`: أعمدةُ الهويّةِ — اختياريّةٌ كي يبقى صفٌّ بلا هويّةٍ (بدائلُ اختبار) مقروءًا. */
+  readonly user_id?: string | null;
+  readonly wasla_code?: string | null;
+  readonly has_rider_profile?: boolean | null;
+  readonly has_verified_driver_profile?: boolean | null;
 }
+
+/**
+ * `WR-60` (ADR 0322): عبارةُ الحسابِ الوحيدةُ — `select` وحدَها. انضمامُ `wasla_identities`
+ * بمفتاحِه الأساسيِّ، والقدرتانِ بـ`exists` على `riders.user_id` و`drivers.user_id` الفريدَين؛
+ * فلا مسحَ ولا كتابة. مُصدَّرةٌ ليقرأَها اختبارُ التكاملِ ولا تُنسخ.
+ */
+export const VIEWER_ACCOUNT_SQL = `select u.role::text as role, u.is_blocked, u.language_code,
+       u.id::text as user_id, wi.wasla_code,
+       exists (select 1 from riders r where r.user_id = u.id) as has_rider_profile,
+       exists (select 1 from drivers d where d.user_id = u.id and d.verification_status = 'verified') as has_verified_driver_profile
+  from users u
+  left join wasla_identities wi on wi.user_id = u.id
+ where u.telegram_id = $1`;
 
 /** قيمُ نوعِ `user_role` في القاعدة — مصدرُها المخطَّطُ لا اجتهادُ العميل. */
 const KNOWN_ROLES: readonly ViewerRole[] = ["rider", "driver", "support", "admin"];
@@ -64,7 +83,24 @@ export function accountFromRow(
     return err(lookupFailed("UNSUPPORTED_ROLE"));
   }
 
-  return ok({ role, isBlocked: row.is_blocked === true, languageCode: row.language_code });
+  const identity = identityFromRow(row);
+  return ok({
+    role,
+    isBlocked: row.is_blocked === true,
+    languageCode: row.language_code,
+    ...(identity === null ? {} : { identity }),
+  });
+}
+
+/** `WR-60`: الهويّةُ من الصفِّ، أو `null` إن لم يحملْ معرّفَ المستخدم. */
+function identityFromRow(row: AccountRow): ViewerIdentity | null {
+  if (typeof row.user_id !== "string" || row.user_id.length === 0) return null;
+  return {
+    userId: row.user_id,
+    waslaCode: typeof row.wasla_code === "string" ? row.wasla_code : null,
+    hasRiderProfile: row.has_rider_profile === true,
+    hasVerifiedDriverProfile: row.has_verified_driver_profile === true,
+  };
 }
 
 export function createViewerAccountReader(sql: Sql): ViewerAccountReader {
@@ -77,10 +113,7 @@ export function createViewerAccountReader(sql: Sql): ViewerAccountReader {
 
       let rows: AccountRow[];
       try {
-        rows = await sql.unsafe<AccountRow[]>(
-          "select role::text as role, is_blocked, language_code from users where telegram_id = $1",
-          [telegramId],
-        );
+        rows = await sql.unsafe<AccountRow[]>(VIEWER_ACCOUNT_SQL, [telegramId]);
       } catch {
         // لا يُمرَّر نصُّ خطأِ القاعدةِ ولا المعرّفُ إلى الأعلى: سببٌ مصنَّفٌ وحدَه.
         return err(lookupFailed("READER_ERROR"));

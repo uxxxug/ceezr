@@ -315,3 +315,57 @@ describe("استهلاكُ التقديمِ الساكنِ للدورِ (DEC-19 
     expect(seen.count).toBe(0);
   });
 });
+
+describe("WR-60: هويّةُ وصلةَ في ردِّ `/v1/me` (ADR 0322)", () => {
+  it("الحقولُ الجديدةُ تُقرأُ إلى `network` ولا يُحمَلُ `identity_id`", async () => {
+    withSession();
+    respond(200, {
+      ok: true,
+      role: "driver",
+      status: "active",
+      languageCode: "ar",
+      identity_id: "7f1c2b4e-0000-4000-8000-000000000001",
+      wasla_code: "WSL-0000-0000-0",
+      active_surface: "driver",
+      capabilities: ["rider", "driver"],
+    });
+    const view = await fetchViewer();
+    expect(view).toEqual({
+      kind: "viewer",
+      role: "driver",
+      status: "active",
+      languageCode: "ar",
+      network: {
+        waslaCode: "WSL-0000-0000-0",
+        activeSurface: "driver",
+        capabilities: ["rider", "driver"],
+      },
+    });
+  });
+
+  it("بوّابةٌ أقدمُ بلا الحقولِ الجديدةِ: الردُّ صالحٌ و`network` غائب", async () => {
+    withSession();
+    respond(200, { ok: true, role: "rider", status: "active", languageCode: "ar" });
+    const view = await fetchViewer();
+    expect(view).toEqual({ kind: "viewer", role: "rider", status: "active", languageCode: "ar" });
+  });
+
+  it("قيمٌ مجهولةٌ تُسقَطُ ولا تُختلَق: قدرةُ تاجرٍ ورمزٌ مشوَّهٌ وسطحٌ غريب", async () => {
+    withSession();
+    respond(200, {
+      ok: true,
+      role: "rider",
+      status: "active",
+      languageCode: "ar",
+      wasla_code: "not-a-code",
+      active_surface: "merchant",
+      capabilities: ["merchant", "rider", 7],
+    });
+    const view = await fetchViewer();
+    expect(view.kind === "viewer" && view.network).toEqual({
+      waslaCode: null,
+      activeSurface: null,
+      capabilities: ["rider"],
+    });
+  });
+});

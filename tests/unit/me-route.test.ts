@@ -139,7 +139,41 @@ describe("GET /v1/me — القبول", () => {
     expect(json.ok).toBe(true);
     expect(json.role).toBe("rider");
     expect(json.status).toBe("active");
-    expect(Object.keys(json).sort()).toEqual(["languageCode", "ok", "role", "status"]);
+    // `WR-60` (ADR 0322): الحقولُ القديمةُ كما هي وتُضافُ أربعةٌ بـ`snake_case` لا تُبدِّلُها.
+    expect(Object.keys(json).sort()).toEqual([
+      "active_surface",
+      "capabilities",
+      "identity_id",
+      "languageCode",
+      "ok",
+      "role",
+      "status",
+      "wasla_code",
+    ]);
+    expect(json.active_surface).toBe("rider");
+  });
+
+  it("WR-60) الهويّةُ والقدراتُ تصلُ بأسمائها: identity_id = users.id في المرحلة 0", async () => {
+    const harness = buildHarness({
+      account: {
+        role: "driver",
+        isBlocked: false,
+        languageCode: "ar",
+        identity: {
+          userId: "7f1c2b4e-0000-4000-8000-000000000001",
+          waslaCode: "WSL-0000-0000-0",
+          hasRiderProfile: true,
+          hasVerifiedDriverProfile: true,
+        },
+      },
+    });
+    const { status, json } = await get(harness, { headers: authed() });
+    expect(status).toBe(200);
+    expect(json.role).toBe("driver");
+    expect(json.identity_id).toBe("7f1c2b4e-0000-4000-8000-000000000001");
+    expect(json.wasla_code).toBe("WSL-0000-0000-0");
+    expect(json.active_surface).toBe("driver");
+    expect(json.capabilities).toEqual(["rider", "driver"]);
   });
 
   it("٢) دورُ السائقِ يصل كما هو من القاعدة", async () => {

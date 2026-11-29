@@ -639,6 +639,20 @@ export const TABLE_ERASURE: Readonly<Record<string, ErasureRule>> = {
   },
 
   /** صفُّ الدورِ: يُجهَّلُ معَ `users` لأنَّ رحلاتِه معلَّقةٌ به بـ`restrict`. */
+  /**
+   * `WR-60` (ADR 0322): معرّفُ وصلةَ العامُّ وإصدارُ رمزِ QR. **يُمحى لا يُجهَّل**: المعرّفُ
+   * نفسُه مرجعٌ خارجيٌّ يدلُّ على إنسانٍ، وبقاؤه بعدَ المحوِ يجعلُ رمزًا مطبوعًا قديمًا يُشيرُ
+   * إلى حسابٍ ممحوٍّ. محوُه في `erase_my_account` (`20261129120200`) يُبطِلُ كلَّ رمزِ QR فورًا.
+   */
+  wasla_identities: {
+    disposition: D.erase,
+    subjects: [S.rider, S.driver, S.admin],
+    linkedBy: "wasla_identities.user_id",
+    basis: null,
+    exportSection: "waslaIdentity",
+    deferredTo: null,
+  },
+
   riders: {
     disposition: D.anonymize,
     subjects: [S.rider],

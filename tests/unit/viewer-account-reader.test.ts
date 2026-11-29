@@ -42,7 +42,7 @@ describe("قارئُ حسابِ صاحبِ الجلسة: القراءة", () => 
     expect(result.value).toEqual({ role: "driver", isBlocked: false, languageCode: "ar" });
   });
 
-  it("٢) الاستعلامُ مُمَعلَمٌ ويقرأ ثلاثةَ أعمدةٍ فقط", async () => {
+  it("٢) الاستعلامُ مُمَعلَمٌ ويقرأُ أعمدةَ الحسابِ والهويّةِ وحدَها (WR-60)", async () => {
     const { sql, calls } = fakeSql([{ role: "rider", is_blocked: false }]);
     await createViewerAccountReader(sql).findByTelegramUserId("5550001");
 
@@ -53,6 +53,35 @@ describe("قارئُ حسابِ صاحبِ الجلسة: القراءة", () => 
     expect(call.text).toContain("$1");
     // المعرّفُ لا يُوصَل داخلَ النصِّ: الوصلُ هو طريقُ الحقنِ لا التمعيل.
     expect(call.text).not.toContain("5550001");
+    // لا اسمَ ولا هاتفَ ولا مدينةَ تُقرأ.
+    expect(call.text).not.toMatch(/full_name|phone|city_id|telegram_username/);
+  });
+
+  it("WR-60) أعمدةُ الهويّةِ تُقرأُ إلى `identity` بلا اختلاق", async () => {
+    const { sql } = fakeSql([
+      {
+        role: "driver",
+        is_blocked: false,
+        language_code: "ar",
+        user_id: "7f1c2b4e-0000-4000-8000-000000000001",
+        wasla_code: "WSL-0000-0000-0",
+        has_rider_profile: false,
+        has_verified_driver_profile: true,
+      },
+    ]);
+    const r = await createViewerAccountReader(sql).findByTelegramUserId("5550001");
+    expect(r.ok && r.value?.identity).toEqual({
+      userId: "7f1c2b4e-0000-4000-8000-000000000001",
+      waslaCode: "WSL-0000-0000-0",
+      hasRiderProfile: false,
+      hasVerifiedDriverProfile: true,
+    });
+  });
+
+  it("WR-60) صفٌّ بلا معرّفٍ لا هويّةَ فيه — الحقلُ يغيبُ لا يُختلَق", async () => {
+    const { sql } = fakeSql([{ role: "rider", is_blocked: false, language_code: "ar" }]);
+    const r = await createViewerAccountReader(sql).findByTelegramUserId("5550001");
+    expect(r.ok && r.value !== null && "identity" in r.value).toBe(false);
   });
 
   it("٣) لا `insert` ولا `update` ولا `delete` في نصِّ الاستعلام", async () => {

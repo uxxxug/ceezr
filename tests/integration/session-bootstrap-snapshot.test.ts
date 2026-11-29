@@ -11,6 +11,7 @@
  */
 
 import { afterAll, beforeAll, describe, expect, it } from "bun:test";
+import { WASLA_CODE_PATTERN } from "../../packages/domain/identity/wasla-code.ts";
 import { createConsentRecordReader } from "../../packages/infrastructure/consent/consent-store.ts";
 import { createSql, type Sql } from "../../packages/infrastructure/db/client.ts";
 import { createSessionBootstrapSnapshotReader } from "../../packages/infrastructure/identity/session-bootstrap-snapshot.ts";
@@ -110,7 +111,19 @@ describeIf("LOAD-01 — قراءةُ الإقلاعِ المُدمَجةُ عل�
     const seeded = await snapshot.read(String(WITH_CONSENTS));
     expect(seeded.account).toEqual({
       ok: true,
-      value: { role: "driver", isBlocked: false, languageCode: "ar" },
+      value: {
+        role: "driver",
+        isBlocked: false,
+        languageCode: "ar",
+        // WR-60 (ADR 0322): الهويّةُ تُقرأُ في العبارةِ نفسِها؛ والرمزُ يُسنِدُه مُشغِّلُ `users`
+        // عندَ الإدراجِ، وهوَ عشوائيٌّ فيُقاسُ شكلُه لا قيمتُه. ولا صفَّ `riders` ولا `drivers`.
+        identity: {
+          userId: expect.any(String),
+          waslaCode: expect.stringMatching(WASLA_CODE_PATTERN),
+          hasRiderProfile: false,
+          hasVerifiedDriverProfile: false,
+        },
+      },
     });
     if (!seeded.consents.ok) throw new Error("فشلَت قراءةُ الموافقات");
     expect(seeded.consents.value.map((c) => [c.kind, c.version, c.acceptedAtMs])).toEqual([
@@ -121,7 +134,19 @@ describeIf("LOAD-01 — قراءةُ الإقلاعِ المُدمَجةُ عل�
     const blocked = await snapshot.read(String(BLOCKED_NO_CONSENTS));
     expect(blocked.account).toEqual({
       ok: true,
-      value: { role: "rider", isBlocked: true, languageCode: "en" },
+      value: {
+        role: "rider",
+        isBlocked: true,
+        languageCode: "en",
+        // WR-60 (ADR 0322): الهويّةُ تُقرأُ في العبارةِ نفسِها؛ والرمزُ يُسنِدُه مُشغِّلُ `users`
+        // عندَ الإدراجِ، وهوَ عشوائيٌّ فيُقاسُ شكلُه لا قيمتُه. ولا صفَّ `riders` ولا `drivers`.
+        identity: {
+          userId: expect.any(String),
+          waslaCode: expect.stringMatching(WASLA_CODE_PATTERN),
+          hasRiderProfile: false,
+          hasVerifiedDriverProfile: false,
+        },
+      },
     });
     expect(blocked.consents).toEqual({ ok: true, value: [] });
     const absent = await snapshot.read(String(ABSENT));
