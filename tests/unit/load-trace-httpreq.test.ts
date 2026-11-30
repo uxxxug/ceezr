@@ -22,6 +22,7 @@ import type postgres from "postgres";
 import { enableLoadPathScope } from "../../apps/gateway/src/background/load-path-scope.ts";
 import { createLoadTrace } from "../../apps/gateway/src/background/load-trace.ts";
 import { createServer } from "../../apps/gateway/src/server.ts";
+import type { HttpResult } from "../../deploy/capacity-run/load/lib.ts";
 import { withQueryDeadline } from "../../packages/infrastructure/db/query-deadline.ts";
 import { runWithCorrelation } from "../../packages/infrastructure/observability/correlation.ts";
 
@@ -311,10 +312,11 @@ describe("LOAD-01 — httpreq/pseat/arr1s خلف DISPATCH_TRACE_FILE", () => {
         },
       },
     });
-    // كما في index.ts: inRoute يلفُّ fetch التطبيقِ. الخادمُ الحقيقيُّ يصغي على قاعدةِ BASE
-    // الافتراضيّةِ (54300) فيصلُهُ نداءُ العميلِ الحقيقيُّ عبرَ الشبكةِ.
+    // كما في index.ts: inRoute يلفُّ fetch التطبيقِ. منفذٌ يختارُه النظامُ (`port: 0`) لا 54300 الثابت:
+    // المنفذُ الثابتُ قد يكونُ مشغولًا على المُشغِّلِ (EADDRINUSE · WR-61 · CI 46327203091).
+    // العميلُ الحقيقيُّ يصلُه بـGATEWAY_URL، و`http` في lib.ts يقرؤُه وقتَ النداءِ (`gatewayBase()`).
     const server = Bun.serve({
-      port: 54300,
+      port: 0,
       fetch: (req) => {
         const { pathname } = new URL(req.url);
         return trace.inRoute(pathname, req.method, async () => app.fetch(req));
@@ -322,25 +324,33 @@ describe("LOAD-01 — httpreq/pseat/arr1s خلف DISPATCH_TRACE_FILE", () => {
     });
     const prevRun = process.env.RUN_DIR;
     const prevTrace = process.env.DISPATCH_TRACE_FILE;
-    process.env.RUN_DIR = runDir;
-    process.env.DISPATCH_TRACE_FILE = file;
-    // نداءُ العميلِ الحقيقيُّ للمولّدِ: http يستخرجُ X-Request-Id منَ رأسِ الردِّ، وcall
-    // يكتبُ صفَّ http_call بنفسِهِ — لا HttpResult يدويٌّ ولا معرّفٌ مُمرَّرٌ.
-    const { call } = await import("../../deploy/capacity-run/load/miniapp-load.ts");
-    const result = await call("/webhook/telegram/rider", {
-      method: "POST",
-      headers: {
-        "content-type": "application/json",
-        "x-telegram-bot-api-secret-token": "test-webhook-secret",
-      },
-      body: { update_id: 1, message: {} },
-    });
-    await trace.stop();
-    if (prevRun === undefined) delete process.env.RUN_DIR;
-    else process.env.RUN_DIR = prevRun;
-    if (prevTrace === undefined) delete process.env.DISPATCH_TRACE_FILE;
-    else process.env.DISPATCH_TRACE_FILE = prevTrace;
-    server.stop(true);
+    const prevGateway = process.env.GATEWAY_URL;
+    let result: HttpResult;
+    try {
+      process.env.RUN_DIR = runDir;
+      process.env.DISPATCH_TRACE_FILE = file;
+      process.env.GATEWAY_URL = `http://127.0.0.1:${server.port}`;
+      // نداءُ العميلِ الحقيقيُّ للمولّدِ: http يستخرجُ X-Request-Id منَ رأسِ الردِّ، وcall
+      // يكتبُ صفَّ http_call بنفسِهِ — لا HttpResult يدويٌّ ولا معرّفٌ مُمرَّرٌ.
+      const { call } = await import("../../deploy/capacity-run/load/miniapp-load.ts");
+      result = await call("/webhook/telegram/rider", {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          "x-telegram-bot-api-secret-token": "test-webhook-secret",
+        },
+        body: { update_id: 1, message: {} },
+      });
+      await trace.stop();
+    } finally {
+      if (prevRun === undefined) delete process.env.RUN_DIR;
+      else process.env.RUN_DIR = prevRun;
+      if (prevTrace === undefined) delete process.env.DISPATCH_TRACE_FILE;
+      else process.env.DISPATCH_TRACE_FILE = prevTrace;
+      if (prevGateway === undefined) delete process.env.GATEWAY_URL;
+      else process.env.GATEWAY_URL = prevGateway;
+      server.stop(true);
+    }
     // السلسلةُ كاملةً بمعرّفٍ واحدٍ ولّدَهُ الوسيطُ الحقيقيُّ واستخرجَهُ العميلُ الحقيقيُّ.
     expect(result.status).toBe(200);
     expect(result.requestId).toBeTruthy();
