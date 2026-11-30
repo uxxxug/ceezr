@@ -1,7 +1,7 @@
 -- migration-phase: validate
 -- ============================================================================
 -- الغرض: WR-62 (ADR 0325 · ملحق ADR 0322) — مصادقةُ قيدِ `restrict` الذي أضافَه
---   `20261130120100` بلا مصادقةٍ فوريّة. `validate constraint` يأخذُ قفلَ
+--   `20261130120100` بلا مصادقةٍ فوريّةٍ وأعادَه إلى الاسمِ الأصليّ `wasla_code_tombstones_city_id_fkey`. `validate constraint` يأخذُ قفلَ
 --   `share update exclusive` فلا يحجبُ القراءةَ ولا الكتابةَ العاديّة.
 -- الحالة: منفَّذ فعلياً — 2026-11-30.
 -- ينتمي إلى: supabase/migrations
@@ -15,4 +15,4 @@
 -- ============================================================================
 
 alter table wasla_code_tombstones
-  validate constraint wasla_code_tombstones_city_id_restrict_fkey;
+  validate constraint wasla_code_tombstones_city_id_fkey;

@@ -107,7 +107,7 @@ async function expectRestrictHolds(tx: Tx, cities: { a: string; b: string }): Pr
   // قيدٌ أجنبيٌّ واحدٌ فقط، وهوَ `restrict`، و`RLS` باقٍ مفعّلًا.
   const fks = await foreignKeys(tx);
   expect(fks.map((f) => [f.conname, f.confdeltype])).toEqual([
-    ["wasla_code_tombstones_city_id_restrict_fkey", "r"],
+    ["wasla_code_tombstones_city_id_fkey", "r"],
   ]);
   const rls = await tx<{ on: boolean }[]>`
     select relrowsecurity as on from pg_class where oid = 'public.wasla_code_tombstones'::regclass
@@ -195,7 +195,7 @@ describeIf("شواهدُ الرموزِ ومدينتُها: الخطةُ B (WR-6
        where conrelid = 'public.wasla_code_tombstones'::regclass and contype = 'f'
     `;
     expect(after.map((f) => [f.conname, f.confdeltype, f.convalidated])).toEqual([
-      ["wasla_code_tombstones_city_id_restrict_fkey", "r", true],
+      ["wasla_code_tombstones_city_id_fkey", "r", true],
     ]);
     const leftovers = await sql<
       { n: number }[]

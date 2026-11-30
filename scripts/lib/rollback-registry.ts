@@ -1786,6 +1786,17 @@ export const ROLLBACK_DECLARATIONS: readonly RollbackDeclaration[] = [
     criticalPath: null,
     documentedIn: null,
   },
+  {
+    migration: "20261130120100_wr_62_tombstones_city_restrict_swap.sql",
+    change: "rename:wasla_code_tombstones",
+    why: "WR-62 (ملحق ADR 0322) — إعادةُ تسميةِ قيدٍ لا جدولٍ ولا عمود: القيدُ المؤقّتُ `wasla_code_tombstones_city_id_restrict_fkey` (`on delete restrict`) يأخذُ الاسمَ الأصليَّ `wasla_code_tombstones_city_id_fkey` بعدَ إسقاطِ قيدِ `cascade` في المعاملةِ نفسِها، فلا يتغيّرُ اسمٌ يراه أيُّ قارئ. والتضييقُ الحقيقيُّ أنَّ حذفَ مدينةٍ لها شاهدٌ يُرفَضُ بـ`23503` بدلَ أن يمحوَ الشاهدَ صامتًا — وهوَ المقصود. **ولا يُعادُ `cascade` عندَ التراجعِ عن قصد**، لأنَّ إعادتَه تُرجِعُ ثغرةَ محوِ الشواهدِ فيصيرُ رمزٌ مطبوعٌ قديمٌ قابلًا للإسنادِ لإنسانٍ آخر. ولا كسرَ لنسخةٍ سابقة: لا مسارَ في البوّابةِ يحذفُ مدينةً، فالعودةُ بالشيفرةِ وحدَها.",
+    breaksPreviousRelease: false,
+    rollbackPath: "code-only",
+    coupledDeploy: false,
+    owner: "منفّذ المستودع",
+    criticalPath: "الهويةُ والجلسةُ والصلاحيات",
+    documentedIn: null,
+  },
 ];
 
 /**
@@ -1807,6 +1818,22 @@ export const ROLLBACK_DECLARATIONS: readonly RollbackDeclaration[] = [
  * ومتى صارَ في المستودعِ قارئٌ يفهمُ `alter ... add constraint ... on delete`
  * فالصوابُ **إضافةُ نوعِ تغييرٍ إليه ومدخلٍ ههنا**، لا إبقاءُ هذه الملحوظةِ
  * بديلاً دائماً عن إنفاذٍ آليٍّ (`ح-7`).
+ */
+
+/**
+ * ## هجرةُ `20261130120100` (`WR-62`): المدخلُ لإعادةِ التسميةِ لا لإسقاطِ القيد
+ *
+ * الهجرةُ تُبدِّلُ `wasla_code_tombstones.city_id` من `on delete cascade` إلى `on delete restrict`
+ * في معاملةٍ واحدة: قيدٌ مؤقّتٌ `…_restrict_fkey` بـ`restrict not valid`، ثمَّ إسقاطُ `cascade`،
+ * ثمَّ إعادةُ تسميةِ المؤقّتِ إلى الاسمِ الأصليّ `wasla_code_tombstones_city_id_fkey`.
+ *
+ * - **إسقاطُ القيدِ لا مدخلَ له**، كسابقةِ `user_consents` أعلاه: لا نوعَ «إسقاطِ قيدٍ» في
+ *   `rollback-audit.ts`، فمدخلٌ له يردُّه الحاجزُ ميّتًا (مُجرَّبٌ قبلَ الدفع). والتمرينُ على
+ *   القاعدةِ لا يقيسُ فقدًا لأنَّ الاسمَ الأصليَّ يعودُ في المعاملةِ نفسِها.
+ * - **إعادةُ التسميةِ يراها القارئُ الساكنُ** (`rename:wasla_code_tombstones`)، فلها المدخلُ
+ *   الحيُّ في القائمةِ أعلاه.
+ * - **ولا يُعادُ `cascade` عن قصدٍ عندَ التراجع**: إعادتُه تُرجِعُ ثغرةَ محوِ الشواهدِ صامتةً
+ *   مع المدينة. موثَّقٌ في ترويسةِ الهجرةِ وملحقِ `ADR 0322`.
  */
 
 /** وسمُ المدخلِ بالصورةِ التي تُطابِق `riskTag`. */

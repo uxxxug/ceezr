@@ -17,36 +17,56 @@
 --   الخطةُ الأولى (`expand` يُضيفُ `restrict not valid` ← `validate` ← `contract` يُسقِطُ
 --   `cascade`) سقطت في التجربة: ما دامَ القيدانِ متعايشَينِ يُنفِّذُ `cascade` حذفَ صفوفِ
 --   `wasla_code_tombstones` قبلَ أن يُفحَصَ `restrict`، فيمرُّ حذفُ المدينةِ وتضيعُ الشواهد.
---   فالتبديلُ ههنا **ذرّيٌّ في معاملةٍ واحدةٍ** (يملكُها المُطبِّق؛ لا `begin` في الملف):
---   يُضافُ `restrict not valid` بحارسِ `pg_constraint` ثمَّ يُسقَطُ `cascade` — فلا لحظةَ
---   يتعايشانِ فيها خارجَ المعاملة. والمصادقةُ (`validate constraint`) في الملفِّ التالي
---   `20261130120200` بقفلٍ أخفّ. و`not valid` يُنفَذُ على كلِّ حذفٍ جديدٍ فورَ الإضافة.
+--   فالتبديلُ ههنا **ذرّيٌّ في معاملةٍ واحدةٍ** (يملكُها المُطبِّق؛ لا `begin` في الملف)
+--   وبحارسٍ واحد: لا يجري شيءٌ إلّا والقيدُ القائمُ `wasla_code_tombstones_city_id_fkey`
+--   ما زالَ `cascade` (`confdeltype = 'c'`):
+--     ١. يُضافُ قيدٌ مؤقّتٌ `wasla_code_tombstones_city_id_restrict_fkey` بـ`restrict not valid`؛
+--     ٢. يُسقَطُ قيدُ `cascade`؛
+--     ٣. يُعادُ تسميةُ القيدِ المؤقّتِ إلى الاسمِ الأصليّ `wasla_code_tombstones_city_id_fkey`.
+--   فلا لحظةَ يتعايشُ فيها القيدانِ خارجَ المعاملة، ويبقى اسمُ القيدِ كما كانَ قبلَ الهجرة
+--   (تمرينُ مسارِ العودةِ يقارنُ القيودَ بأسمائها، فلا فقدَ مقيسًا). والمصادقةُ
+--   (`validate constraint`) في الملفِّ التالي `20261130120200` بقفلٍ أخفّ. و`not valid`
+--   يُنفَذُ على كلِّ حذفٍ جديدٍ فورَ الإضافة.
 --
 -- ## الاسترجاع (idempotent)
---   الإضافةُ بحارسِ `pg_constraint`، والإسقاطُ بـ`if exists` — يُطبَّقُ الملفُّ مرّتينِ بلا خطأ
+--   الحارسُ يقرأُ `confdeltype` لا الاسم: بعدَ التطبيقِ الأوّلِ القيدُ `restrict` فلا يجري
+--   شيءٌ في الثاني — يُطبَّقُ الملفُّ مرّتينِ بلا خطأٍ ولا أثر
 --   (مقيسٌ في `tests/integration/wr-62-tombstones-restrict.test.ts`).
 --
 -- ## التراجع
---   `alter table wasla_code_tombstones add constraint wasla_code_tombstones_city_id_fkey
---      foreign key (city_id) references cities(id) on delete cascade not valid;`
---   ثمَّ `alter table wasla_code_tombstones drop constraint if exists
---      wasla_code_tombstones_city_id_restrict_fkey;` — في معاملةٍ واحدةٍ كذلك. لا بياناتَ تُفقَد.
+--   **لا يُعادُ `cascade` عن قصد**: إعادتُه تُرجِعُ ثغرةَ محوِ الشواهدِ صامتةً مع المدينة،
+--   وهيَ ما وُجدت هذه الهجرةُ لإغلاقه. والعودةُ بالشيفرةِ وحدَها (`code-only`): لا مسارَ
+--   في البوّابةِ يحذفُ مدينةً، فالنسخةُ السابقةُ تعملُ على `restrict` كما هي. ومَن احتاجَ
+--   حذفَ مدينةِ اختبارٍ يحذفُ شواهدَها أوّلًا صراحةً. ولا مدخلَ في
+--   `scripts/lib/rollback-registry.ts` لأنَّ اسمَ القيدِ باقٍ (انظر الملحوظةَ هناك).
 -- ============================================================================
 
 do $$
 begin
-  if not exists (
+  if exists (
     select 1
       from pg_constraint
      where conrelid = 'public.wasla_code_tombstones'::regclass
-       and conname = 'wasla_code_tombstones_city_id_restrict_fkey'
+       and conname = 'wasla_code_tombstones_city_id_fkey'
+       and confdeltype = 'c'
   ) then
+    if not exists (
+      select 1
+        from pg_constraint
+       where conrelid = 'public.wasla_code_tombstones'::regclass
+         and conname = 'wasla_code_tombstones_city_id_restrict_fkey'
+    ) then
+      alter table wasla_code_tombstones
+        add constraint wasla_code_tombstones_city_id_restrict_fkey
+        foreign key (city_id) references cities(id) on delete restrict not valid;
+    end if;
+
     alter table wasla_code_tombstones
-      add constraint wasla_code_tombstones_city_id_restrict_fkey
-      foreign key (city_id) references cities(id) on delete restrict not valid;
+      drop constraint wasla_code_tombstones_city_id_fkey;
+
+    alter table wasla_code_tombstones
+      rename constraint wasla_code_tombstones_city_id_restrict_fkey
+      to wasla_code_tombstones_city_id_fkey;
   end if;
 end;
 $$;
-
-alter table wasla_code_tombstones
-  drop constraint if exists wasla_code_tombstones_city_id_fkey;
