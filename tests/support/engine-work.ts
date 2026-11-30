@@ -168,22 +168,65 @@ export function maintenanceJobsRan(jobs: MaintenanceJobs): boolean {
 }
 
 /**
+ * قائمةُ جداولِ المستخدمِ (`relid` من `pg_stat_user_tables`) التي تُرصَدُ صيانتُها.
+ *
+ * تصحيحٌ بالإضافةِ (`WR-64` · 2026-11-30 · `ح-8`): كانَت `readMaintenanceJobs` تجمعُ
+ * من `pg_stat_user_tables` مباشرةً، وذلكَ المنظورُ يمسحُ `pg_class` مسحًا تسلسليًّا.
+ * وقراءةُ الحدِّ العاشرِ تقعُ داخلَ نافذةِ القياسِ، فصارَت كلفتُها جزءًا من القياس:
+ * نحوُ 3850 كتلةً على `main` حينَ تنتفخُ `pg_class` بأوامرِ `truncate … cascade`
+ * في اختباراتِ التكاملِ قبلَها، والـautovacuum معطَّلٌ في CI. أمّا الزعمُ السابقُ بأنَّ
+ * «كلفتَها معدومةٌ قياسًا» فلا يصحُّ معَ الانتفاخ.
+ *
+ * فتُستخرَجُ القائمةُ هنا **مرّةً واحدةً قبلَ بدايةِ النافذة**، ثمَّ تُقرأُ العدّاداتُ
+ * بها عندَ الحدود. و`oid` الجدولِ ثابتٌ عبرَ `TRUNCATE`، لأنَّه يُبدِّلُ `relfilenode`
+ * وحدَه. والرحلاتُ لا تُنشئُ جدولًا ولا تحذفُه، ويُتحقَّقُ من ذلكَ في نهايةِ الاختبار.
+ */
+export async function readMaintenanceTableOids(sql: Sql): Promise<readonly string[]> {
+  await sql`select pg_stat_clear_snapshot()`;
+  const rows = await sql<{ relid: string }[]>`
+    select relid::text as relid from pg_stat_user_tables order by relid
+  `;
+  if (rows.length === 0) {
+    throw new Error("لا جدولَ مستخدمٍ في `pg_stat_user_tables` — لا شيءَ يُرصَدُ فلا حكمَ للرصد");
+  }
+  return rows.map((row) => row.relid);
+}
+
+/**
  * قراءةٌ واحدةٌ لعدّادَي الصيانةِ بعدَ مسحِ لقطةِ الجلسةِ. تُقرأُ **بعدَ
  * سكونِ عدّاداتِ العملِ** (`settleEngineWork`) لا قبله: إفراغُها من الآليّةِ
  * نفسِها، والسكونُ يضمنُ أنَّ ما أفرغَتْهُ الخوادمُ الخلفيّةُ صارَ فيها.
  *
- * وكلفةُها على القياسِ نفسِهِ معدومةً قياساً: تجميعٌ على منظورٍ لا يُعيدُ
- * صفّاً من جداولِ المستخدمِ، فقد قيسَ أثرُها على عدّاداتِ القاعدةِ صفراً.
+ * تُجمَعُ العدّاداتُ من القائمةِ المحفوظةِ (`readMaintenanceTableOids`) بدالّتَي
+ * `pg_stat_get_autovacuum_count` و`pg_stat_get_autoanalyze_count` على كلِّ `oid`،
+ * وهما الدالّتانِ اللتانِ يبني عليهما المنظورُ نفسُه عمودَيه. فالجمعُ هو الجمعُ ذاتُه
+ * على الجداولِ ذاتِها، ولكن بلا مسحٍ لـ`pg_class` ولا لـ`pg_stat_user_tables`.
+ * والقائمةُ نصوصٌ تُحوَّلُ إلى `oid` في القاعدة، لأنَّ `oid` عددٌ بلا إشارةٍ قد يتجاوزُ `int4`.
+ * و`sum(bigint)` يُعيدُ `numeric`، فيُحوَّلُ إلى نصٍّ ثمَّ إلى `BigInt` بلا فقدٍ، و`coalesce`
+ * يحرسُ القائمةَ الفارغة. ولا يُتحقَّقُ هنا من وجودِ كلِّ جدول، فذلكَ بحثٌ في `pg_class`
+ * داخلَ النافذة. بل يُقارَنُ ثباتُ القائمةِ بعدَ آخرِ حدٍّ، خارجَ كلِّ نافذةٍ مقيسة.
  */
-export async function readMaintenanceJobs(sql: Sql): Promise<MaintenanceJobs> {
+export async function readMaintenanceJobs(
+  sql: Sql,
+  tableOids: readonly string[],
+): Promise<MaintenanceJobs> {
+  if (tableOids.length === 0) {
+    throw new Error("قائمةُ جداولِ الرصدِ فارغةٌ — لا يُحكَمُ بغيابِ صيانةٍ لم تُرصَد");
+  }
   await sql`select pg_stat_clear_snapshot()`;
-  const [row] = await sql<{ autovacuum: string; autoanalyze: string }[]>`
-    select coalesce(sum(autovacuum_count), 0)::text as autovacuum,
-           coalesce(sum(autoanalyze_count), 0)::text as autoanalyze
-      from pg_stat_user_tables
+  const [row] = await sql<{ autovacuum: string; autoanalyze: string; tables: number }[]>`
+    select coalesce(sum(pg_stat_get_autovacuum_count(t.relid::oid)), 0)::text  as autovacuum,
+           coalesce(sum(pg_stat_get_autoanalyze_count(t.relid::oid)), 0)::text as autoanalyze,
+           count(*)::int                                                       as tables
+      from unnest(${tableOids as string[]}::text[]) as t(relid)
   `;
   if (row === undefined) {
-    throw new Error("لا منظورَ `pg_stat_user_tables` للقاعدةِ الجاريةِ");
+    throw new Error("لم تُعِدْ قراءةُ عدّاداتِ الصيانةِ صفًّا");
+  }
+  if (row.tables !== tableOids.length) {
+    throw new Error(
+      `قُرئَ ${String(row.tables)} من ${String(tableOids.length)} جدولًا — الرصدُ ناقصٌ فلا حكمَ له`,
+    );
   }
   return {
     autovacuumCount: BigInt(row.autovacuum),

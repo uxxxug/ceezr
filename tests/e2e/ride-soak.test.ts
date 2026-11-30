@@ -33,6 +33,7 @@ import {
   maintenanceJobsBetween,
   maintenanceJobsRan,
   readMaintenanceJobs,
+  readMaintenanceTableOids,
   settleEngineWork,
   WORK_BLOCK_RIDES,
   WORK_GROWTH_CEILING,
@@ -215,6 +216,8 @@ describeIf("صمود: ثلاثون رحلة متتابعة بلا تدخّل", (
     const boundaries = new Map<number, EngineWork>();
     /** عدّاداتُ الصيانةِ عندَ الحدودِ نفسِها: نافذةُ القياسِ تُحرسُ من التلوّثِ. */
     const maintenance = new Map<number, MaintenanceJobs>();
+    /** جداولُ الرصدِ: تُملأُ عندَ الحدِّ العاشرِ قبلَ سكونِه، والقراءةُ بقائمةٍ فارغةٍ تُرفَض. */
+    let maintenanceTableOids: readonly string[] = [];
     let expectedStarSum = 0;
 
     for (let ride = 0; ride < RIDES; ride += 1) {
@@ -249,11 +252,17 @@ describeIf("صمود: ثلاثون رحلة متتابعة بلا تدخّل", (
 
       // حدُّ كتلةٍ: تُقرأُ العدّاداتُ بعدَ سكونٍ مقيسٍ، ثلاثَ مرّاتٍ لا ثلاثينَ.
       if ((ride + 1) % WORK_BLOCK_RIDES === 0) {
+        // قائمةُ جداولِ الرصدِ تُستخرَجُ مرّةً واحدةً عندَ الحدِّ الأوّلِ **قبلَ سكونِه**،
+        // فيكونُ مسحُ `pg_class` الذي يتطلّبُه `pg_stat_user_tables` في الكتلةِ الأولى
+        // غيرِ المقيسة، لا داخلَ النافذة (`WR-64` · 2026-11-30).
+        if (ride + 1 === WORK_BLOCK_RIDES) {
+          maintenanceTableOids = await readMaintenanceTableOids(sql);
+        }
         const settled = await settleEngineWork(sql);
         boundaries.set(ride + 1, settled);
         // عدّاداتُ الصيانةِ تُقرأُ بعدَ السكونِ لا قبله: إفراغُها من الآليّةِ
         // نفسِها، فيُدرِكُ السكونُ ما جرى قبلَهُ من مهامَّ خلفيّةٍ.
-        maintenance.set(ride + 1, await readMaintenanceJobs(sql));
+        maintenance.set(ride + 1, await readMaintenanceJobs(sql, maintenanceTableOids));
       }
 
       // تحقّق داخل الحلقة: الفشل يجب أن يُنسب إلى رحلته لا أن يظهر مجمّعاً في
@@ -324,6 +333,22 @@ describeIf("صمود: ثلاثون رحلة متتابعة بلا تدخّل", (
     // ظنَّ احتمالٍ بل عدّادٌ يُقرأُ عندَ حدَّي النافذةِ: مهمّةٌ واحدةٌ داخلَها
     // تُبطلُ القياسَ كلَّه — سواءٌ أخضرَ أم سقطَ — لأنَّ الحُكمَ صارَ عن عملٍ
     // ليسَ كلُّهُ من الشيفرةِ. فالنظافةُ شرطُ صحةٍ للحُكمِ لا حُكمٌ يُدارُ.
+    // الرصدُ بالقائمةِ دقيقٌ لا تقريبيّ، ويُتحقَّقُ من ذلكَ بعدَ الحدِّ الأخيرِ وخارجَ كلِّ نافذة:
+    // (١) القائمةُ لم تتغيّر، فلا جدولَ أُنشئَ أو حُذفَ أثناءَ الرحلاتِ فأفلتَ من الرصد؛
+    // (٢) جمعُها يساوي جمعَ `pg_stat_user_tables` نفسِه في اللحظةِ نفسِها.
+    const finalTableOids = await readMaintenanceTableOids(sql);
+    expect(finalTableOids).toEqual(maintenanceTableOids);
+    const byOid = await readMaintenanceJobs(sql, maintenanceTableOids);
+    const [byView] = await sql<{ autovacuum: string; autoanalyze: string }[]>`
+      select coalesce(sum(autovacuum_count), 0)::text as autovacuum,
+             coalesce(sum(autoanalyze_count), 0)::text as autoanalyze
+        from pg_stat_user_tables
+    `;
+    expect(byOid).toEqual({
+      autovacuumCount: BigInt(byView?.autovacuum ?? "-1"),
+      autoanalyzeCount: BigInt(byView?.autoanalyze ?? "-1"),
+    });
+
     const maintenanceStart = maintenance.get(WORK_BLOCK_RIDES);
     const maintenanceEnd = maintenance.get(RIDES);
     if (maintenanceStart === undefined || maintenanceEnd === undefined) {

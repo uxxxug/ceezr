@@ -52,7 +52,10 @@
     "tests/unit/wr-64-network-routes.test.ts",
     "tests/unit/check-migration-dry-run.test.ts",
     "tests/unit/check-migration-matrix.test.ts",
-    "tests/unit/rate-limit-enforced.test.ts"
+    "tests/unit/rate-limit-enforced.test.ts",
+    "tests/e2e/ride-soak.test.ts",
+    "tests/support/engine-work.ts",
+    "tests/unit/engine-work-maintenance-oids.test.ts"
   ],
   "state": ["docs/SYSTEM_STATE.md"],
   "roadmap": ["ROADMAP.md"],
