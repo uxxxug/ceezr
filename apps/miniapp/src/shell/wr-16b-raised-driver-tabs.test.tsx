@@ -58,4 +58,23 @@ describe("WR-16B — CSS الشريطِ المرفوع", () => {
     expect(tabs).not.toContain("--safe-bottom");
     expect(tabs).toContain("margin-inline: 0;");
   });
+
+  it("WR-63: شريطُ الإرشادِ النازلُ يعلو الشريطَ المرفوعَ ولا يتداخلُ معه (كان ~6px)", () => {
+    const rem = (selector: string) => {
+      const m = rule(selector).match(
+        /inset-block-end: calc\(([\d.]+)rem \+ var\(--safe-bottom, 0px\)\);/,
+      );
+      expect(m).not.toBeNull();
+      return Number(m?.[1]);
+    };
+    const flat = rem(":root:has(.app-frame__tabs) .guide__jump--down");
+    const raised = rem(":root:has(.app-frame__tabs--raised) .guide__jump--down");
+    // المرفوعُ: 0.75rem فوقَ الحافّةِ + ~4.35rem ارتفاعُ الشريطِ (69.6px مقيسًا) + فجوةٌ لا تقلُّ عن 0.5rem.
+    expect(raised).toBeGreaterThanOrEqual(0.75 + 4.35 + 0.5);
+    expect(raised).toBeGreaterThan(flat);
+    // والقاعدةُ المرفوعةُ بعدَ العامّةِ في الملفِّ فتغلبُها بالتساوي في الخصوصيّة.
+    expect(css.indexOf(":root:has(.app-frame__tabs--raised) .guide__jump--down {")).toBeGreaterThan(
+      css.indexOf(":root:has(.app-frame__tabs) .guide__jump--down {"),
+    );
+  });
 });

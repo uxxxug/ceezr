@@ -7,9 +7,11 @@
  *
  * ## الترتيب
  *
- * السرُّ (`503 WASLA_QR_UNAVAILABLE` قبلَ أيِّ قراءةٍ) ← الجلسةُ والحسابُ والحجبُ (`401`/`403`)
- * ← حدُّ المستخدمِ (`429`) ← القراءةُ أو التدويرُ الذرّيّ. والحدُّ **بعدَ** المصادقةِ لأنَّ مفتاحَه
- * معرّفُ المستخدمِ المقروءُ من جلسةٍ موقَّعةٍ منّا، لا عنوانٌ يُنتحَل.
+ * الجلسةُ والحسابُ والحجبُ (`401`/`403`/`404`) ← السرُّ (`503 WASLA_QR_UNAVAILABLE` للمصادَقِ
+ * وحدَه، قبلَ أيِّ قراءةٍ للبطاقةِ أو تدوير) ← حدُّ المستخدمِ (`429`) ← القراءةُ أو التدويرُ
+ * الذرّيّ. فغيرُ المصادَقِ يتلقّى `401` حتى عندَ غيابِ السرِّ: لا يُكشَفُ له شيءٌ عن تهيئةِ الخادم
+ * (`WR-63`). والحدُّ **بعدَ** المصادقةِ لأنَّ مفتاحَه معرّفُ المستخدمِ المقروءُ من جلسةٍ موقَّعةٍ
+ * منّا، لا عنوانٌ يُنتحَل.
  */
 
 import { type Context, Hono } from "hono";
@@ -62,16 +64,16 @@ export function createWaslaCardRoutes(deps: WaslaCardRouteDependencies): Hono {
       deps.log?.("wasla_card.route_disabled", {});
       return rejected(c, "SESSION_NOT_AVAILABLE");
     }
-    const signer = card.signer();
-    if (signer === null) {
-      deps.log?.("wasla_card.qr_unavailable", { mode });
-      return rejected(c, "WASLA_QR_UNAVAILABLE");
-    }
     const viewer = await identifyNetworkViewer(
       card.viewer,
       bearerTokenFrom(c.req.header("authorization")),
     );
     if (!viewer.ok) return rejected(c, viewer.error);
+    const signer = card.signer();
+    if (signer === null) {
+      deps.log?.("wasla_card.qr_unavailable", { mode });
+      return rejected(c, "WASLA_QR_UNAVAILABLE");
+    }
 
     const limiter = mode === "read" ? deps.limits?.cardPerUser : deps.limits?.rotatePerUser;
     const decision = await limiter?.hit(`wasla-card-${mode}:${viewer.value.userId}`);

@@ -83,18 +83,28 @@ function codeOnlyOr(code: string | null): CardState {
     : { kind: "code_only", waslaCode: code };
 }
 
-/** نسخُ الرمزِ النصّيّ؛ يَعِدُ بالانتهاءِ نجحَ النسخُ أم لم يتوفّرِ الحافظ (لا يرمي). */
+/** حالُ زرِّ النسخ — «تم النسخ» لا تظهرُ إلّا بعدَ نجاحٍ مؤكَّدٍ من الحافظة (`WR-63`). */
+export type CopyState = "idle" | "copied" | "failed";
+
+/**
+ * نسخُ الرمزِ النصّيّ؛ يَعِدُ بـ`true` إن أكّدت الحافظةُ الكتابةَ وحدَها، و`false` إن رفضَ
+ * المتصفّحُ أو غابت الحافظةُ أو رمى النداءُ متزامنًا — فلا تُدَّعى نسخةٌ لم تقع. لا يرمي أبدًا.
+ */
 export function copyWaslaCode(
   code: string,
   clipboard: Pick<Clipboard, "writeText"> | undefined = typeof navigator === "undefined"
     ? undefined
     : navigator.clipboard,
-): Promise<void> {
-  if (clipboard?.writeText === undefined) return Promise.resolve();
-  return clipboard.writeText(code).then(
-    () => undefined,
-    () => undefined,
-  );
+): Promise<boolean> {
+  if (typeof clipboard?.writeText !== "function") return Promise.resolve(false);
+  try {
+    return clipboard.writeText(code).then(
+      () => true,
+      () => false,
+    );
+  } catch {
+    return Promise.resolve(false);
+  }
 }
 
 /** QR من الرمزِ الموقَّع؛ `null` إن تعذّرَ ترميزُه (رمزٌ أطولُ من الإصدار 10) فلا يُرسَمُ شيءٌ وهميّ. */
@@ -123,7 +133,7 @@ export function MyWaslaCard({
 }: MyWaslaCardProps) {
   const [state, setState] = useState<CardState>({ kind: "loading" });
   const [rotate, setRotate] = useState<RotateState>("idle");
-  const [copied, setCopied] = useState(false);
+  const [copyState, setCopyState] = useState<CopyState>("idle");
   const mounted = useRef(true);
   useEffect(() => {
     mounted.current = true;
@@ -147,12 +157,15 @@ export function MyWaslaCard({
 
   const copy = useCallback(() => {
     if (code === null) return;
-    void copyWaslaCode(code).then(() => {
+    void copyWaslaCode(code).then((done) => {
       if (!mounted.current) return;
-      setCopied(true);
-      window.setTimeout(() => {
-        if (mounted.current) setCopied(false);
-      }, 1600);
+      setCopyState(done ? "copied" : "failed");
+      // الفشلُ يبقى ظاهرًا حتى المحاولةِ التالية: المستخدمُ يحتاجُ أن يقرأَ «انسخْه يدويًّا».
+      if (done) {
+        window.setTimeout(() => {
+          if (mounted.current) setCopyState("idle");
+        }, 1600);
+      }
     });
   }, [code]);
 
@@ -180,7 +193,7 @@ export function MyWaslaCard({
       language={language}
       state={state}
       rotate={rotate}
-      copied={copied}
+      copy={copyState}
       onRetry={load}
       onCopy={copy}
       onRotateAsk={() => setRotate("confirming")}
@@ -200,7 +213,7 @@ export interface MyWaslaCardViewProps {
   readonly language: MiniAppLanguage;
   readonly state: CardState;
   readonly rotate: RotateState;
-  readonly copied: boolean;
+  readonly copy: CopyState;
   readonly onRetry: () => void;
   readonly onCopy: () => void;
   readonly onRotateAsk: () => void;
@@ -213,7 +226,7 @@ export function MyWaslaCardView({
   language,
   state,
   rotate,
-  copied,
+  copy,
   onRetry,
   onCopy,
   onRotateAsk,
@@ -257,12 +270,10 @@ export function MyWaslaCardView({
           <WaslaCodeBlock language={language} code={state.waslaCode} />
           <div className="wn__actions">
             <button type="button" className="wn__btn wn__btn--primary" onClick={onCopy}>
-              {copied ? t("network.card.copied") : t("network.card.copy")}
+              {copy === "copied" ? t("network.card.copied") : t("network.card.copy")}
             </button>
           </div>
-          <p className="wn__live" aria-live="polite">
-            {copied ? t("network.card.copied") : ""}
-          </p>
+          <CopyFeedback language={language} copy={copy} />
         </>
       ) : null}
       {card !== null ? (
@@ -300,7 +311,7 @@ export function MyWaslaCardView({
           <WaslaCodeBlock language={language} code={card.waslaCode} />
           <div className="wn__actions">
             <button type="button" className="wn__btn wn__btn--primary" onClick={onCopy}>
-              {copied ? t("network.card.copied") : t("network.card.copy")}
+              {copy === "copied" ? t("network.card.copied") : t("network.card.copy")}
             </button>
             <button
               type="button"
@@ -311,9 +322,7 @@ export function MyWaslaCardView({
               {t("network.card.rotate")}
             </button>
           </div>
-          <p className="wn__live" aria-live="polite">
-            {copied ? t("network.card.copied") : ""}
-          </p>
+          <CopyFeedback language={language} copy={copy} />
           {rotate === "confirming" || rotate === "rotating" ? (
             <div className="wn__confirm" role="alertdialog" aria-label={t("network.card.rotate")}>
               <p className="wn__hint">{t("network.card.rotateConfirm")}</p>
@@ -373,5 +382,31 @@ function WaslaCodeBlock({
         {code}
       </bdi>
     </div>
+  );
+}
+
+/**
+ * أثرُ النسخ: نجاحٌ مؤكَّدٌ يُعلَنُ لقارئِ الشاشةِ وحدَه (الزرُّ يقولُه)، والفشلُ رسالةٌ ظاهرةٌ
+ * تدعو إلى النسخِ اليدويِّ من المعرّفِ المعروضِ (قابلٌ للتحديدِ كاملًا) — بلا انهيار.
+ */
+function CopyFeedback({
+  language,
+  copy,
+}: {
+  readonly language: MiniAppLanguage;
+  readonly copy: CopyState;
+}) {
+  const t = miniAppTranslator(language);
+  if (copy === "failed") {
+    return (
+      <p className="wn__notice wn__notice--warn" role="status">
+        {t("network.card.copyFailed")}
+      </p>
+    );
+  }
+  return (
+    <p className="wn__live" aria-live="polite">
+      {copy === "copied" ? t("network.card.copied") : ""}
+    </p>
   );
 }

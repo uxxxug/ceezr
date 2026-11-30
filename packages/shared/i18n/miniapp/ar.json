@@ -2426,6 +2426,7 @@
   "network.card.codeLabel": "رمز وصلة",
   "network.card.copy": "نسخ الرمز",
   "network.card.copied": "تم نسخ الرمز",
+  "network.card.copyFailed": "تعذّر النسخ تلقائيًا — حدِّد المعرّف أعلاه وانسخه يدويًا",
   "network.card.rotate": "تدوير رمز QR",
   "network.card.rotateConfirm": "التدوير يُبطل رمز QR القديم فورًا؛ رمزك النصي لا يتغير.",
   "network.card.rotateYes": "نعم، دوّر الرمز",

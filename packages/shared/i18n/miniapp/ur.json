@@ -2426,6 +2426,7 @@
   "network.card.codeLabel": "وصلہ آئی ڈی",
   "network.card.copy": "کوڈ کاپی کریں",
   "network.card.copied": "کوڈ کاپی ہو گیا",
+  "network.card.copyFailed": "خودکار کاپی نہیں ہو سکی — اوپر والی شناخت منتخب کر کے خود کاپی کریں",
   "network.card.rotate": "QR کوڈ تبدیل کریں",
   "network.card.rotateConfirm": "تبدیل کرنے سے پرانا QR کوڈ فوراً منسوخ ہو جاتا ہے؛ آپ کا متنی کوڈ وہی رہتا ہے۔",
   "network.card.rotateYes": "ہاں، تبدیل کریں",
