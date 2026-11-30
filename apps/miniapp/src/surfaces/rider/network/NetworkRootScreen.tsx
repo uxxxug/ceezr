@@ -18,6 +18,7 @@ import {
   miniAppTranslator,
 } from "../../../../../../packages/shared/i18n/miniapp/core.ts";
 import { Skeleton } from "../../../system/Skeleton.tsx";
+import { MobilityRoutinePanel } from "../../shared/network/MobilityRoutinePanel.tsx";
 import { MyWaslaCard } from "../../shared/network/MyWaslaCard.tsx";
 import { TrustNetworkPanel } from "../../shared/network/TrustNetworkPanel.tsx";
 
@@ -43,6 +44,7 @@ export function NetworkRootScreen({
     <section data-wasla-network="" className="wn" aria-label={t("network.region")}>
       <MyWaslaCard language={language} waslaCode={waslaCode} />
       <TrustNetworkPanel language={language} />
+      <MobilityRoutinePanel language={language} />
       <section className="wn__section" aria-label={t("network.favorites.title")}>
         <h2 className="wn__title">{t("network.favorites.title")}</h2>
         <Suspense fallback={<Skeleton />}>

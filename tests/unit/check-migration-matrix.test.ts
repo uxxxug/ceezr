@@ -122,10 +122,13 @@ describe("مصفوفةُ الهجرةِ — الحالةُ الحاضرةُ في
   // ثمَّ من 94 إلى **99** بجداولِ شبكةِ الثقةِ الخمسةِ (`WR-64` · ADR 0326 · 2026-11-30):
   // `network_relationships` و`circles` و`circle_members` و`circle_consent_log` و`network_endorsements`،
   // تُسلَّمُ في الموجةِ ١ معَ `wasla_identities` لأنَّها تُشيرُ إلى الإنسانِ نفسِه.
+  // ثمَّ من 99 إلى **104** بجداولِ رحلاتِ الدائرةِ المتكرّرةِ الخمسةِ (`WR-66` · ADR 0328 · 2026-12-01):
+  // `managed_dependents` و`mobility_routines` و`mobility_routine_passengers` و`mobility_routine_days`
+  // و`trip_status_viewers`، باقيةٌ في MOVE (KEEP) بلا هجرة لأنَّها مهمّةُ نقل.
   // والأرقامُ السابقةُ محفوظةٌ لا ممحوّةٌ (`ح-8`).
   it("تغطّي كلَّ جدولٍ في جردِ الحدودِ بلا زيادةٍ", () => {
-    expect(WASLA_MIGRATION_MATRIX.length).toBe(99);
-    expect(new Set(WASLA_MIGRATION_MATRIX.map((e) => e.table)).size).toBe(99);
+    expect(WASLA_MIGRATION_MATRIX.length).toBe(104);
+    expect(new Set(WASLA_MIGRATION_MATRIX.map((e) => e.table)).size).toBe(104);
   });
 
   it("لا مُدخلَ يدّعي تنفيذاً اليومَ — ولا خطّةَ عمودٍ", () => {

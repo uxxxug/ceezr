@@ -684,6 +684,53 @@ export const TABLE_ERASURE: Readonly<Record<string, ErasureRule>> = {
     deferredTo: null,
   },
 
+  /**
+   * `WR-66` (ADR 0328): رحلاتُ الدائرةِ المتكرّرة. التابعُ المُدارُ اسمٌ أوّلُ بلا حسابٍ يملكُه وليُّه، فيُمحى
+   * معه؛ والجدولُ وأيّامُه وركّابُه ومشاهدوه تُمحى في `erase_my_account` (`20261203121100`) إن كان الممحوُّ
+   * مالكَه أو سائقَه، ويُحذَفُ صفُّه راكبًا أو مشاهدًا من جداولِ غيرِه.
+   */
+  managed_dependents: {
+    disposition: D.erase,
+    subjects: [S.rider, S.driver],
+    linkedBy: "managed_dependents.guardian_user_id",
+    basis: null,
+    exportSection: "managedDependents",
+    deferredTo: null,
+  },
+  mobility_routines: {
+    disposition: D.erase,
+    subjects: [S.rider, S.driver],
+    linkedBy: "mobility_routines.owner_user_id · mobility_routines.driver_user_id",
+    basis: null,
+    exportSection: "mobilityRoutines",
+    deferredTo: null,
+  },
+  mobility_routine_passengers: {
+    disposition: D.erase,
+    subjects: [S.rider, S.driver],
+    linkedBy:
+      "mobility_routine_passengers.passenger_user_id · mobility_routine_passengers.dependent_id",
+    basis: null,
+    exportSection: "mobilityRoutines",
+    deferredTo: null,
+  },
+  mobility_routine_days: {
+    disposition: D.erase,
+    subjects: [S.rider, S.driver],
+    linkedBy: "mobility_routine_days.routine_id",
+    basis: null,
+    exportSection: "mobilityRoutines",
+    deferredTo: null,
+  },
+  trip_status_viewers: {
+    disposition: D.erase,
+    subjects: [S.rider, S.driver],
+    linkedBy: "trip_status_viewers.viewer_user_id · trip_status_viewers.routine_id",
+    basis: null,
+    exportSection: "mobilityRoutines",
+    deferredTo: null,
+  },
+
   /** مكانٌ حفظَه بيدِه: مِلكُه وحدَه، لا حقَّ لأحدٍ فيه — يُمحى محواً تامّاً. */
   /**
    * `WR-64` (ADR 0326): شبكةُ الثقة. العلاقاتُ الإراديّةُ والدوائرُ وعضويّاتُها والتزكياتُ **تُمحى**

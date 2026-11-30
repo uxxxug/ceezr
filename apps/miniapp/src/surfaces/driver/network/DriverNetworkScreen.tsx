@@ -21,6 +21,7 @@ import {
   miniAppTranslator,
 } from "../../../../../../packages/shared/i18n/miniapp/core.ts";
 import { Skeleton } from "../../../system/Skeleton.tsx";
+import { MobilityRoutinePanel } from "../../shared/network/MobilityRoutinePanel.tsx";
 import { MyWaslaCard } from "../../shared/network/MyWaslaCard.tsx";
 import { TrustNetworkPanel } from "../../shared/network/TrustNetworkPanel.tsx";
 
@@ -62,6 +63,7 @@ export function DriverNetworkScreen({
     <section data-wasla-network="" className="wn" aria-label={t("network.region")}>
       <MyWaslaCard language={language} waslaCode={waslaCode} />
       <TrustNetworkPanel language={language} />
+      <MobilityRoutinePanel language={language} />
       <section
         ref={referrals}
         className="wn__section"
