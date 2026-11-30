@@ -80,6 +80,57 @@ const fakeResponse = (rid: string) => ({
 
 afterEach(() => enableLoadPathScope(false));
 
+/**
+ * خادمٌ على منفذٍ يختارُه النظامُ (`port: 0`) لا 54300 الثابت: المنفذُ الثابتُ قد يكونُ مشغولًا على
+ * المُشغِّلِ (EADDRINUSE · WR-61 · CI 46327203091). العميلُ الحقيقيُّ يصلُه بـGATEWAY_URL، و`http` في
+ * lib.ts يقرؤُه وقتَ النداءِ (`gatewayBase()`).
+ * التنظيفُ مضمونٌ نجحَ `run` أو فشل: إغلاقُ الأثرِ مرّةً واحدةً (حارسٌ — `stop` ليسَ متساويَ الأثرِ)،
+ * ثمَّ استعادةُ المتغيّراتِ وإيقافُ الخادمِ حتى لو فشلَ الإغلاق. خطأُ `run` الأصليُّ لا يطمسُه خطأُ الإغلاق.
+ */
+async function withGatewayServer<T>(
+  opts: {
+    trace: Pick<NonNullable<ReturnType<typeof createLoadTrace>>, "stop">;
+    fetch: (req: Request) => Response | Promise<Response>;
+    env: Record<string, string>;
+  },
+  run: (gatewayUrl: string) => Promise<T>,
+): Promise<T> {
+  const server = Bun.serve({ port: 0, fetch: opts.fetch });
+  const gatewayUrl = `http://127.0.0.1:${server.port}`;
+  const keys = [...Object.keys(opts.env), "GATEWAY_URL"];
+  const prev = new Map(keys.map((k) => [k, process.env[k]] as const));
+  let traceStopped = false;
+  const stopTrace = async (): Promise<void> => {
+    if (traceStopped) return;
+    traceStopped = true;
+    await opts.trace.stop();
+  };
+  let outcome: { ok: true; value: T } | { ok: false; error: unknown };
+  try {
+    for (const [k, v] of Object.entries(opts.env)) process.env[k] = v;
+    process.env.GATEWAY_URL = gatewayUrl;
+    outcome = { ok: true, value: await run(gatewayUrl) };
+  } catch (error) {
+    outcome = { ok: false, error };
+  }
+  // التنظيفُ بعدَ النداءِ نجحَ أو فشل، وقبلَ أن تقرأَ التأكيداتُ ملفَّ الأثر.
+  let cleanup: { failed: false } | { failed: true; error: unknown } = { failed: false };
+  try {
+    await stopTrace();
+  } catch (error) {
+    cleanup = { failed: true, error };
+  } finally {
+    for (const [k, v] of prev) {
+      if (v === undefined) delete process.env[k];
+      else process.env[k] = v;
+    }
+    server.stop(true);
+  }
+  if (!outcome.ok) throw outcome.error; // خطأُ `run` الأصليُّ أولًا — لا يطمسُه خطأُ الإغلاق
+  if (cleanup.failed) throw cleanup.error;
+  return outcome.value;
+}
+
 describe("LOAD-01 — httpreq/pseat/arr1s خلف DISPATCH_TRACE_FILE", () => {
   test("بلا ملفٍّ لا أثرَ ولا سلوكَ يتغير", () => {
     expect(createLoadTrace(undefined)).toBeNull();
@@ -312,45 +363,30 @@ describe("LOAD-01 — httpreq/pseat/arr1s خلف DISPATCH_TRACE_FILE", () => {
         },
       },
     });
-    // كما في index.ts: inRoute يلفُّ fetch التطبيقِ. منفذٌ يختارُه النظامُ (`port: 0`) لا 54300 الثابت:
-    // المنفذُ الثابتُ قد يكونُ مشغولًا على المُشغِّلِ (EADDRINUSE · WR-61 · CI 46327203091).
-    // العميلُ الحقيقيُّ يصلُه بـGATEWAY_URL، و`http` في lib.ts يقرؤُه وقتَ النداءِ (`gatewayBase()`).
-    const server = Bun.serve({
-      port: 0,
-      fetch: (req) => {
-        const { pathname } = new URL(req.url);
-        return trace.inRoute(pathname, req.method, async () => app.fetch(req));
-      },
-    });
-    const prevRun = process.env.RUN_DIR;
-    const prevTrace = process.env.DISPATCH_TRACE_FILE;
-    const prevGateway = process.env.GATEWAY_URL;
-    let result: HttpResult;
-    try {
-      process.env.RUN_DIR = runDir;
-      process.env.DISPATCH_TRACE_FILE = file;
-      process.env.GATEWAY_URL = `http://127.0.0.1:${server.port}`;
-      // نداءُ العميلِ الحقيقيُّ للمولّدِ: http يستخرجُ X-Request-Id منَ رأسِ الردِّ، وcall
-      // يكتبُ صفَّ http_call بنفسِهِ — لا HttpResult يدويٌّ ولا معرّفٌ مُمرَّرٌ.
-      const { call } = await import("../../deploy/capacity-run/load/miniapp-load.ts");
-      result = await call("/webhook/telegram/rider", {
-        method: "POST",
-        headers: {
-          "content-type": "application/json",
-          "x-telegram-bot-api-secret-token": "test-webhook-secret",
+    // كما في index.ts: inRoute يلفُّ fetch التطبيقِ. الخادمُ والتنظيفُ في withGatewayServer.
+    const result: HttpResult = await withGatewayServer(
+      {
+        trace,
+        fetch: (req) => {
+          const { pathname } = new URL(req.url);
+          return trace.inRoute(pathname, req.method, async () => app.fetch(req));
         },
-        body: { update_id: 1, message: {} },
-      });
-      await trace.stop();
-    } finally {
-      if (prevRun === undefined) delete process.env.RUN_DIR;
-      else process.env.RUN_DIR = prevRun;
-      if (prevTrace === undefined) delete process.env.DISPATCH_TRACE_FILE;
-      else process.env.DISPATCH_TRACE_FILE = prevTrace;
-      if (prevGateway === undefined) delete process.env.GATEWAY_URL;
-      else process.env.GATEWAY_URL = prevGateway;
-      server.stop(true);
-    }
+        env: { RUN_DIR: runDir, DISPATCH_TRACE_FILE: file },
+      },
+      async () => {
+        // نداءُ العميلِ الحقيقيُّ للمولّدِ: http يستخرجُ X-Request-Id منَ رأسِ الردِّ، وcall
+        // يكتبُ صفَّ http_call بنفسِهِ — لا HttpResult يدويٌّ ولا معرّفٌ مُمرَّرٌ.
+        const { call } = await import("../../deploy/capacity-run/load/miniapp-load.ts");
+        return call("/webhook/telegram/rider", {
+          method: "POST",
+          headers: {
+            "content-type": "application/json",
+            "x-telegram-bot-api-secret-token": "test-webhook-secret",
+          },
+          body: { update_id: 1, message: {} },
+        });
+      },
+    );
     // السلسلةُ كاملةً بمعرّفٍ واحدٍ ولّدَهُ الوسيطُ الحقيقيُّ واستخرجَهُ العميلُ الحقيقيُّ.
     expect(result.status).toBe(200);
     expect(result.requestId).toBeTruthy();
@@ -391,6 +427,64 @@ describe("LOAD-01 — httpreq/pseat/arr1s خلف DISPATCH_TRACE_FILE", () => {
     }
     expect([...pseatBy.entries()].sort()).toEqual([...eligibleBy.entries()].sort());
   }, 20_000);
+  test("withGatewayServer: فشلُ النداءِ ثمَّ فشلُ إغلاقِ الأثرِ — الخطأُ الأصليُّ يبقى، والإغلاقُ مرّةً، والمتغيّراتُ تُستعادُ والخادمُ يتوقّف", async () => {
+    const outer = process.env.GATEWAY_URL;
+    process.env.GATEWAY_URL = "http://sentinel.invalid:1";
+    delete process.env.WR61_CLEANUP_PROBE;
+    try {
+      let stops = 0;
+      let seenUrl = "";
+      const run = withGatewayServer(
+        {
+          trace: {
+            stop: async () => {
+              stops++;
+              throw new Error("trace-stop-failed");
+            },
+          },
+          fetch: () => new Response("ok"),
+          env: { WR61_CLEANUP_PROBE: "set" },
+        },
+        async (url) => {
+          seenUrl = url;
+          expect(process.env.GATEWAY_URL).toBe(url);
+          expect(process.env.WR61_CLEANUP_PROBE).toBe("set");
+          expect((await fetch(url)).status).toBe(200); // الخادمُ يخدمُ أثناءَ النداء
+          throw new Error("call-failed");
+        },
+      );
+      await expect(run).rejects.toThrow("call-failed"); // لا طمسَ بـtrace-stop-failed
+      expect(stops).toBe(1);
+      expect(process.env.GATEWAY_URL).toBe("http://sentinel.invalid:1");
+      expect(process.env.WR61_CLEANUP_PROBE).toBeUndefined();
+      expect(seenUrl).not.toBe("");
+      await expect(fetch(seenUrl)).rejects.toThrow(); // الخادمُ متوقّف
+    } finally {
+      if (outer === undefined) delete process.env.GATEWAY_URL;
+      else process.env.GATEWAY_URL = outer;
+    }
+  });
+
+  test("withGatewayServer: النجاحُ يُغلقُ الأثرَ مرّةً واحدةً قبلَ العودةِ، وفشلُ النداءِ وحدَه يُغلقُه مرّةً أيضًا", async () => {
+    let stops = 0;
+    const trace = {
+      stop: async () => {
+        stops++;
+      },
+    };
+    const out = await withGatewayServer(
+      { trace, fetch: () => new Response("ok"), env: {} },
+      async (url) => (await fetch(url)).status,
+    );
+    expect(out).toBe(200);
+    expect(stops).toBe(1); // مرّةً واحدةً — لا تكرار
+    await expect(
+      withGatewayServer({ trace, fetch: () => new Response("ok"), env: {} }, async () => {
+        throw new Error("call-failed");
+      }),
+    ).rejects.toThrow("call-failed");
+    expect(stops).toBe(2); // الإغلاقُ يحدثُ عندَ الفشلِ أيضًا
+  });
 });
 
 describe("LOAD-01 — عمودُ العميلِ (http_call)", () => {
