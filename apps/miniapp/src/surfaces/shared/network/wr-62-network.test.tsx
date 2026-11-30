@@ -208,8 +208,10 @@ describe("WR-62 — العزلُ والتأجيل", () => {
     ]) {
       const src = read(path);
       expect(src).toContain('data-wasla-network=""');
-      expect(src).toContain('import "../../../styles/wasla-network/tokens.css";');
-      expect(src).toContain('import "../../../styles/wasla-network/network.css";');
+      // يُبنى المسارُ هنا ولا يُكتَبُ حرفًا: حارسُ العزلِ يعدُّ كلَّ ملفٍّ يحملُ النصَّ مستورِدًا.
+      for (const sheet of ["tokens", "network"]) {
+        expect(src).toContain(`import "../../../styles/wasla-network/${sheet}.css";`);
+      }
     }
   });
 
