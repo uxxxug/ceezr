@@ -30,6 +30,7 @@
 | سجلُّ التنفيذِ المرتبطُ بالتغييرات | `ROADMAP.md` | يفرضُه `check-roadmap.mjs` على كلِّ تغييرٍ في الكود |
 | لماذا اتُّخذَ قرارٌ معماريّ | `docs/adr/NNNN-*.md` | الترقيمُ يفرضُه `check-adr-numbering.ts` |
 | قراراتُ المالكِ التجاريّةُ والتشغيليّة | `docs/decisions/DEC-*.md` | |
+| شبكةُ ثقةِ وصلة: الرؤيةُ والمعماريّةُ وتسليمُ 1A–1B ومخطّطُ PR 2 | `docs/trust-network/README.md` | مرجعٌ لا دليلُ تنفيذ: الحالةُ من خارطةِ التنفيذِ والكود. ودليلُ الوصولِ والأسرارِ يبقى خارجَ Git |
 | أدلّةُ التحقّق | `docs/evidence/**` (الإنتاج: `docs/evidence/production/`) | يُحفَظُ ولا يُحذَف |
 | مُلزِماتُ العمل | `docs/MASTER_DIRECTIVE.md` · `docs/UI_UX_CANONICAL_DIRECTIVE.md` | |
 | واجهاتُ API | `docs/api.md`، والكودُ هو الحكَم: `apps/gateway/src/routes/` | |
