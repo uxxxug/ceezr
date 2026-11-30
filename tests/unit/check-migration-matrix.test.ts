@@ -119,10 +119,13 @@ describe("مصفوفةُ الهجرةِ — الحالةُ الحاضرةُ في
   // في الموجةِ ١ لأنَّ المعرّفَ يُسلَّمُ حرفاً إلى `identity_public_handle` في CORE.
   // ثمَّ من 93 إلى **94** بجدولِ `wasla_code_tombstones` (`WR-60` · ADR 0322): تجزئاتُ المعرّفاتِ
   // الممحوّةِ تُسلَّمُ مع `wasla_identities` في الموجةِ نفسِها.
+  // ثمَّ من 94 إلى **99** بجداولِ شبكةِ الثقةِ الخمسةِ (`WR-64` · ADR 0326 · 2026-11-30):
+  // `network_relationships` و`circles` و`circle_members` و`circle_consent_log` و`network_endorsements`،
+  // تُسلَّمُ في الموجةِ ١ معَ `wasla_identities` لأنَّها تُشيرُ إلى الإنسانِ نفسِه.
   // والأرقامُ السابقةُ محفوظةٌ لا ممحوّةٌ (`ح-8`).
   it("تغطّي كلَّ جدولٍ في جردِ الحدودِ بلا زيادةٍ", () => {
-    expect(WASLA_MIGRATION_MATRIX.length).toBe(94);
-    expect(new Set(WASLA_MIGRATION_MATRIX.map((e) => e.table)).size).toBe(94);
+    expect(WASLA_MIGRATION_MATRIX.length).toBe(99);
+    expect(new Set(WASLA_MIGRATION_MATRIX.map((e) => e.table)).size).toBe(99);
   });
 
   it("لا مُدخلَ يدّعي تنفيذاً اليومَ — ولا خطّةَ عمودٍ", () => {

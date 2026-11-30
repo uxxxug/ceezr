@@ -1,6 +1,6 @@
 /**
- * الغرض: «شبكتي» للراكب (Screen 02 — نسخةُ WR-62): بطاقةُ وصلة، والتحقّقُ من هويّة، و«سائقوني
- *   المفضّلون» كما بُنيَت قبلًا — رأسيًّا وبلا دوائرَ ولا تزكياتٍ ولا طلباتٍ معلّقة (ADR 0325).
+ * الغرض: «شبكتي» للراكب (Screen 02 — نسخةُ WR-62 · WR-64): بطاقةُ وصلة، والتحقّقُ من هويّةٍ وبطاقةُ
+ *   الثقةِ والدوائرُ والتزكيات (`TrustNetworkPanel` · ADR 0326)، و«سائقوني المفضّلون» كما بُنيَت قبلًا (ADR 0325).
  * الحالة: منفّذ فعلياً.
  * ينتمي إلى: apps/miniapp/src/surfaces/rider/network (حزمةُ `wasla-network` المؤجَّلة)
  * يُستخدم من: `rider/RiderRoot.tsx` (تبويبُ «شبكتي» — تحميلٌ متأخّر).
@@ -19,7 +19,7 @@ import {
 } from "../../../../../../packages/shared/i18n/miniapp/core.ts";
 import { Skeleton } from "../../../system/Skeleton.tsx";
 import { MyWaslaCard } from "../../shared/network/MyWaslaCard.tsx";
-import { NetworkResolve } from "../../shared/network/NetworkResolve.tsx";
+import { TrustNetworkPanel } from "../../shared/network/TrustNetworkPanel.tsx";
 
 const FavoritesScreen = lazy(() =>
   import("../favorites/FavoritesScreen.tsx").then((m) => ({ default: m.FavoritesScreen })),
@@ -42,7 +42,7 @@ export function NetworkRootScreen({
   return (
     <section data-wasla-network="" className="wn" aria-label={t("network.region")}>
       <MyWaslaCard language={language} waslaCode={waslaCode} />
-      <NetworkResolve language={language} />
+      <TrustNetworkPanel language={language} />
       <section className="wn__section" aria-label={t("network.favorites.title")}>
         <h2 className="wn__title">{t("network.favorites.title")}</h2>
         <Suspense fallback={<Skeleton />}>

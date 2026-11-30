@@ -166,6 +166,30 @@ export const WASLA_BOUNDARY_INVENTORY: readonly BoundaryEntry[] = [
     rationale: "حالةُ توصيلِ رسالةٍ فرعٌ من ملكيّةِ الإشعارِ في CORE.",
   },
   {
+    table: "circle_consent_log",
+    concern: "سجلُّ موافقاتِ الشبكةِ الإلحاقيُّ (WR-64)",
+    owner: "CORE",
+    disposition: "MOVE_TO_CORE",
+    rationale:
+      "شبكةُ الثقةِ (WR-64، ADR 0326) صلةٌ بينَ هويّتَينِ لا بينَ رحلتَين: تُستعمَلُ في MOVE اليومَ (بطاقةُ الثقةِ و«اطلب من دائرتي أولًا») وتخدمُ كلَّ منتجاتِ وصلةَ غدًا، فمالكُها CORE، وتُسلَّمُ مع `wasla_identities` في موجتِه.",
+  },
+  {
+    table: "circle_members",
+    concern: "عضويّاتُ الدوائرِ ودعواتُها (WR-64)",
+    owner: "CORE",
+    disposition: "MOVE_TO_CORE",
+    rationale:
+      "شبكةُ الثقةِ (WR-64، ADR 0326) صلةٌ بينَ هويّتَينِ لا بينَ رحلتَين: تُستعمَلُ في MOVE اليومَ (بطاقةُ الثقةِ و«اطلب من دائرتي أولًا») وتخدمُ كلَّ منتجاتِ وصلةَ غدًا، فمالكُها CORE، وتُسلَّمُ مع `wasla_identities` في موجتِه.",
+  },
+  {
+    table: "circles",
+    concern: "دوائرُ الثقةِ الشخصيّة (WR-64)",
+    owner: "CORE",
+    disposition: "MOVE_TO_CORE",
+    rationale:
+      "شبكةُ الثقةِ (WR-64، ADR 0326) صلةٌ بينَ هويّتَينِ لا بينَ رحلتَين: تُستعمَلُ في MOVE اليومَ (بطاقةُ الثقةِ و«اطلب من دائرتي أولًا») وتخدمُ كلَّ منتجاتِ وصلةَ غدًا، فمالكُها CORE، وتُسلَّمُ مع `wasla_identities` في موجتِه.",
+  },
+  {
     table: "cities",
     concern: "مرجعُ المدنِ والمناطقِ",
     owner: "CORE",
@@ -370,6 +394,22 @@ export const WASLA_BOUNDARY_INVENTORY: readonly BoundaryEntry[] = [
     disposition: "KEEP",
     rationale:
       "يُصرَّفُ إلى بابِ CORE ولا يسكنُه؛ ومفتاحُ `dedup_key` يمنعُ حدثاً ثانياً لنفسِ الحادثِ (ADR 0081 · 0082).",
+  },
+  {
+    table: "network_endorsements",
+    concern: "تزكياتُ الشبكةِ بموافقتين (WR-64)",
+    owner: "CORE",
+    disposition: "MOVE_TO_CORE",
+    rationale:
+      "شبكةُ الثقةِ (WR-64، ADR 0326) صلةٌ بينَ هويّتَينِ لا بينَ رحلتَين: تُستعمَلُ في MOVE اليومَ (بطاقةُ الثقةِ و«اطلب من دائرتي أولًا») وتخدمُ كلَّ منتجاتِ وصلةَ غدًا، فمالكُها CORE، وتُسلَّمُ مع `wasla_identities` في موجتِه.",
+  },
+  {
+    table: "network_relationships",
+    concern: "العلاقاتُ الإراديّةُ: محفوظ/مقيَّد/محظور (WR-64)",
+    owner: "CORE",
+    disposition: "MOVE_TO_CORE",
+    rationale:
+      "شبكةُ الثقةِ (WR-64، ADR 0326) صلةٌ بينَ هويّتَينِ لا بينَ رحلتَين: تُستعمَلُ في MOVE اليومَ (بطاقةُ الثقةِ و«اطلب من دائرتي أولًا») وتخدمُ كلَّ منتجاتِ وصلةَ غدًا، فمالكُها CORE، وتُسلَّمُ مع `wasla_identities` في موجتِه.",
   },
   {
     table: "notification_kind_policy",

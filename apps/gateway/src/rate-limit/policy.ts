@@ -1630,6 +1630,91 @@ export const ROUTE_POLICIES: readonly RoutePolicy[] = [
 
   {
     method: "GET",
+    path: "/v1/network/overview",
+    file: "apps/gateway/src/routes/trust-network.ts",
+    exposure: "مُصادَقٌ بجلسةٍ",
+    limits: [
+      {
+        limit: 120,
+        windowSeconds: 3600,
+        keyDimension: "جلسةٌ موقَّعةٌ منّا",
+        wiredIn:
+          'apps/gateway/src/index.ts:limiterFor("GET", "/v1/network/overview", "جلسةٌ موقَّعةٌ منّا")',
+        rationale:
+          "قراءةُ «شبكتي» عندَ فتحِ التبويبِ وبعدَ كلِّ أمر: مئةٌ وعشرونَ في الساعةِ تسعُ جلسةً نشطةً تفتحُ وتعودُ مرارًا، وتمنعُ الاستطلاعَ الآليَّ المستمرّ. حدٌّ واحدٌ لهذا البُعدِ لأنَّ موضعَ التركيبِ يأخذُ حدًّا واحدًا لكلِّ بُعد.",
+      },
+    ],
+    exemption: null,
+  },
+
+  {
+    method: "POST",
+    path: "/v1/network/people",
+    file: "apps/gateway/src/routes/trust-network.ts",
+    exposure: "مُصادَقٌ بجلسةٍ",
+    limits: [
+      {
+        limit: 100,
+        windowSeconds: 3600,
+        keyDimension: "جلسةٌ موقَّعةٌ منّا",
+        wiredIn:
+          'apps/gateway/src/index.ts:limiterFor("POST", "/v1/network/people", "جلسةٌ موقَّعةٌ منّا")',
+        rationale:
+          "بطاقةُ الثقةِ تُجيبُ «هل لهذا الرمزِ صاحبٌ» كالمعاينةِ تمامًا، فهيَ بابُ تعدادٍ بالقدرِ نفسِه: مئةٌ في الساعةِ لكلِّ مستخدمٍ — حدُّ `POST /v1/network/resolve` نفسُه — تسعُ إضافةَ جهاتٍ كثيرةٍ وتمنعُ التعدادَ المستمرّ. والحصّةُ اليوميّةُ للدعواتِ (20) في القاعدةِ لا هنا، لأنَّ نافذةَ الحدِّ لا تتجاوزُ ساعة.",
+      },
+      {
+        limit: 60,
+        windowSeconds: 60,
+        keyDimension: "عنوانُ العميلِ",
+        wiredIn:
+          'apps/gateway/src/index.ts:limiterFor("POST", "/v1/network/people", "عنوانُ العميلِ")',
+        rationale:
+          "قبلَ المصادقةِ لا بعدَها، كالمعاينة: يردُّ الاندفاعَ من عنوانٍ واحدٍ قبلَ أن يُستهلَكَ تحقّقُ توقيعِ الجلسةِ وقراءةُ الحساب. ستّونَ في الدقيقةِ تسعُ أجهزةً خلفَ عنوانٍ مشترك.",
+      },
+    ],
+    exemption: null,
+  },
+
+  {
+    method: "GET",
+    path: "/v1/network/circles/:circleId",
+    file: "apps/gateway/src/routes/trust-network.ts",
+    exposure: "مُصادَقٌ بجلسةٍ",
+    limits: [
+      {
+        limit: 120,
+        windowSeconds: 3600,
+        keyDimension: "جلسةٌ موقَّعةٌ منّا",
+        wiredIn:
+          'apps/gateway/src/index.ts:limiterFor("GET", "/v1/network/circles/:circleId", "جلسةٌ موقَّعةٌ منّا")',
+        rationale:
+          "تفاصيلُ دائرةٍ يفتحُها مالكُها أو عضوُها: مئةٌ وعشرونَ في الساعةِ كقراءةِ «شبكتي»، والمعرّفُ `uuid` عشوائيٌّ لا يُخمَّنُ فلا بابَ تعدادٍ فيه.",
+      },
+    ],
+    exemption: null,
+  },
+
+  {
+    method: "POST",
+    path: "/v1/network/commands",
+    file: "apps/gateway/src/routes/trust-network.ts",
+    exposure: "مُصادَقٌ بجلسةٍ",
+    limits: [
+      {
+        limit: 60,
+        windowSeconds: 3600,
+        keyDimension: "جلسةٌ موقَّعةٌ منّا",
+        wiredIn:
+          'apps/gateway/src/index.ts:limiterFor("POST", "/v1/network/commands", "جلسةٌ موقَّعةٌ منّا")',
+        rationale:
+          "كلُّ كتابةٍ في الشبكةِ (حفظٌ وتقييدٌ وحظرٌ ودوائرُ ودعواتٌ وتزكيات) أمرٌ واحد: ستّونَ في الساعةِ تسعُ تنظيمَ دائرةٍ كاملةٍ في جلسة، وتمنعُ الإغراق. وحصصُ أمرِ المالكِ (20 دائرةً، 50 عضوًا، 20 دعوةً في اليوم) تُنفَّذُ في `network_command` بالقاعدةِ لأنَّ نافذةَ الحدِّ لا تتجاوزُ 3600 ثانية.",
+      },
+    ],
+    exemption: null,
+  },
+
+  {
+    method: "GET",
     path: "/v1/me/operating-city",
     file: "apps/gateway/src/routes/me-operating-city.ts",
     exposure: "مُصادَقٌ بجلسةٍ",
@@ -2315,9 +2400,12 @@ export const ROUTE_POLICIES: readonly RoutePolicy[] = [
  * 197 → 200 و18 → 21 في 2026-11-30 (WR-62، ADR 0325): `GET /v1/me/wasla-card` و
  *   `POST /v1/me/wasla-card/rotate` و`POST /v1/network/resolve` — مُصادَقةٌ بجلسةٍ ومحدودةٌ بالمستخدمِ،
  *   والأخيرُ بالعنوانِ أيضًا.
+ * 200 → 204 و21 → 25 في 2026-12-01 (WR-64، ADR 0326): `GET /v1/network/overview` و
+ *   `POST /v1/network/people` و`GET /v1/network/circles/:circleId` و`POST /v1/network/commands` —
+ *   مُصادَقةٌ بجلسةٍ ومحدودةٌ بالمستخدمِ، والبطاقةُ بالعنوانِ أيضًا. وحصصُ الدوائرِ اليوميّةُ في القاعدة.
  */
-export const ROUTE_POLICY_COUNT = 200;
-export const LIMITED_ROUTE_COUNT = 21;
+export const ROUTE_POLICY_COUNT = 204;
+export const LIMITED_ROUTE_COUNT = 25;
 /** 4 → 5 في 2026-10-18 (ADR 0287): `/internal/realtime/rider-trip-signal` بسرٍّ مشتركٍ كأختِه.
  *  5 → 6 في 2026-10-30: `/internal/realtime/chat-signal` بسرٍّ مشتركٍ كأختَيه. */
 export const EXEMPT_ROUTE_COUNT = 6;

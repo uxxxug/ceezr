@@ -48,7 +48,8 @@ export const WASLA_CARD_ROTATE_SQL = `select wasla_code, qr_token_version, qr_ro
   from rotate_wasla_qr_token($1::uuid)`;
 
 /**
- * عبارةُ المعاينةِ الواحدة. `left join drivers` بشرطِ الدورِ كي لا يُقرأَ صفُّ سائقٍ لراكب،
+ * عبارةُ المعاينةِ الواحدة. `WR-64` (ADR 0326): ومَن حظرَ السائلَ (`$2`) يُرشَّحُ في `where` نفسِها
+ * فيعودُ «غيرَ موجود» كسائرِ الحالاتِ السبع بلا عبارةٍ زائدة؛ و`$2` الفارغُ لا يُرشِّحُ شيئًا. `left join drivers` بشرطِ الدورِ كي لا يُقرأَ صفُّ سائقٍ لراكب،
  * والمدينةُ مدينةُ الحسابِ الحاليّةُ (`users.city_id`) لا مدينةُ الإصدار.
  */
 export const NETWORK_CONTACT_SQL = `select wi.qr_token_version, u.full_name, u.role::text as role,
@@ -61,7 +62,11 @@ export const NETWORK_CONTACT_SQL = `select wi.qr_token_version, u.full_name, u.r
  where wi.wasla_code = $1
    and u.is_blocked = false
    and u.erased_at is null
-   and u.role in ('rider', 'driver')`;
+   and u.role in ('rider', 'driver')
+   and not exists (
+     select 1 from network_relationships nr
+      where nr.owner_user_id = u.id and nr.counterpart_user_id = $2::uuid and nr.state = 'blocked'
+   )`;
 
 interface ContactRow {
   readonly qr_token_version: number;
@@ -114,10 +119,12 @@ export function createNetworkContactDirectory(sql: Sql): NetworkContactDirectory
   return {
     findByWaslaCode: async (
       waslaCode: string,
+      viewerId?: string,
     ): Promise<Result<NetworkContactCandidate | null, NetworkContactDirectoryFailure>> => {
       let rows: ContactRow[];
       try {
-        rows = await sql.unsafe<ContactRow[]>(NETWORK_CONTACT_SQL, [waslaCode]);
+        const viewer = viewerId !== undefined && isUuid(viewerId) ? viewerId : null;
+        rows = await sql.unsafe<ContactRow[]>(NETWORK_CONTACT_SQL, [waslaCode, viewer]);
       } catch {
         return err(DIRECTORY_FAILED);
       }

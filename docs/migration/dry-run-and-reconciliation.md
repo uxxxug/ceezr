@@ -74,7 +74,7 @@ bun run scripts/check-migration-dry-run.ts --write               # توليدُ 
 <!-- BEGIN GENERATED: dry-run-and-reconciliation -->
 <!-- مولَّدٌ من `scripts/lib/wasla-migration-dry-run.ts`. لا يُحرَّرُ يدوياً: مصدرُ الحقيقةِ واحدٌ (القاعدةُ 0.6). -->
 
-## المسابرُ (8)
+## المسابرُ (13)
 
 ### `users`
 
@@ -128,6 +128,51 @@ SELECT "city_id", count(*)::bigint AS rows FROM "wasla_code_tombstones" GROUP BY
 
 ```sql
 SELECT "city_id", "qr_token_version", count(*)::bigint AS rows FROM "wasla_identities" GROUP BY "city_id", "qr_token_version" ORDER BY "city_id", "qr_token_version"
+```
+
+### `network_relationships`
+
+- **يُجمَّعُ بـ**: `city_id` و `state`
+- **ولماذا**: عددُ العلاقاتِ الإراديّةِ (WR-64، ADR 0326) التي تُسلَّمُ في الموجةِ ١ معَ `wasla_identities`، موزَّعاً على المدينةِ **والحالةِ**. والحالةُ لازمةٌ: حظرٌ يسقطُ في النقلِ يُعيدُ المحظورَ إلى رؤيةِ مَن حظرَه، فعدٌّ يجمعُ المحفوظَ والمحظورَ رقماً واحداً يُخفي ذلك.
+
+```sql
+SELECT "city_id", "state", count(*)::bigint AS rows FROM "network_relationships" GROUP BY "city_id", "state" ORDER BY "city_id", "state"
+```
+
+### `circles`
+
+- **يُجمَّعُ بـ**: `city_id`
+- **ولماذا**: عددُ دوائرِ الثقةِ الشخصيّةِ (WR-64) التي تُسلَّمُ في الموجةِ ١، موزَّعاً على مدينةِ صاحبِها لحظةَ الإنشاء.
+
+```sql
+SELECT "city_id", count(*)::bigint AS rows FROM "circles" GROUP BY "city_id" ORDER BY "city_id"
+```
+
+### `circle_members`
+
+- **يُجمَّعُ بـ**: `city_id` و `status`
+- **ولماذا**: عددُ العضويّاتِ والدعواتِ (WR-64) التي تُسلَّمُ في الموجةِ ١، موزَّعاً على المدينةِ **والحالةِ** (`invited`/`active`): دعوةٌ تُنقَلُ عضويّةً تُدخِلُ إنساناً دائرةً لم يوافقْ عليها.
+
+```sql
+SELECT "city_id", "status", count(*)::bigint AS rows FROM "circle_members" GROUP BY "city_id", "status" ORDER BY "city_id", "status"
+```
+
+### `network_endorsements`
+
+- **يُجمَّعُ بـ**: `city_id`
+- **ولماذا**: عددُ التزكياتِ (WR-64) التي تُسلَّمُ في الموجةِ ١، موزَّعاً على المدينة. وموافقتاها عمودانِ في الصفِّ نفسِه فتُنسَخانِ معه.
+
+```sql
+SELECT "city_id", count(*)::bigint AS rows FROM "network_endorsements" GROUP BY "city_id" ORDER BY "city_id"
+```
+
+### `circle_consent_log`
+
+- **يُجمَّعُ بـ**: `city_id` و `action`
+- **ولماذا**: عددُ صفوفِ سجلِّ موافقاتِ الشبكةِ الإلحاقيِّ (WR-64) التي تُسلَّمُ في الموجةِ ١، موزَّعاً على المدينةِ **والفعل**: سجلٌّ يُنقَلُ ناقصاً يُسقِطُ شاهدَ موافقةٍ أو سحبٍ.
+
+```sql
+SELECT "city_id", "action", count(*)::bigint AS rows FROM "circle_consent_log" GROUP BY "city_id", "action" ORDER BY "city_id", "action"
 ```
 
 ### `orders`

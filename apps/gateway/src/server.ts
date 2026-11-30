@@ -121,6 +121,10 @@ import {
   createTelegramWebhookRoutes,
   type WebhookDependencies,
 } from "./routes/telegram-webhook.ts";
+import {
+  createTrustNetworkRoutes,
+  type TrustNetworkRouteDependencies,
+} from "./routes/trust-network.ts";
 import { createWaslaCardRoutes, type WaslaCardRouteDependencies } from "./routes/wasla-card.ts";
 
 export interface ServerDependencies {
@@ -174,6 +178,8 @@ export interface ServerDependencies {
   /** `WR-62` (ADR 0325): بطاقةُ هويّتي ومعاينةُ «شبكتي» — بنمطِ أخواتِهما. */
   readonly waslaCard?: WaslaCardRouteDependencies;
   readonly networkResolve?: NetworkResolveRouteDependencies;
+  /** WR-64 (ADR 0326): العلاقاتُ والدوائرُ وبطاقةُ الثقةِ والتزكيات. */
+  readonly trustNetwork?: TrustNetworkRouteDependencies;
   /** R1 · ADR 0252: المدينةُ التشغيليّةُ للراكبِ من آخرِ موقعٍ صالح — بنمطِ أخواتِها. */
   readonly operatingCity?: OperatingCityRouteDependencies;
   readonly notificationPrefs?: NotificationPrefsRouteDependencies;
@@ -395,6 +401,9 @@ export function createServer(deps: ServerDependencies): Hono {
   }
   if (deps.networkResolve !== undefined) {
     app.route("/", createNetworkResolveRoutes(deps.networkResolve));
+  }
+  if (deps.trustNetwork !== undefined) {
+    app.route("/", createTrustNetworkRoutes(deps.trustNetwork));
   }
   if (deps.operatingCity !== undefined) {
     app.route("/", createOperatingCityRoutes(deps.operatingCity));

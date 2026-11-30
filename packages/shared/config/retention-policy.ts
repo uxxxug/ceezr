@@ -376,6 +376,12 @@ export const TABLE_RETENTION: Readonly<Record<string, RetentionClass>> = {
    */
   identity_marks: RETENTION_CLASSES.lifecycleBound,
 
+  /** `WR-64` (ADR 0326): شبكةُ الثقة — تعيشُ بعمرِ الحسابِ وتُمحى أو تُجهَّلُ في `erase_my_account`. */
+  network_relationships: RETENTION_CLASSES.lifecycleBound,
+  circles: RETENTION_CLASSES.lifecycleBound,
+  circle_members: RETENTION_CLASSES.lifecycleBound,
+  network_endorsements: RETENTION_CLASSES.lifecycleBound,
+  circle_consent_log: RETENTION_CLASSES.lifecycleBound,
   saved_places: RETENTION_CLASSES.lifecycleBound,
   user_consents: RETENTION_CLASSES.auditUnboundedUntilCompliance,
   user_notifications: RETENTION_CLASSES.pendingDecision,

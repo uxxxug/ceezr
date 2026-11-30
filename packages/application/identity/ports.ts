@@ -505,7 +505,9 @@ export interface NetworkContactDirectoryFailure {
 }
 
 export interface NetworkContactDirectory {
+  /** `viewerId` (WR-64): مَن حظرَ السائلَ يُرشَّحُ في العبارةِ نفسِها. */
   findByWaslaCode(
     waslaCode: string,
+    viewerId?: string,
   ): Promise<Result<NetworkContactCandidate | null, NetworkContactDirectoryFailure>>;
 }

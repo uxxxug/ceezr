@@ -685,6 +685,53 @@ export const TABLE_ERASURE: Readonly<Record<string, ErasureRule>> = {
   },
 
   /** مكانٌ حفظَه بيدِه: مِلكُه وحدَه، لا حقَّ لأحدٍ فيه — يُمحى محواً تامّاً. */
+  /**
+   * `WR-64` (ADR 0326): شبكةُ الثقة. العلاقاتُ الإراديّةُ والدوائرُ وعضويّاتُها والتزكياتُ **تُمحى**
+   * في `erase_my_account` (`20261201120700`) من الطرفينِ — فلا يبقى «حظرُ ممحوٍّ» ولا «تزكيةُ ممحوٍّ».
+   * وسجلُّ الموافقاتِ **يُجهَّل**: الصفُّ إلحاقيٌّ يشهدُ للطرفِ الآخرِ أنَّه وافقَ أو سحبَ، فيبقى
+   * الفعلُ والوقتُ وتُفرَّغُ المعرّفاتُ.
+   */
+  network_relationships: {
+    disposition: D.erase,
+    subjects: [S.rider, S.driver],
+    linkedBy: "network_relationships.owner_user_id · network_relationships.counterpart_user_id",
+    basis: null,
+    exportSection: "networkRelationships",
+    deferredTo: null,
+  },
+  circles: {
+    disposition: D.erase,
+    subjects: [S.rider, S.driver],
+    linkedBy: "circles.owner_user_id",
+    basis: null,
+    exportSection: "networkCircles",
+    deferredTo: null,
+  },
+  circle_members: {
+    disposition: D.erase,
+    subjects: [S.rider, S.driver],
+    linkedBy: "circle_members.member_user_id · circle_members.invited_by_user_id",
+    basis: null,
+    exportSection: "networkCircles",
+    deferredTo: null,
+  },
+  network_endorsements: {
+    disposition: D.erase,
+    subjects: [S.rider, S.driver],
+    linkedBy: "network_endorsements.endorser_user_id · network_endorsements.subject_user_id",
+    basis: null,
+    exportSection: "networkEndorsements",
+    deferredTo: null,
+  },
+  circle_consent_log: {
+    disposition: D.anonymize,
+    subjects: [S.rider, S.driver],
+    linkedBy: "circle_consent_log.actor_user_id · circle_consent_log.subject_user_id",
+    basis: "شاهدٌ إلحاقيٌّ على موافقةِ الطرفِ الآخرِ أو سحبِها — يبقى الفعلُ والوقتُ وتُفرَّغُ المعرّفات.",
+    exportSection: "networkConsentLog",
+    deferredTo: null,
+  },
+
   saved_places: {
     disposition: D.erase,
     subjects: [S.rider],
