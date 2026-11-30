@@ -142,6 +142,8 @@ export interface SearchScreenIntent {
    * يرفضُ الإنشاءَ بدونه (`PREPAY_WARNING_ACK_REQUIRED`).
    */
   readonly prepayWarningAck?: string;
+  /** `WR-65` — «اطلب من دائرتي أولًا» (النقلُ وحدَه). */
+  readonly circleFirst?: true;
 }
 
 export interface SearchScreenProps {
@@ -162,6 +164,7 @@ export interface SearchScreenProps {
     readonly pickupPlace?: PlaceWire | null;
     readonly dropoffPlace?: PlaceWire | null;
     readonly prepayWarningAck?: string;
+    readonly circleFirst?: true;
   }) => Promise<RequestRideResponse>;
   readonly read?: (orderId: string) => Promise<RideSearchResponse>;
   readonly cancel?: (input: {
@@ -321,6 +324,8 @@ export function SearchScreen({
         ...(intent.prepayWarningAck === undefined
           ? {}
           : { prepayWarningAck: intent.prepayWarningAck }),
+        // `WR-65` — يُعادُ مع النيّةِ نفسِها، وغيابُه لا يضيفُ حقلًا.
+        ...(intent.circleFirst === true ? { circleFirst: true as const } : {}),
       });
       if (!mounted.current || ticket !== issued.current) return;
       if (!response.accepted) {

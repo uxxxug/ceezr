@@ -21,6 +21,10 @@ import { probeTranslation } from "../../../packages/application/i18n-translation
 import { translateMessage } from "../../../packages/application/i18n-translation/translate-message.ts";
 import { createDriverPhoneProofs } from "../../../packages/application/identity/onboard-driver.ts";
 import { createNegotiationApp } from "../../../packages/application/negotiation/negotiation-app.ts";
+import {
+  CIRCLE_PRIORITY_HANDOFF_MS,
+  openCirclePriority,
+} from "../../../packages/application/network/circle-first.ts";
 import { PortFailureError } from "../../../packages/application/ports/index.ts";
 import type { OperatingCityDeps } from "../../../packages/application/rider-city/operating-city.ts";
 import type { EmergencyContactDeps } from "../../../packages/application/safety/emergency-contact.ts";
@@ -105,6 +109,7 @@ import {
   readTurnConfig,
 } from "../../../packages/infrastructure/messaging/turn-credentials.ts";
 import { createNegotiationAppStore } from "../../../packages/infrastructure/negotiation/negotiation-app-store.ts";
+import { createCircleFirstStore } from "../../../packages/infrastructure/network/circle-first-adapters.ts";
 import { createTrustNetworkStore } from "../../../packages/infrastructure/network/trust-network-adapters.ts";
 import { grammyTelegramSender } from "../../../packages/infrastructure/notification/telegram-api-sender.ts";
 import {
@@ -1072,6 +1077,9 @@ const networkResolve =
         },
         log,
       };
+/** WR-65 — مخزنُ الدائرةِ أولًا: العدُّ الحيُّ وفتحُ الجولة 0، على اتّصالِ البوّابةِ نفسِه. */
+const circleFirstStore = createCircleFirstStore(container.sql);
+
 /** WR-64 (ADR 0326): شبكةُ الثقة — المُعرِّفُ نفسُه والموقِّعُ نفسُه، ومخزنٌ بأربعِ دوالّ. */
 const trustNetwork =
   networkViewer === undefined
@@ -1088,7 +1096,9 @@ const trustNetwork =
           peoplePerUser: limiterFor("POST", "/v1/network/people", "جلسةٌ موقَّعةٌ منّا"),
           circlePerUser: limiterFor("GET", "/v1/network/circles/:circleId", "جلسةٌ موقَّعةٌ منّا"),
           commandsPerUser: limiterFor("POST", "/v1/network/commands", "جلسةٌ موقَّعةٌ منّا"),
+          circleFirstPerUser: limiterFor("GET", "/v1/network/circle-first", "جلسةٌ موقَّعةٌ منّا"),
         },
+        circleFirst: circleFirstStore,
         log,
       };
 
@@ -1174,7 +1184,23 @@ function withNewOrderDispatch(command: RideRequestCommand): RideRequestCommand {
         !result.value.ride.reused &&
         (result.value.ride.status === undefined || result.value.ride.status === "searching")
       ) {
-        container.dispatchNewOrder(result.value.ride.orderId);
+        const orderId = result.value.ride.orderId;
+        /**
+         * WR-65 (ADR 0327) — الخيارُ وحدَه يفتحُ الجولة 0 **قبلَ** إطلاقِ السوقِ العامّ، فيسبقُ
+         * حجزُها الذرّيُّ أيَّ جولةٍ 1. بلا الخيارِ لا يُنادى شيءٌ جديد (صفرُ قراءات). وبعدَ النافذةِ
+         * يُطلَقُ العرضُ العامُّ ثانيةً للانتقالِ السلس، والدوريُّ (20ث) أرضيّةٌ إن فاتَ المؤقِّت.
+         */
+        if (input.circleFirst === true) {
+          const outcome = await openCirclePriority(circleFirstStore, orderId, log);
+          if (outcome.opened) {
+            const timer = setTimeout(
+              () => container.dispatchNewOrder(orderId),
+              CIRCLE_PRIORITY_HANDOFF_MS,
+            );
+            (timer as { unref?: () => void }).unref?.();
+          }
+        }
+        container.dispatchNewOrder(orderId);
       }
       return result;
     },

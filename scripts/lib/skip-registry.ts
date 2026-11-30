@@ -3621,4 +3621,18 @@ export const SKIP_REGISTRY: readonly SkipEntry[] = [
     runsIn: "اختبارات التكامل على قاعدة حقيقية",
     whyNotRun: null,
   },
+  {
+    file: "tests/integration/wr-65-circle-first.test.ts",
+    suites: ["WR-65 — اطلب من دائرتي أولًا"],
+    skipped: 4,
+    gate: "TEST_DATABASE_URL",
+    reason:
+      "المُدَّعى في `WR-65` (ADR 0327) أنَّ عدَّ سائقي الدائرةِ المتاحين صادقٌ ولا يكشفُ الحظرَ (`No Block Oracle`)، وأنَّ الجولة 0 ذرّيّةٌ لا تُخصَمُ من حدِّ الجولات، وأنَّ `open_offer_round` و`findSearching` لا يفتحان جولةً عامّةً قبلَ نهايةِ نافذةِ العشرين ثانية، وأنَّ عرضَ الجولة 0 يقبلُه `claim_ride`. وذاكَ جسمُ دوالَّ وقيدُ تزامنٍ في SQL لا يقدرُ على تكذيبِه إلّا محرّكٌ حقيقيّ.",
+    activation:
+      "تُضبَط TEST_DATABASE_URL على قاعدةٍ حقيقيّةٍ بها postgis والهجرات مطبَّقة (ومنها 20261202120000). يفعله CI في الوظيفة «تكامل على PostgreSQL حقيقي». والملفُّ يبذرُ مدينتَه ومستخدميه بنفسِه ويُزيلُها.",
+    owner: "منفّذ المستودع",
+    criticalPath: "دورةُ الرحلةِ والإسناد",
+    runsIn: "اختبارات التكامل على قاعدة حقيقية",
+    whyNotRun: null,
+  },
 ] as const;

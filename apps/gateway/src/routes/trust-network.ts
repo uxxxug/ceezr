@@ -19,6 +19,10 @@ import { type Context, Hono } from "hono";
 import type { ResolveViewerDeps } from "../../../../packages/application/identity/resolve-viewer.ts";
 import { identifyNetworkViewer } from "../../../../packages/application/identity/wasla-card.ts";
 import {
+  type CircleFirstStore,
+  readCircleFirstAvailability,
+} from "../../../../packages/application/network/circle-first.ts";
+import {
   NETWORK_NOT_FOUND,
   parseNetworkCommand,
   personInputFrom,
@@ -42,7 +46,11 @@ export interface TrustNetworkRouteDependencies {
     readonly peoplePerUser: RateLimiter;
     readonly circlePerUser: RateLimiter;
     readonly commandsPerUser: RateLimiter;
+    /** WR-65 — العدُّ الحيُّ لسائقي الدائرة (الشاشة 06). */
+    readonly circleFirstPerUser?: RateLimiter;
   };
+  /** WR-65 (ADR 0327) — غيابُه يُخفي الخيارَ بجوابٍ صادقٍ لا برقمٍ مُختلَق. */
+  readonly circleFirst?: CircleFirstStore;
   readonly log?: (message: string, meta: Record<string, unknown>) => void;
 }
 
@@ -101,7 +109,12 @@ export function createTrustNetworkRoutes(deps: TrustNetworkRouteDependencies): H
   /** المصادقةُ ثمَّ حدُّ المستخدم — يعيدُ السائلَ أو جوابَ الرفضِ الجاهز. */
   const authorize = async (
     c: Context,
-    limiter: "overviewPerUser" | "peoplePerUser" | "circlePerUser" | "commandsPerUser",
+    limiter:
+      | "overviewPerUser"
+      | "peoplePerUser"
+      | "circlePerUser"
+      | "commandsPerUser"
+      | "circleFirstPerUser",
   ) => {
     const network = deps.network;
     if (network === undefined) {
@@ -113,7 +126,7 @@ export function createTrustNetworkRoutes(deps: TrustNetworkRouteDependencies): H
       bearerTokenFrom(c.req.header("authorization")),
     );
     if (!viewer.ok) return { ok: false as const, res: rejected(c, viewer.error) };
-    const decision = await deps.limits?.[limiter].hit(
+    const decision = await deps.limits?.[limiter]?.hit(
       `trust-network-${limiter}:${viewer.value.userId}`,
     );
     const exceeded = rateLimitRejection(c, decision);
@@ -154,6 +167,27 @@ export function createTrustNetworkRoutes(deps: TrustNetworkRouteDependencies): H
       c.req.param("circleId"),
     );
     return result.ok ? c.json({ circle: result.value }) : rejected(c, result.error);
+  });
+
+  /**
+   * WR-65 — «اطلب من دائرتي أولًا»: كم سائقًا من دوائرِك متاحٌ الآنَ لهذه الخدمة. لا يُقرأُ
+   * إلّا حينَ تفتحُ الشاشةُ 06 الخيار، ولا يمسُّ مسارَ الطلبِ العاديّ.
+   */
+  app.get("/v1/network/circle-first", async (c) => {
+    const auth = await authorize(c, "circleFirstPerUser");
+    if (!auth.ok) return auth.res;
+    if (deps.circleFirst === undefined) return rejected(c, "NETWORK_STORE_NOT_AVAILABLE");
+    const result = await readCircleFirstAvailability(
+      deps.circleFirst,
+      auth.viewer.userId,
+      c.req.query("service"),
+    );
+    if (!result.ok) {
+      return result.error === "INVALID_SERVICE"
+        ? c.json({ ok: false, error: "INVALID_SERVICE" }, 400)
+        : rejected(c, result.error);
+    }
+    return c.json({ ok: true, ...result.value });
   });
 
   app.post("/v1/network/commands", async (c) => {

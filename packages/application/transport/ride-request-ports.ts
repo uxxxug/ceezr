@@ -155,6 +155,11 @@ export interface RideRequestCommand {
      * في **التشغيل** لأنَّ كلَّ تركيبٍ إنتاجيٍّ يلفُّ المحوّلَ بـ `requirePrepayWarningAck`.
      */
     readonly prepayWarningAck?: string | null;
+    /**
+     * `WR-65` (ADR 0327) — «اطلب من دائرتي أولًا». لا يقرؤه المخزن: يقرؤه غلافُ الإطلاقِ في
+     * البوّابةِ ليفتحَ الجولة 0 قبلَ السوقِ العامّ. غيابُه ⇒ المسارُ العاديُّ حرفيًّا.
+     */
+    readonly circleFirst?: boolean;
   }): Promise<Result<RideRequestVerdict, RideStoreFailure>>;
 }
 

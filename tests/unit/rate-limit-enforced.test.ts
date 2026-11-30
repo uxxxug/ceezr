@@ -280,6 +280,9 @@ describe("تحديدُ المعدَّلِ مقيسٌ على الردِّ لا م
       "POST /v1/network/people",
       "GET /v1/network/circles/:circleId",
       "POST /v1/network/commands",
+      // WR-65: العدُّ الحيُّ لسائقي الدائرة — مقيسٌ بأرقامِ السِجلِّ حتى 429 في
+      // `tests/unit/wr-65-circle-first.test.ts` (120/ساعة للمستخدم).
+      "GET /v1/network/circle-first",
     ]);
     const unmeasured = limited.filter(
       (name) => !measured.has(name) && !measuredElsewhere.has(name),
