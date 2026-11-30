@@ -164,6 +164,50 @@ async function addMember(who: Who) {
   `;
 }
 
+/** يُنهي كلَّ جدولٍ قائمٍ للمالك لتبدأَ الحالةُ التاليةُ نظيفةً — بذرٌ لا يمرُّ بالمنتج. */
+async function endAllRoutines() {
+  await sql`update mobility_routines set status = 'ended', ended_reason = 'OWNER' where owner_user_id = ${ids.amal} and status <> 'ended'`;
+}
+
+async function block(a: Who, b: Who) {
+  await sql`
+    insert into network_relationships (owner_user_id, counterpart_user_id, city_id, state)
+    values (${ids[a]}, ${ids[b]}, ${cityId}, 'blocked')
+    on conflict (owner_user_id, counterpart_user_id) do update set state = 'blocked', updated_at = now()
+  `;
+}
+
+async function unblockAll() {
+  await sql`delete from network_relationships where city_id = ${cityId}`;
+}
+
+async function viewerRows(routineId: string): Promise<number> {
+  const [row] = await sql<{ n: number }[]>`
+    select count(*)::int as n from trip_status_viewers where routine_id = ${routineId}
+  `;
+  return row?.n ?? -1;
+}
+
+async function revokeLogs(who: Who): Promise<number> {
+  const [row] = await sql<{ n: number }[]>`
+    select count(*)::int as n from circle_consent_log
+     where subject_user_id = ${ids[who]} and action = 'mobility.viewer_revoke'
+  `;
+  return row?.n ?? -1;
+}
+
+/** جدولٌ نشطٌ بسائقٍ خالدٍ وراكبٍ بدرٍ ومشاهدةٍ دانة، يرى فيه المشاهدُ حالةَ اليومِ فعلًا. */
+async function watchedRoutine(): Promise<string> {
+  await endAllRoutines();
+  const routineId = await createRoutine({ pickup_time: "19:00" });
+  expect(
+    await run("amal", "viewer.grant", { routine_id: routineId, wasla_code: codes.dana }),
+  ).toEqual({ ok: true });
+  await seedToday(routineId, 20, "DRIVER_CONFIRMED");
+  expect((await overview("dana")).watching).toHaveLength(1);
+  return routineId;
+}
+
 describeIf("رحلاتُ الدائرةِ المتكرّرة على قاعدةٍ حقيقيّة (WR-66)", () => {
   beforeAll(async () => {
     sql = createSql({ connectionString: DATABASE_URL as string });
@@ -459,6 +503,78 @@ describeIf("رحلاتُ الدائرةِ المتكرّرة على قاعدةٍ
       ended_reason: "MEMBERSHIP_CHANGED",
     });
     await sql`delete from network_relationships where owner_user_id = ${ids.badr}`;
+  });
+
+  const partyPairs: [Who, Who, string][] = [
+    ["amal", "khalid", "المالكُ يحظرُ السائق"],
+    ["khalid", "amal", "السائقُ يحظرُ المالك"],
+    ["amal", "badr", "المالكُ يحظرُ الراكب"],
+    ["badr", "amal", "الراكبُ يحظرُ المالك"],
+    ["khalid", "badr", "السائقُ يحظرُ الراكب"],
+    ["badr", "khalid", "الراكبُ يحظرُ السائق"],
+  ];
+  for (const [blocker, blocked, title] of partyPairs) {
+    it(`حظرُ الأطراف: ${title} ⇒ ينتهي الجدولُ وتُسحَبُ منحُ مشاهدتِه فورًا`, async () => {
+      const routineId = await watchedRoutine();
+      const before = await revokeLogs("dana");
+      await block(blocker, blocked);
+      expect(await routineStatus(routineId)).toEqual({
+        status: "ended",
+        ended_reason: "MEMBERSHIP_CHANGED",
+      });
+      expect(await viewerRows(routineId)).toBe(0);
+      expect(await revokeLogs("dana")).toBe(before + 1);
+      expect((await overview("dana")).watching).toEqual([]);
+      expect((await overview("amal")).routines).toEqual([]);
+      await unblockAll();
+    });
+  }
+
+  const viewerPairs: [Who, Who, string][] = [
+    ["amal", "dana", "المالكُ يحظرُ المشاهد"],
+    ["dana", "amal", "المشاهدُ يحظرُ المالك"],
+    ["khalid", "dana", "السائقُ يحظرُ المشاهد"],
+    ["dana", "khalid", "المشاهدُ يحظرُ السائق"],
+  ];
+  for (const [blocker, blocked, title] of viewerPairs) {
+    it(`حظرُ المشاهد: ${title} ⇒ تُسحَبُ منحتُه وحدَها ويبقى الجدول`, async () => {
+      const routineId = await watchedRoutine();
+      const before = await revokeLogs("dana");
+      await block(blocker, blocked);
+      expect((await routineStatus(routineId))?.status).toBe("active");
+      expect(await viewerRows(routineId)).toBe(0);
+      expect(await revokeLogs("dana")).toBe(before + 1);
+      expect((await overview("dana")).watching).toEqual([]);
+      if (blocker === "khalid" || blocked === "khalid") {
+        expect(
+          await run("amal", "viewer.grant", { routine_id: routineId, wasla_code: codes.dana }),
+        ).toEqual({ error: "NOT_ELIGIBLE" });
+      }
+      await unblockAll();
+    });
+  }
+
+  it("إنهاءُ المالكِ الجدولَ يسحبُ كلَّ منحِ المشاهدةِ فلا تبقى منحةٌ قائمة", async () => {
+    const routineId = await watchedRoutine();
+    const before = await revokeLogs("dana");
+    expect(await run("amal", "routine.end", { routine_id: routineId })).toEqual({ ok: true });
+    expect(await viewerRows(routineId)).toBe(0);
+    expect(await revokeLogs("dana")).toBe(before + 1);
+    expect((await overview("dana")).watching).toEqual([]);
+  });
+
+  it("الإنشاءُ يُرفَضُ إن وُجِدَ حظرٌ بينَ السائقِ والراكبِ في أيِّ اتّجاه", async () => {
+    await endAllRoutines();
+    for (const [a, b] of [
+      ["khalid", "badr"],
+      ["badr", "khalid"],
+    ] as [Who, Who][]) {
+      await block(a, b);
+      expect(await run("amal", "routine.create", routineArgs({ pickup_time: "19:00" }))).toEqual({
+        error: "PASSENGER_NOT_ELIGIBLE",
+      });
+      await unblockAll();
+    }
   });
 
   it("حقوقُ البيانات: التصديرُ يحوي القسمين، والمحوُ يمحو الجداولَ والتوابعَ ويعدُّها", async () => {

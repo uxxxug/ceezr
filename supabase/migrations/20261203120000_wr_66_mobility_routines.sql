@@ -475,7 +475,7 @@ begin
             raise exception 'MOBILITY_PASSENGER_NOT_ELIGIBLE' using errcode = 'P0001';
           end if;
         end if;
-        if v_target = v_driver then
+        if v_target = v_driver or mobility_blocked_between(v_driver, v_target) then
           raise exception 'MOBILITY_PASSENGER_NOT_ELIGIBLE' using errcode = 'P0001';
         end if;
         insert into mobility_routine_passengers (city_id, routine_id, passenger_user_id)
@@ -516,7 +516,8 @@ begin
     end if;
     if p_command = 'viewer.grant' then
       if not mobility_in_circle(v_routine.circle_id, v_target)
-         or network_relationship_level(p_viewer, v_target) in ('BLOCKED', 'RESTRICTED') then
+         or network_relationship_level(p_viewer, v_target) in ('BLOCKED', 'RESTRICTED')
+         or mobility_blocked_between(v_routine.driver_user_id, v_target) then
         return jsonb_build_object('ok', false, 'reason', 'NOT_ELIGIBLE');
       end if;
       select count(*) into v_count from trip_status_viewers where routine_id = v_routine.id;
@@ -653,6 +654,75 @@ grant execute on function mobility_move_intent(uuid, uuid) to service_role;
 
 -- ── عزلُ الدائرة: خروجُ عضوٍ أو حظرٌ يُنهي ما يربطُه ─────────────────────────
 
+-- طرفٌ في الجدول: مالكُه أو سائقُه أو راكبٌ بحسابٍ فيه (التابعُ المُدارُ بلا حسابٍ فلا يَحظُر ولا يُحظَر).
+create or replace function mobility_routine_party(p_routine uuid, p_user uuid)
+returns boolean language sql stable security definer set search_path = public, pg_temp
+as $$
+  select exists (
+           select 1 from mobility_routines r
+            where r.id = p_routine and (r.owner_user_id = p_user or r.driver_user_id = p_user)
+         )
+      or exists (
+           select 1 from mobility_routine_passengers p
+            where p.routine_id = p_routine and p.passenger_user_id = p_user
+         )
+$$;
+revoke all on function mobility_routine_party(uuid, uuid) from public, anon, authenticated;
+
+-- حظرٌ في أيِّ اتّجاهٍ بينَ اثنين.
+create or replace function mobility_blocked_between(p_a uuid, p_b uuid)
+returns boolean language sql stable security definer set search_path = public, pg_temp
+as $$
+  select exists (
+    select 1 from network_relationships nr
+     where nr.state = 'blocked'
+       and ((nr.owner_user_id = p_a and nr.counterpart_user_id = p_b)
+         or (nr.owner_user_id = p_b and nr.counterpart_user_id = p_a))
+  )
+$$;
+revoke all on function mobility_blocked_between(uuid, uuid) from public, anon, authenticated;
+
+-- سحبُ منحِ المشاهدةِ لجدولٍ (كلِّها، أو لمشاهدٍ واحد)، ويُشهَدُ لكلِّ منحةٍ مسحوبةٍ في `circle_consent_log`
+-- بـ`mobility.viewer_revoke`؛ والفاعلُ فارغٌ لأنَّ السحبَ هنا من النظامِ لا من يدِ أحد.
+create or replace function mobility_revoke_viewers(p_routine uuid, p_viewer uuid)
+returns integer language plpgsql security definer set search_path = public, pg_temp
+as $$
+declare
+  v_count integer;
+begin
+  with gone as (
+    delete from trip_status_viewers v
+     where v.routine_id = p_routine and (p_viewer is null or v.viewer_user_id = p_viewer)
+    returning v.city_id, v.viewer_user_id
+  ), logged as (
+    insert into circle_consent_log (city_id, circle_id, actor_user_id, subject_user_id, action)
+    select g.city_id, r.circle_id, null, g.viewer_user_id, 'mobility.viewer_revoke'
+      from gone g join mobility_routines r on r.id = p_routine
+    returning 1
+  )
+  select count(*) into v_count from logged;
+  return v_count;
+end;
+$$;
+revoke all on function mobility_revoke_viewers(uuid, uuid) from public, anon, authenticated;
+
+-- انتهاءُ الجدولِ بأيِّ سببٍ (المالك، أو خروجُ عضو، أو حظر) يسحبُ كلَّ منحِ مشاهدتِه فورًا.
+create or replace function mobility_on_routine_ended()
+returns trigger language plpgsql security definer set search_path = public, pg_temp
+as $$
+begin
+  if new.status = 'ended' and old.status <> 'ended' then
+    perform mobility_revoke_viewers(new.id, null);
+  end if;
+  return new;
+end;
+$$;
+revoke all on function mobility_on_routine_ended() from public, anon, authenticated;
+drop trigger if exists mobility_on_routine_ended on mobility_routines;
+create trigger mobility_on_routine_ended
+  after update of status on mobility_routines
+  for each row execute function mobility_on_routine_ended();
+
 create or replace function mobility_on_member_removed()
 returns trigger language plpgsql security definer set search_path = public, pg_temp
 as $$
@@ -664,8 +734,11 @@ begin
      and (r.driver_user_id = old.member_user_id
        or exists (select 1 from mobility_routine_passengers p
                    where p.routine_id = r.id and p.passenger_user_id = old.member_user_id));
-  delete from trip_status_viewers v using mobility_routines r
-   where v.routine_id = r.id and r.circle_id = old.circle_id and v.viewer_user_id = old.member_user_id;
+  perform mobility_revoke_viewers(r.id, old.member_user_id)
+     from mobility_routines r
+    where r.circle_id = old.circle_id
+      and exists (select 1 from trip_status_viewers v
+                   where v.routine_id = r.id and v.viewer_user_id = old.member_user_id);
   return old;
 end;
 $$;
@@ -675,6 +748,8 @@ create trigger mobility_on_member_removed
   after delete on circle_members
   for each row execute function mobility_on_member_removed();
 
+-- الحظرُ في أيِّ اتّجاهٍ بينَ طرفَين في الجدولِ (مالك↔سائق · مالك↔راكب · سائق↔راكب) يُنهيه، ومشغِّلُ الانتهاءِ
+-- يسحبُ منحَ مشاهدتِه. والحظرُ بينَ المشاهدِ والمالكِ أو السائقِ في أيِّ اتّجاهٍ يسحبُ منحتَه وحدَها.
 create or replace function mobility_on_block()
 returns trigger language plpgsql security definer set search_path = public, pg_temp
 as $$
@@ -683,16 +758,15 @@ begin
   update mobility_routines r
      set status = 'ended', ended_reason = 'MEMBERSHIP_CHANGED', updated_at = now()
    where r.status <> 'ended'
-     and exists (
-       select 1 from mobility_routine_passengers p
-        where p.routine_id = r.id
-          and ((r.driver_user_id = new.owner_user_id and p.passenger_user_id = new.counterpart_user_id)
-            or (r.driver_user_id = new.counterpart_user_id and p.passenger_user_id = new.owner_user_id))
-     );
-  delete from trip_status_viewers v using mobility_routines r
-   where v.routine_id = r.id
-     and ((r.owner_user_id = new.owner_user_id and v.viewer_user_id = new.counterpart_user_id)
-       or (r.owner_user_id = new.counterpart_user_id and v.viewer_user_id = new.owner_user_id));
+     and mobility_routine_party(r.id, new.owner_user_id)
+     and mobility_routine_party(r.id, new.counterpart_user_id);
+  perform mobility_revoke_viewers(r.id, v.viewer_user_id)
+     from mobility_routines r
+     join trip_status_viewers v on v.routine_id = r.id
+    where (v.viewer_user_id = new.owner_user_id
+           and new.counterpart_user_id in (r.owner_user_id, r.driver_user_id))
+       or (v.viewer_user_id = new.counterpart_user_id
+           and new.owner_user_id in (r.owner_user_id, r.driver_user_id));
   return new;
 end;
 $$;

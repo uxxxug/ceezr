@@ -1124,8 +1124,9 @@ describe("السجلُّ الحقيقيُّ — أرقامٌ مقيسةٌ مُث
     // و`wr-62-tombstones-restrict.test.ts` الثلاث.
     // زيادةٌ (WR-64 · 2026-11-30): 1907 — حالاتُ `wr-64-trust-network.test.ts` الأربعَ عشرة.
     // زيادةٌ (WR-65 · 2026-11-30): 1911 — حالاتُ `wr-65-circle-first.test.ts` الأربع.
-    // زيادةٌ (WR-66 · 2026-12-01): 1920 — حالاتُ `wr-66-mobility-routines.test.ts` التسع.
-    expect(SKIP_REGISTRY.reduce((sum, entry) => sum + entry.skipped, 0)).toBe(1920);
+    // زيادةٌ (WR-66 · 2026-12-01): 1932 — حالاتُ `wr-66-mobility-routines.test.ts` الإحدى والعشرون
+    // (تسعٌ أصليّة واثنتا عشرةَ لحظرِ الأطرافِ والمشاهدِ في الاتّجاهين وسحبِ المنحِ عندَ الانتهاء).
+    expect(SKIP_REGISTRY.reduce((sum, entry) => sum + entry.skipped, 0)).toBe(1932);
     // زيادةٌ (WR-42 · التدخّلُ الإداريُّ · 2026-11-04): 1834 — حالاتُ
     // `wr-42-admin-order-intervention.test.ts` الثماني، ثمَّ 1836 بعدَ ملاحظتَي
     // المراجعةِ: حالتا `NULL` و`scheduled`.
