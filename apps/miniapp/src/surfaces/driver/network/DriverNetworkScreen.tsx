@@ -1,5 +1,6 @@
 /**
- * الغرض: «شبكتي» للسائق (Screen 03 — نسخةُ WR-62): بطاقةُ وصلة، والتحقّقُ من هويّة، وقسمُ «اربح معنا»
+ * الغرض: «شبكتي» للسائق (Screen 03 — نسخةُ WR-62 · WR-64): بطاقةُ وصلة، والتحقّقُ من هويّةٍ وشبكةُ الثقة
+ *   (`TrustNetworkPanel` · ADR 0326)، وقسمُ «اربح معنا»
  *   (شاشةُ الإحالاتِ القائمةُ كاملةً بجولةِ إرشادِها)، و«عملائي» كما بُنيَت قبلًا (ADR 0325).
  * الحالة: منفّذ فعلياً.
  * ينتمي إلى: apps/miniapp/src/surfaces/driver/network (حزمةُ `wasla-network` المؤجَّلة)
@@ -21,7 +22,7 @@ import {
 } from "../../../../../../packages/shared/i18n/miniapp/core.ts";
 import { Skeleton } from "../../../system/Skeleton.tsx";
 import { MyWaslaCard } from "../../shared/network/MyWaslaCard.tsx";
-import { NetworkResolve } from "../../shared/network/NetworkResolve.tsx";
+import { TrustNetworkPanel } from "../../shared/network/TrustNetworkPanel.tsx";
 
 const ReferralsScreen = lazy(() =>
   import("../referrals/ReferralsScreen.tsx").then((m) => ({ default: m.ReferralsScreen })),
@@ -60,7 +61,7 @@ export function DriverNetworkScreen({
   return (
     <section data-wasla-network="" className="wn" aria-label={t("network.region")}>
       <MyWaslaCard language={language} waslaCode={waslaCode} />
-      <NetworkResolve language={language} />
+      <TrustNetworkPanel language={language} />
       <section
         ref={referrals}
         className="wn__section"

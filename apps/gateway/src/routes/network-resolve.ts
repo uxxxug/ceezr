@@ -100,7 +100,12 @@ export function createNetworkResolveRoutes(deps: NetworkResolveRouteDependencies
     const input = parseResolveBody(body);
     if (input === null) return c.json({ ok: false, error: "INVALID_BODY" }, 400);
 
-    const result = await resolveNetworkContact(resolve, input, viewer.value.languageCode);
+    const result = await resolveNetworkContact(
+      resolve,
+      input,
+      viewer.value.languageCode,
+      viewer.value.userId,
+    );
     if (!result.ok) {
       if (result.error === "WASLA_QR_UNAVAILABLE") return c.json({ code: result.error }, 503);
       return rejected(c, result.error);

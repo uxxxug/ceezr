@@ -3607,4 +3607,18 @@ export const SKIP_REGISTRY: readonly SkipEntry[] = [
     runsIn: "اختبارات التكامل على قاعدة حقيقية",
     whyNotRun: null,
   },
+  {
+    file: "tests/integration/wr-64-trust-network.test.ts",
+    suites: ["شبكةُ الثقةِ على قاعدةٍ حقيقيّة (WR-64)"],
+    skipped: 14,
+    gate: "TEST_DATABASE_URL",
+    reason:
+      "المُدَّعى في `WR-64` (ADR 0326) أنَّ `network_person` و`network_overview` و`network_circle` لا تكشفُ مَن حظرَ السائلَ (`No Block Oracle`)، وأنَّ حدودَ 20 دائرةً و50 عضوًا و20 دعوةً يوميًّا تُفرَضُ في القاعدة، وأنَّ التزكيةَ لا تظهرُ إلّا بموافقتَين قائمتَين، وأنَّ المحوَ والتصديرَ يشملانِ الجداولَ الخمسة. وذاكَ جسمُ دوالَّ ومُشغِّلاتٌ في SQL لا يقدرُ على تكذيبِه إلّا محرّكٌ حقيقيّ.",
+    activation:
+      "تُضبَط TEST_DATABASE_URL على قاعدةٍ حقيقيّةٍ بها postgis والهجرات مطبَّقة (ومنها 20261201120000 إلى 20261201120700). يفعله CI في الوظيفة «تكامل على PostgreSQL حقيقي». والملفُّ يبذرُ مدينتَه ومستخدميه بنفسِه ويُزيلُها.",
+    owner: "منفّذ المستودع",
+    criticalPath: "الهويةُ والجلسةُ والصلاحيات",
+    runsIn: "اختبارات التكامل على قاعدة حقيقية",
+    whyNotRun: null,
+  },
 ] as const;

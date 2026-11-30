@@ -7,7 +7,8 @@
  *
  * - **No Block Oracle:** «لم يُعثر» رسالةٌ واحدةٌ محايدةٌ لكلِّ أسبابِها؛ لا يُميَّزُ حسابٌ محجوبٌ أو
  *   محذوفٌ أو رمزٌ غيرُ صالحٍ أو QR مدوَّرٌ — الخادمُ يردُّ الجسمَ نفسَه والعميلُ لا يزيد.
- * - لا زرَّ إضافةٍ ولا تزكيةٍ ولا دائرة: تلكَ خارجَ هذا البند.
+ * - لا زرَّ إضافةٍ ولا تزكيةٍ ولا دائرةٍ هنا؛ `WR-64` يضيفُ «عرض بطاقة الثقة» حينَ يمرِّرُ المستعمِلُ
+ *   `onOpenTrust` — والأفعالُ كلُّها في `PersonTrustSheet`.
  * - «مسح QR» مخفيٌّ حيثُ لا يدعمُه العميل (`hasCapability("scanQr")`)، والبحثُ النصّيُّ يبقى.
  */
 
@@ -34,6 +35,8 @@ export interface NetworkResolveProps {
   /** للاختبار — الافتراضُ قدرةُ عميلِ تيليجرام وماسحُه. */
   readonly canScan?: () => boolean;
   readonly scan?: (prompt: string) => Promise<TgOutcome<string>>;
+  /** WR-64: يفتحُ بطاقةَ الثقةِ للاستعلامِ نفسِه بعدَ العثور. */
+  readonly onOpenTrust?: (query: ResolveQuery) => void;
 }
 
 type ResolveState =
@@ -41,7 +44,7 @@ type ResolveState =
   | { readonly kind: "empty" }
   | { readonly kind: "searching" }
   | { readonly kind: "not_found" }
-  | { readonly kind: "found"; readonly contact: NetworkContact }
+  | { readonly kind: "found"; readonly contact: NetworkContact; readonly query: ResolveQuery }
   | { readonly kind: "failed"; readonly failure: NetworkFailure; readonly via: "code" | "qr" };
 
 function failureKey(failure: NetworkFailure, via: "code" | "qr"): string {
@@ -82,6 +85,7 @@ export function NetworkResolve({
   api = NETWORK_API,
   canScan = () => hasCapability("scanQr"),
   scan = scanQrOnce,
+  onOpenTrust,
 }: NetworkResolveProps) {
   const t = miniAppTranslator(language);
   const titleId = useId();
@@ -111,7 +115,7 @@ export function NetworkResolve({
         }
         setState(
           result.value.found
-            ? { kind: "found", contact: result.value.contact }
+            ? { kind: "found", contact: result.value.contact, query }
             : { kind: "not_found" },
         );
       });
@@ -188,6 +192,11 @@ export function NetworkResolve({
         ) : null}
         {state.kind === "found" ? (
           <ContactPreview contact={state.contact} language={language} />
+        ) : null}
+        {state.kind === "found" && onOpenTrust !== undefined ? (
+          <button type="button" className="wn__btn" onClick={() => onOpenTrust(state.query)}>
+            {t("network.trust.open")}
+          </button>
         ) : null}
       </div>
     </section>

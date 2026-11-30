@@ -113,6 +113,8 @@ export async function resolveNetworkContact(
   deps: ResolveNetworkDeps,
   input: ResolveNetworkInput,
   languageCode: string,
+  /** `WR-64`: مَن حظرَ هذا السائلَ يعودُ «غيرَ موجود» (ADR 0326). */
+  viewerId?: string,
 ): Promise<Result<ResolveNetworkOutput, ResolveNetworkPublicErrorCode>> {
   let waslaCode: string;
   let qrVersion: number | null = null;
@@ -131,7 +133,7 @@ export async function resolveNetworkContact(
     waslaCode = parsed.value;
   }
 
-  const found = await deps.directory.findByWaslaCode(waslaCode);
+  const found = await deps.directory.findByWaslaCode(waslaCode, viewerId);
   if (!found.ok) return err("NETWORK_DIRECTORY_NOT_AVAILABLE");
   const candidate = found.value;
   if (candidate === null) return ok(NOT_FOUND);

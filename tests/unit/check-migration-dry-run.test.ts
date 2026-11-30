@@ -67,6 +67,29 @@ create table if not exists wasla_identities (
   wasla_code text not null,
   qr_token_version integer not null
 );
+create table if not exists network_relationships (
+  id uuid primary key,
+  city_id uuid not null,
+  state text not null
+);
+create table if not exists circles (
+  id uuid primary key,
+  city_id uuid not null
+);
+create table if not exists circle_members (
+  id uuid primary key,
+  city_id uuid not null,
+  status text not null
+);
+create table if not exists network_endorsements (
+  id uuid primary key,
+  city_id uuid not null
+);
+create table if not exists circle_consent_log (
+  id uuid primary key,
+  city_id uuid not null,
+  action text not null
+);
 create table if not exists orders (
   id uuid primary key,
   city_id uuid not null,
@@ -448,6 +471,12 @@ describe("منطقُ الاشتقاقِ من المصفوفةِ لا تكرار�
     ).toEqual([
       "admin_login_codes",
       "admin_sessions",
+      // WR-64 (ADR 0326): جداولُ شبكةِ الثقةِ الخمسةُ تُسلَّمُ معَ `wasla_identities` في الموجةِ ١.
+      "circle_consent_log",
+      "circle_members",
+      "circles",
+      "network_endorsements",
+      "network_relationships",
       "riders",
       "users",
       "wasla_code_tombstones",

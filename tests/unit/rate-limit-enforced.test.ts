@@ -273,6 +273,13 @@ describe("تحديدُ المعدَّلِ مقيسٌ على الردِّ لا م
       "GET /v1/me/wasla-card",
       "POST /v1/me/wasla-card/rotate",
       "POST /v1/network/resolve",
+      // WR-64: شبكةُ الثقة — مقيسةٌ بأرقامِ السِجلِّ نفسِها حتى 429 في
+      // `tests/unit/wr-64-network-routes.test.ts` («الحدودُ بأرقامِ السِجلِّ نفسِها تُطبَّقُ فعليًّا (429)»):
+      // 60/دقيقة للعنوانِ و100/ساعة للمستخدمِ في people، و60/ساعة للأوامر، و120/ساعة للقراءتَين.
+      "GET /v1/network/overview",
+      "POST /v1/network/people",
+      "GET /v1/network/circles/:circleId",
+      "POST /v1/network/commands",
     ]);
     const unmeasured = limited.filter(
       (name) => !measured.has(name) && !measuredElsewhere.has(name),

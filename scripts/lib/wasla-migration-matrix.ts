@@ -316,6 +316,39 @@ export const WASLA_MIGRATION_MATRIX: readonly MatrixEntry[] = [
     executed: false,
   },
   {
+    table: "circle_consent_log",
+    mechanism: "HANDOVER_WITH_OPAQUE_REFERENCE",
+    wave: 1,
+    prerequisites: ["B-1", "B-2", "B-3"],
+    rollback:
+      "يُسلَّمُ مع `wasla_identities` في الموجةِ نفسِها: الصلاتُ مربوطةٌ بمعرّفاتِ مستخدمينَ لا برموزٍ مطبوعة، فتُنسَخُ صفوفُها بالمرجعِ المُعتِمِ (`core_identity_id`) والجدولُ المحليُّ مصدرُ الحقيقةِ حتّى تُقاسَ المطابقة؛ والعودةُ إرجاعُ القارئِ إلى المحليّ (WR-64، ADR 0326).",
+    verification:
+      "عددُ الصفوفِ متساوٍ في الطرفَين، **والحظرُ ههنا حظرٌ هناك** (مَن حظرَ لا يظهرُ للمحظورِ في الطرفَين)، ومحوُ الحسابِ يمحو صِلاتِه في الطرفَينِ معاً — يُقاسُ في اختبارِ تكاملٍ لا بإعلان.",
+    executed: false,
+  },
+  {
+    table: "circle_members",
+    mechanism: "HANDOVER_WITH_OPAQUE_REFERENCE",
+    wave: 1,
+    prerequisites: ["B-1", "B-2", "B-3"],
+    rollback:
+      "يُسلَّمُ مع `wasla_identities` في الموجةِ نفسِها: الصلاتُ مربوطةٌ بمعرّفاتِ مستخدمينَ لا برموزٍ مطبوعة، فتُنسَخُ صفوفُها بالمرجعِ المُعتِمِ (`core_identity_id`) والجدولُ المحليُّ مصدرُ الحقيقةِ حتّى تُقاسَ المطابقة؛ والعودةُ إرجاعُ القارئِ إلى المحليّ (WR-64، ADR 0326).",
+    verification:
+      "عددُ الصفوفِ متساوٍ في الطرفَين، **والحظرُ ههنا حظرٌ هناك** (مَن حظرَ لا يظهرُ للمحظورِ في الطرفَين)، ومحوُ الحسابِ يمحو صِلاتِه في الطرفَينِ معاً — يُقاسُ في اختبارِ تكاملٍ لا بإعلان.",
+    executed: false,
+  },
+  {
+    table: "circles",
+    mechanism: "HANDOVER_WITH_OPAQUE_REFERENCE",
+    wave: 1,
+    prerequisites: ["B-1", "B-2", "B-3"],
+    rollback:
+      "يُسلَّمُ مع `wasla_identities` في الموجةِ نفسِها: الصلاتُ مربوطةٌ بمعرّفاتِ مستخدمينَ لا برموزٍ مطبوعة، فتُنسَخُ صفوفُها بالمرجعِ المُعتِمِ (`core_identity_id`) والجدولُ المحليُّ مصدرُ الحقيقةِ حتّى تُقاسَ المطابقة؛ والعودةُ إرجاعُ القارئِ إلى المحليّ (WR-64، ADR 0326).",
+    verification:
+      "عددُ الصفوفِ متساوٍ في الطرفَين، **والحظرُ ههنا حظرٌ هناك** (مَن حظرَ لا يظهرُ للمحظورِ في الطرفَين)، ومحوُ الحسابِ يمحو صِلاتِه في الطرفَينِ معاً — يُقاسُ في اختبارِ تكاملٍ لا بإعلان.",
+    executed: false,
+  },
+  {
     table: "cities",
     mechanism: "EVENT_PROJECTION",
     wave: 2,
@@ -392,6 +425,28 @@ export const WASLA_MIGRATION_MATRIX: readonly MatrixEntry[] = [
   },
   { ...noMigration("location_archive_manifest") },
   { ...noMigration("move_event_outbox") },
+  {
+    table: "network_endorsements",
+    mechanism: "HANDOVER_WITH_OPAQUE_REFERENCE",
+    wave: 1,
+    prerequisites: ["B-1", "B-2", "B-3"],
+    rollback:
+      "يُسلَّمُ مع `wasla_identities` في الموجةِ نفسِها: الصلاتُ مربوطةٌ بمعرّفاتِ مستخدمينَ لا برموزٍ مطبوعة، فتُنسَخُ صفوفُها بالمرجعِ المُعتِمِ (`core_identity_id`) والجدولُ المحليُّ مصدرُ الحقيقةِ حتّى تُقاسَ المطابقة؛ والعودةُ إرجاعُ القارئِ إلى المحليّ (WR-64، ADR 0326).",
+    verification:
+      "عددُ الصفوفِ متساوٍ في الطرفَين، **والحظرُ ههنا حظرٌ هناك** (مَن حظرَ لا يظهرُ للمحظورِ في الطرفَين)، ومحوُ الحسابِ يمحو صِلاتِه في الطرفَينِ معاً — يُقاسُ في اختبارِ تكاملٍ لا بإعلان.",
+    executed: false,
+  },
+  {
+    table: "network_relationships",
+    mechanism: "HANDOVER_WITH_OPAQUE_REFERENCE",
+    wave: 1,
+    prerequisites: ["B-1", "B-2", "B-3"],
+    rollback:
+      "يُسلَّمُ مع `wasla_identities` في الموجةِ نفسِها: الصلاتُ مربوطةٌ بمعرّفاتِ مستخدمينَ لا برموزٍ مطبوعة، فتُنسَخُ صفوفُها بالمرجعِ المُعتِمِ (`core_identity_id`) والجدولُ المحليُّ مصدرُ الحقيقةِ حتّى تُقاسَ المطابقة؛ والعودةُ إرجاعُ القارئِ إلى المحليّ (WR-64، ADR 0326).",
+    verification:
+      "عددُ الصفوفِ متساوٍ في الطرفَين، **والحظرُ ههنا حظرٌ هناك** (مَن حظرَ لا يظهرُ للمحظورِ في الطرفَين)، ومحوُ الحسابِ يمحو صِلاتِه في الطرفَينِ معاً — يُقاسُ في اختبارِ تكاملٍ لا بإعلان.",
+    executed: false,
+  },
   {
     table: "notification_kind_policy",
     mechanism: "DELEGATE_TO_CORE_CHANNEL",

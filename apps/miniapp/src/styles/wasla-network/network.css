@@ -246,3 +246,96 @@
   user-select: all;
   -webkit-user-select: all;
 }
+
+/* WR-64 (ADR 0326): بطاقةُ الثقةِ بطبقاتِها الثلاث، ولوحةُ الدوائرِ والجهاتِ والتزكيات — داخلَ البطاقة. */
+
+[data-wasla-network] .wn__group,
+[data-wasla-network] .wn__layers,
+[data-wasla-network] .wn__circle {
+  display: flex;
+  flex-direction: column;
+  gap: var(--wn-spacing-2);
+}
+
+[data-wasla-network] .wn__group {
+  padding-block-start: var(--wn-spacing-3);
+  border-block-start: 1px solid var(--wn-color-neutral-border);
+}
+
+[data-wasla-network] .wn__layer {
+  padding: var(--wn-spacing-3);
+  border-radius: var(--wn-radius-md);
+}
+
+[data-wasla-network] .wn__layer[data-trust-layer="official"] {
+  background: var(--wn-color-trust-layers-official-verification-bg);
+  color: var(--wn-color-trust-layers-official-verification-fg);
+}
+
+[data-wasla-network] .wn__layer[data-trust-layer="track"] {
+  background: var(--wn-color-trust-layers-server-track-record-bg);
+  color: var(--wn-color-trust-layers-server-track-record-fg);
+}
+
+[data-wasla-network] .wn__layer[data-trust-layer="endorsement"] {
+  background: var(--wn-color-trust-layers-opt-in-endorsement-bg);
+  color: var(--wn-color-trust-layers-opt-in-endorsement-fg);
+}
+
+[data-wasla-network] .wn__layer .wn__meta {
+  color: inherit;
+}
+
+[data-wasla-network] .wn__layer-title {
+  margin: 0;
+  font-size: 0.95rem;
+  font-weight: 700;
+}
+
+[data-wasla-network] .wn__disclaimer {
+  margin: 0;
+  font-size: 0.82rem;
+  font-style: normal;
+  color: var(--wn-color-neutral-ink-secondary);
+}
+
+[data-wasla-network] .wn__layer .wn__disclaimer {
+  color: inherit;
+}
+
+[data-wasla-network] .wn__list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--wn-spacing-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+[data-wasla-network] .wn__row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--wn-spacing-2);
+  min-block-size: 44px;
+}
+
+[data-wasla-network] .wn__row--stack {
+  flex-direction: column;
+  align-items: stretch;
+}
+
+[data-wasla-network] .wn__btn--danger {
+  border-color: var(--wn-color-semantic-danger);
+  background: var(--wn-color-semantic-danger-soft);
+  color: var(--wn-color-neutral-ink-primary);
+}
+
+[data-wasla-network] .wn__btn--link {
+  flex: 0 1 auto;
+  border-color: transparent;
+  background: transparent;
+  color: var(--wn-color-brand-primary);
+  text-align: start;
+  font-weight: 600;
+}

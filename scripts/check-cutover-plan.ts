@@ -117,9 +117,9 @@ export function renderDoc(steps: readonly CutoverStep[]): string {
   lines.push("", "## العكسُ والمِسبارُ لكلِّ خطوةٍ", "");
   for (const step of steps) {
     lines.push(
-      `### \`${step.id}\``,
-      "",
-      `- **الجدولُ**: \`${step.table}\` · **الطورُ**: ${step.phase} · **الرتبةُ**: ${step.order}`,
+      // الجدولُ والطورُ والرتبةُ في العنوانِ نفسِه (WR-64): ستّةُ أسطرٍ للخطوةِ تُبقي الوثيقةَ
+      // المُولَّدةَ تحتَ سقفِ ميزانِ التوثيقِ (ADR 0097) بلا حذفِ معلومة.
+      `### \`${step.id}\` — الجدولُ \`${step.table}\` · الطورُ ${step.phase} · الرتبةُ ${step.order}`,
       `- **خطوةُ الاسترجاعِ العكسيّةُ** (عكسُ \`${step.rollback.inverseOf}\`): ${step.rollback.action}`,
       `- **شكلُ العودةِ للآليّةِ**: ${step.rollback.shape}`,
       `- **مِسبارُ التحقُّقِ (قراءةٌ فقط)**: \`${step.probe.statement}\``,

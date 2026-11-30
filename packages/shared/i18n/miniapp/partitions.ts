@@ -23,7 +23,8 @@ export const ARABIC_DEFERRED_PARTITIONS = {
   // `ADR 0213`: سطحُ غيرِ المسجَّلِ — لا يحتاجُه المسجَّلُ أبداً، فلا يُحمَّلُ في النواةِ.
   onboarding: ["onboarding."],
   // WR-62 (ADR 0325): «شبكتي» — بطاقةُ وصلة والتحقّقُ من هويّة، في حزمةِ `wasla-network` المؤجَّلة.
-  "wasla-network": ["network."],
+  // WR-64 (ADR 0326): وتنبيهُ التزكيةِ بمفتاحِ العقدِ نفسِه (`disclaimer_key: "trust.endorsement.disclaimer"`).
+  "wasla-network": ["network.", "trust."],
 } as const satisfies Readonly<Record<string, readonly string[]>>;
 
 export type ArabicDeferredPartition = keyof typeof ARABIC_DEFERRED_PARTITIONS;

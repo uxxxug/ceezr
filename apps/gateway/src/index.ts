@@ -105,6 +105,7 @@ import {
   readTurnConfig,
 } from "../../../packages/infrastructure/messaging/turn-credentials.ts";
 import { createNegotiationAppStore } from "../../../packages/infrastructure/negotiation/negotiation-app-store.ts";
+import { createTrustNetworkStore } from "../../../packages/infrastructure/network/trust-network-adapters.ts";
 import { grammyTelegramSender } from "../../../packages/infrastructure/notification/telegram-api-sender.ts";
 import {
   botUsernameProvider,
@@ -1068,6 +1069,25 @@ const networkResolve =
         limits: {
           perAddress: limiterFor("POST", "/v1/network/resolve", "عنوانُ العميلِ"),
           perUser: limiterFor("POST", "/v1/network/resolve", "جلسةٌ موقَّعةٌ منّا"),
+        },
+        log,
+      };
+/** WR-64 (ADR 0326): شبكةُ الثقة — المُعرِّفُ نفسُه والموقِّعُ نفسُه، ومخزنٌ بأربعِ دوالّ. */
+const trustNetwork =
+  networkViewer === undefined
+    ? undefined
+    : {
+        network: {
+          viewer: networkViewer,
+          store: createTrustNetworkStore(container.sql),
+          signer: waslaQrSigner,
+        },
+        limits: {
+          overviewPerUser: limiterFor("GET", "/v1/network/overview", "جلسةٌ موقَّعةٌ منّا"),
+          peoplePerAddress: limiterFor("POST", "/v1/network/people", "عنوانُ العميلِ"),
+          peoplePerUser: limiterFor("POST", "/v1/network/people", "جلسةٌ موقَّعةٌ منّا"),
+          circlePerUser: limiterFor("GET", "/v1/network/circles/:circleId", "جلسةٌ موقَّعةٌ منّا"),
+          commandsPerUser: limiterFor("POST", "/v1/network/commands", "جلسةٌ موقَّعةٌ منّا"),
         },
         log,
       };
@@ -2056,6 +2076,7 @@ const app = createServer({
   ...(emergencyContact === undefined ? {} : { emergencyContact }),
   ...(waslaCard === undefined ? {} : { waslaCard }),
   ...(networkResolve === undefined ? {} : { networkResolve }),
+  ...(trustNetwork === undefined ? {} : { trustNetwork }),
   ...(operatingCity === undefined ? {} : { operatingCity }),
   ...(destinations === undefined ? {} : { destinations }),
   ...(quote === undefined ? {} : { quote }),
