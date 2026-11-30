@@ -60,3 +60,27 @@ refused | failed ──لمسة──▶ armed            (لا إرسالَ م�
   وزرُّ التأكيدِ في الموضعِ نفسِه ومُركَّزٌ فلا بحثَ عنه.
 - الاختباراتُ: حالاتُ النموذجِ في `tests/unit/driver-sos-button-view.test.ts` (ومنها `armed`)،
   والتدفّقُ السلوكيُّ على الشاشةِ الحقيقيّةِ في `job-screen-behavior.test.tsx`.
+
+## ملحق (2026-11-30 · `WR-63`): أثرُ تدقيقِ الاستغاثة — `safety_incidents` للاستقبالِ و`audit_log` لأفعالِ الموظفين
+
+**الحالةُ:** مقبولٌ — قرارُ المالكِ «القرار 1» (الخيار 1) في
+[`docs/trust-network/01-vision-architecture-v3.md`](../trust-network/01-vision-architecture-v3.md) §4.1،
+وأمرَ بتوثيقِه في الدفعةِ 2 بعدَ دمجِ PR #797. **وثيقةٌ لا شيفرة**: لا يُمَسُّ `trigger_sos` ولا
+`safety_incidents` ولا `audit_log` ولا مسارُ `/sos` ولا حاجزُ `check-sos-intake-isolation.ts`.
+
+**القرار:**
+
+1. **الاستقبالُ أثرُه `safety_incidents` وحدَه** (`20260813020000_safety_sos_outbox.sql`): صفٌّ واحدٌ
+   بلحظةِ الاستقبالِ والمبلِّغِ ودورِه والسببِ والموقع، ومعَه إيداعُ `notification_outbox` لإيقاظِ
+   الإسناد. ولا يكتبُ `trigger_sos` حدثَ استقبالٍ ثانيًا في `audit_log`.
+2. **أفعالُ الموظفين على البلاغِ أثرُها `audit_log`** بموجبِ `SEC-12` (`ADR 0136` ·
+   `20260916210100_sec12_safety_incident_audit_trail.sql`): `safety.incident_claimed` و
+   `safety.incident_resolved` بـ`decision` و`reporter_blocked`، في المعاملةِ نفسِها مع الفعل.
+
+**لماذا لا كتابةَ ثانيةٌ في الاستقبال:** `ADR 0077` (`F8-05`) أنزلَ نقاطَ إخفاقِ الاستقبالِ إلى انتظارٍ
+واحدٍ هوَ `trigger_sos` نفسُه، وكتابةٌ إضافيّةٌ في `audit_log` داخلَه تُعيدُ نقطةَ إخفاقٍ ثانيةً قد
+تُسقِطُ بلاغَ طوارئ، وتُكرِّرُ ما يحفظُه صفُّ `safety_incidents` أصلًا.
+
+**فجوتانِ مُعلَنتانِ لا تُعالَجانِ هنا** (تُفتَحانِ في طلبِ دمجٍ أمنيٍّ مستقلٍّ إن ظهرَ متطلَّبٌ محدَّد):
+الضغطاتُ المكرَّرةُ داخلَ نافذةِ المنعِ لا تتركُ أثرًا دائمًا خارجَ `notification_outbox`، وصفُّ
+`safety_incidents` بلا `request_id` مباشر.

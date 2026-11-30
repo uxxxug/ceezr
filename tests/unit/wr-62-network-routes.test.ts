@@ -312,6 +312,51 @@ describe("503 WASLA_QR_UNAVAILABLE (fail-closed)", () => {
     });
   }
 
+  // WR-63: المصادقةُ قبلَ السرّ — غيرُ المصادَقِ لا يعرفُ شيئًا عن تهيئةِ الخادم.
+  for (const [method, path] of [
+    ["GET", "/v1/me/wasla-card"],
+    ["POST", "/v1/me/wasla-card/rotate"],
+  ] as const) {
+    it(`${method} ${path}: بلا سرٍّ وبلا جلسةٍ ⇒ 401 لا 503، ولا قراءةَ ولا تدوير`, async () => {
+      const h = harness({ qrSecret: null });
+      const anon = await call(h.app, method, path, { auth: false });
+      expect(anon.status).toBe(401);
+      expect(anon.text).not.toContain("WASLA_QR_UNAVAILABLE");
+      expect(h.cardCalls).toEqual([]);
+    });
+
+    it(`${method} ${path}: بلا سرٍّ والمحجوبُ ⇒ 403 وغيرُ المسجَّلِ ⇒ 404 — قبلَ فحصِ السرّ`, async () => {
+      const blocked = harness({
+        qrSecret: null,
+        account: { role: "rider", isBlocked: true, languageCode: "ar" },
+      });
+      expect((await call(blocked.app, method, path)).status).toBe(403);
+      const unregistered = harness({ qrSecret: null, account: null });
+      expect((await call(unregistered.app, method, path)).status).toBe(404);
+      expect([...blocked.cardCalls, ...unregistered.cardCalls]).toEqual([]);
+    });
+
+    it(`${method} ${path}: بلا سرٍّ والمصادَقُ ⇒ 503 قبلَ حدِّ المعدّل — لا تُستهلَكُ حصّتُه`, async () => {
+      const hits: string[] = [];
+      const inner = createMemoryRateLimiter({ limit: 1000, windowSeconds: 60 });
+      const counting: RateLimiter = {
+        hit: (key) => {
+          hits.push(key);
+          return inner.hit(key);
+        },
+      };
+      const h = harness({
+        qrSecret: null,
+        limits: { cardPerUser: counting, rotatePerUser: counting },
+      });
+      const r = await call(h.app, method, path);
+      expect(r.status).toBe(503);
+      expect(r.text).toBe('{"code":"WASLA_QR_UNAVAILABLE"}');
+      expect(hits).toEqual([]);
+      expect(h.cardCalls).toEqual([]);
+    });
+  }
+
   it("resolve برمزِ QR بلا سرٍّ ⇒ 503؛ وبالرمزِ النصّيِّ يعملُ طبيعيًّا", async () => {
     const h = harness({ qrSecret: null, directory: new Map([[DRIVER_CODE, candidate()]]) });
     const qr = await call(h.app, "POST", "/v1/network/resolve", {

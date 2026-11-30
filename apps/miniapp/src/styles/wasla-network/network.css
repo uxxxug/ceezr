@@ -242,4 +242,7 @@
   font-size: 1.05rem;
   font-weight: 700;
   letter-spacing: 0.06em;
+  /* WR-63: نقرةٌ واحدةٌ تحدِّدُ المعرّفَ كاملًا للنسخِ اليدويِّ حينَ ترفضُ الحافظة. */
+  user-select: all;
+  -webkit-user-select: all;
 }

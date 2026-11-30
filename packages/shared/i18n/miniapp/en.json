@@ -2426,6 +2426,7 @@
   "network.card.codeLabel": "WASLA ID",
   "network.card.copy": "Copy code",
   "network.card.copied": "Code copied",
+  "network.card.copyFailed": "Couldn't copy automatically — select the ID above and copy it manually",
   "network.card.rotate": "Rotate QR code",
   "network.card.rotateConfirm": "Rotating cancels your old QR code right away. Your text code stays the same.",
   "network.card.rotateYes": "Yes, rotate",

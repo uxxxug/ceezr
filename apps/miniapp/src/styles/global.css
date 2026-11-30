@@ -10717,6 +10717,15 @@ body {
   inset-block-end: calc(4.75rem + var(--safe-bottom, 0px));
 }
 
+/*
+ * `WR-63`: شريطُ السائقِ المرفوعُ (`WR-16B`) يطفو `0.75rem` فوقَ المنطقةِ الآمنةِ وارتفاعُه ~70px،
+ * فقمّتُه ~82px عن الحافّة، و`4.75rem` (76px) كانت تُدخِلُ الشريطَ العائمَ فيه ~6px (قيسَ في
+ * Chromium على 360px بحاشيةٍ آمنةٍ 0 و34px). `6rem` تتركُ فجوةً ~14px فوقَه.
+ */
+:root:has(.app-frame__tabs--raised) .guide__jump--down {
+  inset-block-end: calc(6rem + var(--safe-bottom, 0px));
+}
+
 .guide__jump--up {
   inset-block-start: calc(0.75rem + var(--safe-top, 0px));
   inset-block-end: auto;
