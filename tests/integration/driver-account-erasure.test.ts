@@ -161,6 +161,9 @@ describeIf("حقَّا بيانةِ السائقِ على قاعدةٍ حقيق�
       await sql`delete from users where id = ${id}`;
     }
     await sql`delete from identity_marks where city_id = ${cityId}`;
+    // WR-62 (ADR 0325): شواهدُ الرموزِ صارت `on delete restrict` — حذفُ المستخدمِ أعلاه يكتبُ شاهدًا
+    // بالمُشغِّل، فتُحذَفُ شواهدُ مدينةِ الاختبارِ قبلَها وإلّا رُفِضَ حذفُ المدينةِ بـ23503.
+    await sql`delete from wasla_code_tombstones where city_id = ${cityId}`;
     await sql`delete from cities where code = 'sd12'`;
     await sql.end();
   });

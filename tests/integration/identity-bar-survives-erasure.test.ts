@@ -100,6 +100,9 @@ describeOrSkip("ADR 0113 · الحظرُ والمقامُ يَعبُرانِ ا�
 
   afterAll(async () => {
     await purge();
+    // WR-62 (ADR 0325): شواهدُ الرموزِ صارت `on delete restrict` — حذفُ المستخدمِ أعلاه يكتبُ شاهدًا
+    // بالمُشغِّل، فتُحذَفُ شواهدُ مدينةِ الاختبارِ قبلَها وإلّا رُفِضَ حذفُ المدينةِ بـ23503.
+    await sql`delete from wasla_code_tombstones where city_id = ${cityId}`;
     await sql`delete from cities where code = 't113'`;
     await sql.end();
   });

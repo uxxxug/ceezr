@@ -267,6 +267,12 @@ describe("تحديدُ المعدَّلِ مقيسٌ على الردِّ لا م
       // WR-58: مرآةُ زيارةِ الصفحةِ — مقيسةٌ في `tests/unit/wr-58-visitors.test.ts`
       // («يجيبُ 204 فوراً ويعدُّ بعدَه، والحدُّ يُسكِتُ بلا خطأ»): ما تجاوزَ الحدَّ لا يُعَدّ.
       "POST /internal/site-visit",
+      // WR-62: «بطاقةُ هويّتي» و«شبكتي» — مقيسةٌ بأرقامِ السِجلِّ نفسِها في
+      // `tests/unit/wr-62-network-routes.test.ts` («الحدودُ بأرقامِ السِجلِّ نفسِها تُطبَّقُ فعليًّا»):
+      // 100/ساعة و60/دقيقة لـresolve، و60/دقيقة للبطاقة، و5/ساعة للتدوير — كلٌّ حتى 429.
+      "GET /v1/me/wasla-card",
+      "POST /v1/me/wasla-card/rotate",
+      "POST /v1/network/resolve",
     ]);
     const unmeasured = limited.filter(
       (name) => !measured.has(name) && !measuredElsewhere.has(name),

@@ -1560,6 +1560,74 @@ export const ROUTE_POLICIES: readonly RoutePolicy[] = [
     exemption: null,
   },
 
+  // `WR-62` (ADR 0325): «بطاقةُ هويّتي» و«شبكتي» — حدٌّ حقيقيٌّ واحدٌ لكلِّ بُعدٍ، بلا حدِّ عنوانٍ
+  // على البطاقةِ والتدوير (غيرُ معتمَد)، والأرقامُ بقرارِ المالكِ في بوابةِ PR 2.
+  {
+    method: "GET",
+    path: "/v1/me/wasla-card",
+    file: "apps/gateway/src/routes/wasla-card.ts",
+    exposure: "مُصادَقٌ بجلسةٍ",
+    limits: [
+      {
+        limit: 60,
+        windowSeconds: 60,
+        keyDimension: "جلسةٌ موقَّعةٌ منّا",
+        wiredIn:
+          'apps/gateway/src/index.ts:limiterFor("GET", "/v1/me/wasla-card", "جلسةٌ موقَّعةٌ منّا")',
+        rationale:
+          "كلُّ قراءةٍ تحسبُ توقيعَ HMAC وتقرأُ صفًّا: ستّونَ في الدقيقةِ لكلِّ مستخدمٍ تسعُ فتحَ التبويبِ والعودةَ إليه مرارًا وإعادةَ المحاولةِ بعدَ خطأِ شبكةٍ، وتمنعُ صاحبَ جلسةٍ واحدةٍ من تحويلِ المسارِ إلى حلقةِ توقيعٍ بلا حدّ. والمفتاحُ معرّفُ المستخدمِ من جلسةٍ موقَّعةٍ منّا لا عنوانٌ يُنتحَل.",
+      },
+    ],
+    exemption: null,
+  },
+
+  {
+    method: "POST",
+    path: "/v1/me/wasla-card/rotate",
+    file: "apps/gateway/src/routes/wasla-card.ts",
+    exposure: "مُصادَقٌ بجلسةٍ",
+    limits: [
+      {
+        limit: 5,
+        windowSeconds: 3600,
+        keyDimension: "جلسةٌ موقَّعةٌ منّا",
+        wiredIn:
+          'apps/gateway/src/index.ts:limiterFor("POST", "/v1/me/wasla-card/rotate", "جلسةٌ موقَّعةٌ منّا")',
+        rationale:
+          "التدويرُ كتابةٌ تُبطِلُ كلَّ رمزِ QR مطبوعٍ أو مُرسَلٍ سابقٍ: إنسانٌ صادقٌ يُدوِّرُ مرّةً بعدَ تسرّبِ صورةِ رمزِه وربّما مرّتينِ، فخمسٌ في الساعةِ فوقَ ذلكَ بهامشٍ، وتحتَ ما يجعلُ الكتابةَ المتكرّرةَ على صفٍّ واحدٍ إغراقًا. والمفتاحُ معرّفُ المستخدمِ من جلسةٍ موقَّعةٍ منّا.",
+      },
+    ],
+    exemption: null,
+  },
+
+  {
+    method: "POST",
+    path: "/v1/network/resolve",
+    file: "apps/gateway/src/routes/network-resolve.ts",
+    exposure: "مُصادَقٌ بجلسةٍ",
+    limits: [
+      {
+        limit: 100,
+        windowSeconds: 3600,
+        keyDimension: "جلسةٌ موقَّعةٌ منّا",
+        wiredIn:
+          'apps/gateway/src/index.ts:limiterFor("POST", "/v1/network/resolve", "جلسةٌ موقَّعةٌ منّا")',
+        rationale:
+          "المعاينةُ تُجيبُ «هل لهذا الرمزِ صاحبٌ» فهيَ بابُ تعدادٍ لو تُركت: مئةٌ في الساعةِ لكلِّ مستخدمٍ تسعُ إضافةَ جهاتٍ كثيرةٍ في جلسةٍ واحدةٍ وتمنعُ التعدادَ المستمرَّ للرموز. حدٌّ واحدٌ لهذا البُعدِ بقرارِ المالكِ لأنَّ موضعَ التركيبِ يأخذُ حدًّا واحدًا لكلِّ بُعد، فلا حدَّ يوميٌّ يُعلَنُ ولا يُنفَّذ.",
+      },
+      {
+        limit: 60,
+        windowSeconds: 60,
+        keyDimension: "عنوانُ العميلِ",
+        wiredIn:
+          'apps/gateway/src/index.ts:limiterFor("POST", "/v1/network/resolve", "عنوانُ العميلِ")',
+        rationale:
+          "قبلَ المصادقةِ لا بعدَها: يردُّ الاندفاعَ السريعَ من عنوانٍ واحدٍ قبلَ أن يُستهلَكَ تحقّقُ توقيعِ الجلسةِ وقراءةُ الحساب. ستّونَ في الدقيقةِ تسعُ عدّةَ أجهزةٍ خلفَ عنوانٍ مشتركٍ، والعنوانُ مُنتحَلٌ بطبيعتِه فهوَ حدُّ اندفاعٍ يُكمِّلُ حدَّ المستخدمِ ولا يُغني عنه.",
+      },
+    ],
+    exemption: null,
+  },
+
   {
     method: "GET",
     path: "/v1/me/operating-city",
@@ -2244,9 +2312,12 @@ export const ROUTE_POLICIES: readonly RoutePolicy[] = [
  *   كلِّ السائقين المنتظرين دفعةً من لوحةِ الإدارة (جلسةُ مسؤولٍ وCSRF كبقيّةِ أفعالِ اللوحة).
  * 195 → 197 و17 → 18 في 2026-11-22 (WR-58، ADR 0320): `POST /internal/site-visit` — مرآةُ زيارةِ
  *   صفحةٍ من nginx، محدودةٌ بعنوانِ الزائر؛ و`GET /admin/visitors` — صفحةُ الزوّارِ بجلسةِ مسؤول.
+ * 197 → 200 و18 → 21 في 2026-11-30 (WR-62، ADR 0325): `GET /v1/me/wasla-card` و
+ *   `POST /v1/me/wasla-card/rotate` و`POST /v1/network/resolve` — مُصادَقةٌ بجلسةٍ ومحدودةٌ بالمستخدمِ،
+ *   والأخيرُ بالعنوانِ أيضًا.
  */
-export const ROUTE_POLICY_COUNT = 197;
-export const LIMITED_ROUTE_COUNT = 18;
+export const ROUTE_POLICY_COUNT = 200;
+export const LIMITED_ROUTE_COUNT = 21;
 /** 4 → 5 في 2026-10-18 (ADR 0287): `/internal/realtime/rider-trip-signal` بسرٍّ مشتركٍ كأختِه.
  *  5 → 6 في 2026-10-30: `/internal/realtime/chat-signal` بسرٍّ مشتركٍ كأختَيه. */
 export const EXEMPT_ROUTE_COUNT = 6;

@@ -232,6 +232,7 @@ export const CONTRACT_FUNCTIONS: readonly string[] = [
   "rider_ride_history",
   "rider_ride_share_state",
   "rider_support_tickets",
+  "rotate_wasla_qr_token",
   "search_destinations",
   "select_unsubscribed_claim",
   "set_direct_thread_setting",
