@@ -87,7 +87,9 @@ async function insertUser(telegramId: number, role: string, fullName: string): P
 }
 
 async function codeOf(userId: string): Promise<string> {
-  const [row] = await sql<{ c: string }[]>`select wasla_code as c from wasla_identities where user_id = ${userId}`;
+  const [row] = await sql<
+    { c: string }[]
+  >`select wasla_code as c from wasla_identities where user_id = ${userId}`;
   if (row === undefined) throw new Error("لا هويّةَ للمستخدم");
   return row.c;
 }
@@ -133,7 +135,9 @@ describeIf("بطاقةُ وصلةَ ومعاينةُ «شبكتي» على قا�
     ids.erased = await insertUser(TG.erased, "rider", "ممحو كامل");
     ids.admin = await insertUser(TG.admin, "admin", "مشرف");
     for (const key of Object.keys(TG) as (keyof typeof TG)[]) codes[key] = await codeOf(ids[key]);
-    const [erased] = await sql<{ r: { ok: boolean } }[]>`select erase_my_account(${TG.erased}::bigint) as r`;
+    const [erased] = await sql<
+      { r: { ok: boolean } }[]
+    >`select erase_my_account(${TG.erased}::bigint) as r`;
     expect(erased?.r.ok).toBe(true);
   });
 
@@ -145,7 +149,15 @@ describeIf("بطاقةُ وصلةَ ومعاينةُ «شبكتي» على قا�
   });
 
   it("الدالّةُ: الصلاحيّةُ لدورِ الخدمةِ وحدَه وبمسارِ بحثٍ ثابت", async () => {
-    const rows = await sql<{ anon: boolean; authenticated: boolean; service: boolean; definer: boolean; config: string[] }[]>`
+    const rows = await sql<
+      {
+        anon: boolean;
+        authenticated: boolean;
+        service: boolean;
+        definer: boolean;
+        config: string[];
+      }[]
+    >`
       select has_function_privilege('anon', 'rotate_wasla_qr_token(uuid)', 'execute') as anon,
              has_function_privilege('authenticated', 'rotate_wasla_qr_token(uuid)', 'execute') as authenticated,
              has_function_privilege('service_role', 'rotate_wasla_qr_token(uuid)', 'execute') as service,
@@ -164,7 +176,11 @@ describeIf("بطاقةُ وصلةَ ومعاينةُ «شبكتي» على قا�
   it("القراءةُ ثمَّ التدويرُ: الإصدارُ يزيدُ واللحظةُ تُختَمُ والمعرّفُ العامُّ ثابت", async () => {
     const store = createWaslaCardStore(sql);
     const before = await store.read(ids.rider);
-    expect(before.ok && before.value).toEqual({ waslaCode: codes.rider, qrTokenVersion: 1, qrRotatedAt: null });
+    expect(before.ok && before.value).toEqual({
+      waslaCode: codes.rider as string,
+      qrTokenVersion: 1,
+      qrRotatedAt: null,
+    });
     const rotated = await store.rotate(ids.rider);
     if (!rotated.ok || rotated.value === null) throw new Error("تدويرٌ فاشل");
     expect(rotated.value.waslaCode).toBe(codes.rider as string);
@@ -180,7 +196,9 @@ describeIf("بطاقةُ وصلةَ ومعاينةُ «شبكتي» على قا�
     if (!start.ok || start.value === null) throw new Error("لا بطاقة");
     const base = start.value.qrTokenVersion;
     const [a, b] = await Promise.all([store.rotate(ids.driver), store.rotate(ids.driver)]);
-    const versions = [a, b].map((r) => (r.ok && r.value !== null ? r.value.qrTokenVersion : -1)).sort();
+    const versions = [a, b]
+      .map((r) => (r.ok && r.value !== null ? r.value.qrTokenVersion : -1))
+      .sort();
     expect(versions).toEqual([base + 1, base + 2]);
     const end = await store.read(ids.driver);
     expect(end.ok && end.value?.qrTokenVersion).toBe(base + 2);
@@ -189,19 +207,40 @@ describeIf("بطاقةُ وصلةَ ومعاينةُ «شبكتي» على قا�
   it("المعاينةُ: الحقولُ الأربعةُ من عبارةٍ واحدة، والرمزُ الحاليُّ وحدَه يُقبَل", async () => {
     const probe = counted();
     const deps = { directory: createNetworkContactDirectory(probe.sql), signer: () => signer() };
-    const byCode = await resolveNetworkContact(deps, { kind: "code", waslaCode: codes.driver as string }, "ar");
+    const byCode = await resolveNetworkContact(
+      deps,
+      { kind: "code", waslaCode: codes.driver as string },
+      "ar",
+    );
     expect(byCode.ok && byCode.value).toEqual({
       found: true,
-      contact: { first_name: "خالد", role_badge: "driver", verification: "verified", city: "مدينة اختبار WR-62" },
+      contact: {
+        first_name: "خالد",
+        role_badge: "driver",
+        verification: "verified",
+        city: "مدينة اختبار WR-62",
+      },
     });
-    const en = await resolveNetworkContact(deps, { kind: "code", waslaCode: codes.rider as string }, "en");
+    const en = await resolveNetworkContact(
+      deps,
+      { kind: "code", waslaCode: codes.rider as string },
+      "en",
+    );
     expect(en.ok && en.value).toEqual({
       found: true,
-      contact: { first_name: "سارة", role_badge: "rider", verification: null, city: "WR-62 Test City" },
+      contact: {
+        first_name: "سارة",
+        role_badge: "rider",
+        verification: null,
+        city: "WR-62 Test City",
+      },
     });
     const card = await createWaslaCardStore(sql).read(ids.driver);
     if (!card.ok || card.value === null) throw new Error("لا بطاقة");
-    const current = signer().sign({ waslaCode: codes.driver as string, version: card.value.qrTokenVersion });
+    const current = signer().sign({
+      waslaCode: codes.driver as string,
+      version: card.value.qrTokenVersion,
+    });
     const byQr = await resolveNetworkContact(deps, { kind: "qr", qrToken: current }, "ar");
     expect(byQr.ok && byQr.value.found).toBe(true);
     expect(probe.count()).toBe(3);
@@ -214,20 +253,42 @@ describeIf("بطاقةُ وصلةَ ومعاينةُ «شبكتي» على قا�
     const missing = waslaCodeFromBytes(new Uint8Array([0xfe, 0xed, 0xfa, 0xce, 0x01]));
     const cases = [
       { name: "1) غيرُ موجود", input: { kind: "code" as const, waslaCode: missing }, queries: 1 },
-      { name: "2) ممحوٌّ له شاهد", input: { kind: "code" as const, waslaCode: codes.erased as string }, queries: 1 },
-      { name: "3) محجوب", input: { kind: "code" as const, waslaCode: codes.blocked as string }, queries: 1 },
-      { name: "4) مُعلَّمٌ ممحوًّا", input: { kind: "code" as const, waslaCode: codes.erasedFlag as string }, queries: 1 },
+      {
+        name: "2) ممحوٌّ له شاهد",
+        input: { kind: "code" as const, waslaCode: codes.erased as string },
+        queries: 1,
+      },
+      {
+        name: "3) محجوب",
+        input: { kind: "code" as const, waslaCode: codes.blocked as string },
+        queries: 1,
+      },
+      {
+        name: "4) مُعلَّمٌ ممحوًّا",
+        input: { kind: "code" as const, waslaCode: codes.erasedFlag as string },
+        queries: 1,
+      },
       {
         name: "5) توقيعٌ خاطئ",
-        input: { kind: "qr" as const, qrToken: otherSigner().sign({ waslaCode: codes.driver as string, version }) },
+        input: {
+          kind: "qr" as const,
+          qrToken: otherSigner().sign({ waslaCode: codes.driver as string, version }),
+        },
         queries: 0,
       },
       {
         name: "6) إصدارٌ أقدم",
-        input: { kind: "qr" as const, qrToken: signer().sign({ waslaCode: codes.driver as string, version: version - 1 }) },
+        input: {
+          kind: "qr" as const,
+          qrToken: signer().sign({ waslaCode: codes.driver as string, version: version - 1 }),
+        },
         queries: 1,
       },
-      { name: "7) دورُ طاقم", input: { kind: "code" as const, waslaCode: codes.admin as string }, queries: 1 },
+      {
+        name: "7) دورُ طاقم",
+        input: { kind: "code" as const, waslaCode: codes.admin as string },
+        queries: 1,
+      },
     ];
     // الشاهدُ قائمٌ فعلًا للرمزِ الممحوِّ — فالحالةُ 2 ليست «غيرَ موجودٍ» متنكّرة.
     const [stone] = await sql<{ n: number }[]>`

@@ -39,7 +39,7 @@ const push = (state: ScreenStackState<Tab, S>, name: string) =>
 const RIDER_LABELS = {
   home: "t-home",
   rides: "t-rides",
-  support: "t-support",
+  network: "t-network",
   account: "t-account",
 };
 
@@ -141,9 +141,9 @@ describe("screenStackReducer — تبديلُ التبويبِ يمسحُ الم
 // ─── التبويباتُ الجذريّة ─────────────────────────────────────────────────────
 
 describe("ROOT_TABS — §6 حرفاً", () => {
-  it("أربعةٌ لكلِّ دورٍ بترتيبِ §6", () => {
-    expect(ROOT_TABS.rider).toEqual(["home", "rides", "support", "account"]);
-    expect(ROOT_TABS.driver).toEqual(["offers", "job", "earn", "account"]);
+  it("أربعةٌ لكلِّ دورٍ بترتيبِ §6 — و«شبكتي» ثالثُها (WR-62 · ADR 0325 · الخيارُ A)", () => {
+    expect(ROOT_TABS.rider).toEqual(["home", "rides", "network", "account"]);
+    expect(ROOT_TABS.driver).toEqual(["offers", "job", "network", "account"]);
   });
 
   it("isRootTab يقبلُ تبويبَ الدورِ ويرفضُ تبويبَ غيرِه", () => {
@@ -155,7 +155,7 @@ describe("ROOT_TABS — §6 حرفاً", () => {
   it("missingTabLabels: لا شيءَ حينَ تكتملُ الوسوم، ويُسمّي الغائبَ والفارغ", () => {
     expect(missingTabLabels("rider", RIDER_LABELS)).toEqual([]);
     expect(missingTabLabels("rider", { ...RIDER_LABELS, rides: "  " })).toEqual(["rides"]);
-    expect(missingTabLabels("driver", { offers: "x" })).toEqual(["job", "earn", "account"]);
+    expect(missingTabLabels("driver", { offers: "x" })).toEqual(["job", "network", "account"]);
   });
 });
 
@@ -174,7 +174,7 @@ describe("RootTabBar — معلمُ تنقّلٍ بوسومٍ من المستد�
     expect(html.startsWith('<nav aria-label="nav-label" class="app-frame__tabs">')).toBe(true);
     expect(html.match(/<button type="button"/g)?.length).toBe(4);
     const order = [...html.matchAll(/>(t-[a-z]+)</g)].map((m) => m[1]);
-    expect(order).toEqual(["t-home", "t-rides", "t-support", "t-account"]);
+    expect(order).toEqual(["t-home", "t-rides", "t-network", "t-account"]);
   });
 
   it("النشطُ وحدَه aria-current=page وصنفُ --on", () => {
@@ -196,7 +196,7 @@ describe("RootTabBar — معلمُ تنقّلٍ بوسومٍ من المستد�
       <RootTabBar
         surface="rider"
         label="nav"
-        labels={{ ...RIDER_LABELS, support: "" }}
+        labels={{ ...RIDER_LABELS, network: "" }}
         active="home"
         onSelect={() => undefined}
       />,

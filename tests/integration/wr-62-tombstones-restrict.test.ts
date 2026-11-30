@@ -13,6 +13,7 @@
 
 import { afterAll, beforeAll, describe, expect, it } from "bun:test";
 import { join } from "node:path";
+import type { TransactionSql } from "postgres";
 import { createSql, type Sql } from "../../packages/infrastructure/db/client.ts";
 import { readMigrations } from "../../scripts/migrate.ts";
 
@@ -37,7 +38,7 @@ function statementsOf(name: string): readonly string[] {
   return file.statements;
 }
 
-type Tx = Parameters<Parameters<Sql["begin"]>[0]>[0];
+type Tx = TransactionSql;
 
 async function apply(tx: Tx, name: string): Promise<void> {
   for (const statement of statementsOf(name)) await tx.unsafe(statement);
@@ -54,7 +55,9 @@ async function errorCodeOf(tx: Tx, statement: () => PromiseLike<unknown>): Promi
   }
 }
 
-async function foreignKeys(tx: Tx): Promise<{ conname: string; confdeltype: string; convalidated: boolean }[]> {
+async function foreignKeys(
+  tx: Tx,
+): Promise<{ conname: string; confdeltype: string; convalidated: boolean }[]> {
   return tx<{ conname: string; confdeltype: string; convalidated: boolean }[]>`
     select conname, confdeltype::text as confdeltype, convalidated
       from pg_constraint
@@ -86,16 +89,26 @@ async function expectRestrictHolds(tx: Tx, cities: { a: string; b: string }): Pr
   expect(kept[0]?.n).toBe(1);
   // عالميّةُ منعِ إعادةِ الاستخدام: التجزئةُ نفسُها في مدينةٍ أخرى مرفوضة.
   expect(
-    await errorCodeOf(tx, () => tx`insert into wasla_code_tombstones (code_hash, city_id) values (${HASH_A}, ${cities.b})`),
+    await errorCodeOf(
+      tx,
+      () =>
+        tx`insert into wasla_code_tombstones (code_hash, city_id) values (${HASH_A}, ${cities.b})`,
+    ),
   ).toBe("23505");
   // وتجزئةٌ أخرى في المدينةِ الأخرى مقبولةٌ — الرفضُ للتكرارِ لا للمدينة.
   expect(
-    await errorCodeOf(tx, () => tx`insert into wasla_code_tombstones (code_hash, city_id) values (${HASH_B}, ${cities.b})`),
+    await errorCodeOf(
+      tx,
+      () =>
+        tx`insert into wasla_code_tombstones (code_hash, city_id) values (${HASH_B}, ${cities.b})`,
+    ),
   ).toBeNull();
   await tx`delete from wasla_code_tombstones where code_hash = ${HASH_B}`;
   // قيدٌ أجنبيٌّ واحدٌ فقط، وهوَ `restrict`، و`RLS` باقٍ مفعّلًا.
   const fks = await foreignKeys(tx);
-  expect(fks.map((f) => [f.conname, f.confdeltype])).toEqual([["wasla_code_tombstones_city_id_restrict_fkey", "r"]]);
+  expect(fks.map((f) => [f.conname, f.confdeltype])).toEqual([
+    ["wasla_code_tombstones_city_id_restrict_fkey", "r"],
+  ]);
   const rls = await tx<{ on: boolean }[]>`
     select relrowsecurity as on from pg_class where oid = 'public.wasla_code_tombstones'::regclass
   `;
@@ -119,26 +132,30 @@ describeIf("شواهدُ الرموزِ ومدينتُها: الخطةُ B (WR-6
         await tx.unsafe(
           "alter table wasla_code_tombstones drop constraint if exists wasla_code_tombstones_city_id_restrict_fkey",
         );
-        await tx.unsafe("alter table wasla_code_tombstones drop constraint if exists wasla_code_tombstones_city_id_fkey");
+        await tx.unsafe(
+          "alter table wasla_code_tombstones drop constraint if exists wasla_code_tombstones_city_id_fkey",
+        );
         await tx.unsafe(
           "alter table wasla_code_tombstones add constraint wasla_code_tombstones_city_id_fkey foreign key (city_id) references cities(id) on delete cascade",
         );
         const cities = await seedCities(tx);
 
         // الضابطُ السلبيّ: الخطةُ الأولى (`restrict not valid` بجانبِ `cascade`) لا تحمي الشاهد.
-        await tx.savepoint(async (sp) => {
-          await sp.unsafe(
-            "alter table wasla_code_tombstones add constraint wasla_code_tombstones_city_id_restrict_fkey foreign key (city_id) references cities(id) on delete restrict not valid",
-          );
-          await sp`delete from cities where id = ${cities.a}`;
-          const left = await sp<{ n: number }[]>`
+        await tx
+          .savepoint(async (sp) => {
+            await sp.unsafe(
+              "alter table wasla_code_tombstones add constraint wasla_code_tombstones_city_id_restrict_fkey foreign key (city_id) references cities(id) on delete restrict not valid",
+            );
+            await sp`delete from cities where id = ${cities.a}`;
+            const left = await sp<{ n: number }[]>`
             select count(*)::int as n from wasla_code_tombstones where code_hash = ${HASH_A}
           `;
-          expect(left[0]?.n).toBe(0);
-          throw new Rollback();
-        }).catch((error: unknown) => {
-          if (!(error instanceof Rollback)) throw error;
-        });
+            expect(left[0]?.n).toBe(0);
+            throw new Rollback();
+          })
+          .catch((error: unknown) => {
+            if (!(error instanceof Rollback)) throw error;
+          });
 
         // (أ) بعدَ ملفِّ التبديلِ الذرّيّ: `restrict` غيرُ مُصادَقٍ لكنّه نافذٌ على كلِّ حذفٍ جديد.
         await apply(tx, SWAP);
@@ -160,7 +177,9 @@ describeIf("شواهدُ الرموزِ ومدينتُها: الخطةُ B (WR-6
 
         // بعدَ حذفِ الشاهدِ صراحةً تُحذَفُ المدينة — وهذا ما تفعلُه أسطرُ التنظيفِ في الاختبارات.
         await tx`delete from wasla_code_tombstones where city_id = ${cities.a}`;
-        expect(await errorCodeOf(tx, () => tx`delete from cities where id = ${cities.a}`)).toBeNull();
+        expect(
+          await errorCodeOf(tx, () => tx`delete from cities where id = ${cities.a}`),
+        ).toBeNull();
         reached = true;
         throw new Rollback();
       });
@@ -178,7 +197,9 @@ describeIf("شواهدُ الرموزِ ومدينتُها: الخطةُ B (WR-6
     expect(after.map((f) => [f.conname, f.confdeltype, f.convalidated])).toEqual([
       ["wasla_code_tombstones_city_id_restrict_fkey", "r", true],
     ]);
-    const leftovers = await sql<{ n: number }[]>`select count(*)::int as n from cities where code in ('wr62a', 'wr62b')`;
+    const leftovers = await sql<
+      { n: number }[]
+    >`select count(*)::int as n from cities where code in ('wr62a', 'wr62b')`;
     expect(leftovers[0]?.n).toBe(0);
   });
 });

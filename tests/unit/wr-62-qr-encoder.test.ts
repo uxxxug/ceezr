@@ -75,7 +75,9 @@ describe("معلوماتُ الصيغةِ والإصدار", () => {
     it(`جدولُ الصيغةِ ${level} للأقنعةِ الثمانية`, () => {
       const table = vectors.formatInfo[level];
       for (let mask = 0; mask < 8; mask++) {
-        expect(formatInfoBits(level, mask).toString(2).padStart(15, "0")).toBe(table[mask] as string);
+        expect(formatInfoBits(level, mask).toString(2).padStart(15, "0")).toBe(
+          table[mask] as string,
+        );
       }
     });
   }
@@ -97,7 +99,9 @@ describe("معلوماتُ الصيغةِ والإصدار", () => {
 describe("السعةُ واختيارُ الإصدار", () => {
   it("سعةُ البايتِ بمستوى M تطابقُ جدولَ ISO", () => {
     for (let v = 1; v <= QR_MAX_VERSION; v++) {
-      expect(byteCapacity(v)).toBe(vectors.byteCapacityM[`${v}` as keyof typeof vectors.byteCapacityM] as number);
+      expect(byteCapacity(v)).toBe(
+        vectors.byteCapacityM[`${v}` as keyof typeof vectors.byteCapacityM] as number,
+      );
     }
   });
 
@@ -122,7 +126,10 @@ describe("السعةُ واختيارُ الإصدار", () => {
     expect(max).toBe(213);
     const fits = encodeQrBytes(new Uint8Array(max).fill(0x41));
     expect(fits.ok && fits.matrix.version).toBe(10);
-    expect(encodeQrBytes(new Uint8Array(max + 1).fill(0x41))).toEqual({ ok: false, reason: "TOO_LONG" });
+    expect(encodeQrBytes(new Uint8Array(max + 1).fill(0x41))).toEqual({
+      ok: false,
+      reason: "TOO_LONG",
+    });
     expect(encodeQrText("")).toEqual({ ok: false, reason: "EMPTY" });
   });
 

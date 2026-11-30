@@ -9,7 +9,10 @@
  */
 
 import { describe, expect, it } from "bun:test";
-import { createMemoryRateLimiter, type RateLimiter } from "../../apps/gateway/src/rate-limit/fixed-window.ts";
+import {
+  createMemoryRateLimiter,
+  type RateLimiter,
+} from "../../apps/gateway/src/rate-limit/fixed-window.ts";
 import { ROUTE_POLICIES } from "../../apps/gateway/src/rate-limit/policy.ts";
 import { createServer } from "../../apps/gateway/src/server.ts";
 import type {
@@ -25,13 +28,16 @@ import {
   parseResolveBody,
 } from "../../packages/application/identity/resolve-network-contact.ts";
 import { waslaCodeFromBytes } from "../../packages/domain/identity/wasla-code.ts";
-import { createWaslaQrSignerProvider } from "../../packages/infrastructure/identity/wasla-card-adapters.ts";
 import {
   createMiniAppSessionIssuer,
   createMiniAppSessionReader,
 } from "../../packages/infrastructure/identity/miniapp-session.ts";
+import { createWaslaQrSignerProvider } from "../../packages/infrastructure/identity/wasla-card-adapters.ts";
 import { signWaslaQrToken } from "../../packages/infrastructure/identity/wasla-qr-token.ts";
-import { judgeWaslaQrSecret, type WaslaQrSigningSecret } from "../../packages/shared/config/wasla-qr-secret.ts";
+import {
+  judgeWaslaQrSecret,
+  type WaslaQrSigningSecret,
+} from "../../packages/shared/config/wasla-qr-secret.ts";
 import { err, ok } from "../../packages/shared/result/index.ts";
 
 const SESSION_SECRET = "test-only-session-signing-secret-0123456789";
@@ -63,7 +69,11 @@ function secretOf(raw: string): WaslaQrSigningSecret {
   return judged.value;
 }
 
-function limitOf(method: string, path: string, dimension: string): { limit: number; windowSeconds: number } {
+function limitOf(
+  method: string,
+  path: string,
+  dimension: string,
+): { limit: number; windowSeconds: number } {
   const policy = ROUTE_POLICIES.find((p) => p.method === method && p.path === path);
   const entry = policy?.limits.find((l) => l.keyDimension === dimension);
   if (entry === undefined) throw new Error(`لا حدَّ في السِجلِّ: ${method} ${path} ${dimension}`);
@@ -87,7 +97,9 @@ function harness(options: Options = {}) {
   const queries: string[] = [];
   const cardCalls: string[] = [];
   let card: WaslaCardRecord | null =
-    "card" in options ? (options.card ?? null) : { waslaCode: MY_CODE, qrTokenVersion: 1, qrRotatedAt: null };
+    "card" in options
+      ? (options.card ?? null)
+      : { waslaCode: MY_CODE, qrTokenVersion: 1, qrRotatedAt: null };
   const account: ViewerAccount | null =
     "account" in options
       ? (options.account ?? null)
@@ -95,7 +107,12 @@ function harness(options: Options = {}) {
           role: "rider",
           isBlocked: false,
           languageCode: "ar",
-          identity: { userId: USER_ID, waslaCode: MY_CODE, hasRiderProfile: true, hasVerifiedDriverProfile: false },
+          identity: {
+            userId: USER_ID,
+            waslaCode: MY_CODE,
+            hasRiderProfile: true,
+            hasVerifiedDriverProfile: false,
+          },
         };
   const accounts: ViewerAccountReader = { findByTelegramUserId: async () => ok(account) };
   const viewer = {
@@ -105,7 +122,9 @@ function harness(options: Options = {}) {
   };
   const qrSecret = options.qrSecret === undefined ? QR_SECRET : options.qrSecret;
   // المُزوِّدُ الحقيقيُّ نفسُه: يقرأُ السرَّ في كلِّ طلبٍ ويرفضُ الغائبَ والنائبَ والضعيف.
-  const signer = createWaslaQrSignerProvider(qrSecret === null ? {} : { WASLA_QR_SIGNING_SECRET: qrSecret });
+  const signer = createWaslaQrSignerProvider(
+    qrSecret === null ? {} : { WASLA_QR_SIGNING_SECRET: qrSecret },
+  );
   const directoryRows = options.directory ?? new Map<string, NetworkContactCandidate>();
   const directory: NetworkContactDirectory = {
     findByWaslaCode: async (code) => {
@@ -134,9 +153,12 @@ function harness(options: Options = {}) {
         ? {}
         : {
             limits: {
-              cardPerUser: options.limits?.cardPerUser ?? createMemoryRateLimiter({ limit: 1000, windowSeconds: 60 }),
+              cardPerUser:
+                options.limits?.cardPerUser ??
+                createMemoryRateLimiter({ limit: 1000, windowSeconds: 60 }),
               rotatePerUser:
-                options.limits?.rotatePerUser ?? createMemoryRateLimiter({ limit: 1000, windowSeconds: 60 }),
+                options.limits?.rotatePerUser ??
+                createMemoryRateLimiter({ limit: 1000, windowSeconds: 60 }),
             },
           }),
     },
@@ -146,8 +168,12 @@ function harness(options: Options = {}) {
         ? {}
         : {
             limits: {
-              perAddress: options.limits?.perAddress ?? createMemoryRateLimiter({ limit: 1000, windowSeconds: 60 }),
-              perUser: options.limits?.perUser ?? createMemoryRateLimiter({ limit: 1000, windowSeconds: 60 }),
+              perAddress:
+                options.limits?.perAddress ??
+                createMemoryRateLimiter({ limit: 1000, windowSeconds: 60 }),
+              perUser:
+                options.limits?.perUser ??
+                createMemoryRateLimiter({ limit: 1000, windowSeconds: 60 }),
             },
           }),
     },
@@ -205,11 +231,18 @@ describe("GET /v1/me/wasla-card", () => {
     const r = await call(h.app, "GET", "/v1/me/wasla-card");
     expect(r.status).toBe(200);
     const json = JSON.parse(r.text) as Record<string, unknown>;
-    expect(Object.keys(json).sort()).toEqual(["qr_rotated_at", "qr_token", "qr_token_version", "wasla_code"]);
+    expect(Object.keys(json).sort()).toEqual([
+      "qr_rotated_at",
+      "qr_token",
+      "qr_token_version",
+      "wasla_code",
+    ]);
     expect(json.wasla_code).toBe(MY_CODE);
     expect(json.qr_token_version).toBe(1);
     expect(json.qr_rotated_at).toBeNull();
-    expect(json.qr_token).toBe(signWaslaQrToken(secretOf(QR_SECRET), { waslaCode: MY_CODE, version: 1 }));
+    expect(json.qr_token).toBe(
+      signWaslaQrToken(secretOf(QR_SECRET), { waslaCode: MY_CODE, version: 1 }),
+    );
     expect(r.text).not.toContain(USER_ID);
     expect(r.text).not.toContain("5550001");
   });
@@ -235,9 +268,14 @@ describe("GET /v1/me/wasla-card", () => {
 describe("POST /v1/me/wasla-card/rotate", () => {
   it("يزيدُ الإصدارَ ويختمُ اللحظةَ ويوقِّعُ الإصدارَ الجديد، والرمزُ القديمُ يُرفَضُ فورًا", async () => {
     const h = harness({
-      directory: new Map([[MY_CODE, candidate({ qrTokenVersion: 2, role: "rider", driverVerified: null })]]),
+      directory: new Map([
+        [MY_CODE, candidate({ qrTokenVersion: 2, role: "rider", driverVerified: null })],
+      ]),
     });
-    const before = JSON.parse((await call(h.app, "GET", "/v1/me/wasla-card")).text) as Record<string, unknown>;
+    const before = JSON.parse((await call(h.app, "GET", "/v1/me/wasla-card")).text) as Record<
+      string,
+      unknown
+    >;
     const r = await call(h.app, "POST", "/v1/me/wasla-card/rotate");
     expect(r.status).toBe(200);
     const after = JSON.parse(r.text) as Record<string, unknown>;
@@ -277,12 +315,16 @@ describe("503 WASLA_QR_UNAVAILABLE (fail-closed)", () => {
   it("resolve برمزِ QR بلا سرٍّ ⇒ 503؛ وبالرمزِ النصّيِّ يعملُ طبيعيًّا", async () => {
     const h = harness({ qrSecret: null, directory: new Map([[DRIVER_CODE, candidate()]]) });
     const qr = await call(h.app, "POST", "/v1/network/resolve", {
-      body: resolveBody({ qr_token: signWaslaQrToken(secretOf(QR_SECRET), { waslaCode: DRIVER_CODE, version: 3 }) }),
+      body: resolveBody({
+        qr_token: signWaslaQrToken(secretOf(QR_SECRET), { waslaCode: DRIVER_CODE, version: 3 }),
+      }),
     });
     expect(qr.status).toBe(503);
     expect(qr.text).toBe('{"code":"WASLA_QR_UNAVAILABLE"}');
     expect(h.queries).toEqual([]);
-    const code = await call(h.app, "POST", "/v1/network/resolve", { body: resolveBody({ wasla_code: DRIVER_CODE }) });
+    const code = await call(h.app, "POST", "/v1/network/resolve", {
+      body: resolveBody({ wasla_code: DRIVER_CODE }),
+    });
     expect(code.status).toBe(200);
     expect(JSON.parse(code.text).found).toBe(true);
   });
@@ -308,7 +350,12 @@ describe("POST /v1/network/resolve — العقد", () => {
         role: "rider",
         isBlocked: false,
         languageCode: "en",
-        identity: { userId: USER_ID, waslaCode: MY_CODE, hasRiderProfile: true, hasVerifiedDriverProfile: false },
+        identity: {
+          userId: USER_ID,
+          waslaCode: MY_CODE,
+          hasRiderProfile: true,
+          hasVerifiedDriverProfile: false,
+        },
       },
       directory: new Map([
         [RIDER_CODE, candidate({ role: "rider", driverVerified: null, fullName: null })],
@@ -316,14 +363,22 @@ describe("POST /v1/network/resolve — العقد", () => {
       ]),
     });
     const rider = JSON.parse(
-      (await call(h.app, "POST", "/v1/network/resolve", { body: resolveBody({ wasla_code: RIDER_CODE }) })).text,
+      (
+        await call(h.app, "POST", "/v1/network/resolve", {
+          body: resolveBody({ wasla_code: RIDER_CODE }),
+        })
+      ).text,
     );
     expect(rider).toEqual({
       found: true,
       contact: { first_name: null, role_badge: "rider", verification: null, city: "Jeddah" },
     });
     const driver = JSON.parse(
-      (await call(h.app, "POST", "/v1/network/resolve", { body: resolveBody({ wasla_code: DRIVER_CODE }) })).text,
+      (
+        await call(h.app, "POST", "/v1/network/resolve", {
+          body: resolveBody({ wasla_code: DRIVER_CODE }),
+        })
+      ).text,
     );
     expect(driver.contact.verification).toBe("unverified");
   });
@@ -348,7 +403,9 @@ describe("POST /v1/network/resolve — العقد", () => {
       expect(JSON.parse(r.text)).toEqual({ ok: false, error: "INVALID_BODY" });
     }
     expect((await call(h.app, "POST", "/v1/network/resolve", { body: "{" })).status).toBe(400);
-    expect((await call(h.app, "POST", "/v1/network/resolve", { body: "x".repeat(600) })).status).toBe(413);
+    expect(
+      (await call(h.app, "POST", "/v1/network/resolve", { body: "x".repeat(600) })).status,
+    ).toBe(413);
     expect(h.queries).toEqual([]);
   });
 
@@ -421,7 +478,9 @@ describe("No Block Oracle — سبعُ حالاتٍ بردٍّ واحدٍ باي
 
   it("الضابطُ الإيجابيّ: الرمزُ الحاليُّ نفسُه يُعيدُ found:true — فالتطابقُ ليسَ عطلًا", async () => {
     const h = harness({ directory: new Map([[DRIVER_CODE, candidate()]]) });
-    const r = await call(h.app, "POST", "/v1/network/resolve", { body: resolveBody({ qr_token: signed(DRIVER_CODE, 3) }) });
+    const r = await call(h.app, "POST", "/v1/network/resolve", {
+      body: resolveBody({ qr_token: signed(DRIVER_CODE, 3) }),
+    });
     expect(JSON.parse(r.text).found).toBe(true);
   });
 
@@ -439,17 +498,26 @@ describe("No Block Oracle — سبعُ حالاتٍ بردٍّ واحدٍ باي
                   role: "rider",
                   isBlocked: false,
                   languageCode: "ar",
-                  identity: { userId: USER_ID, waslaCode: MY_CODE, hasRiderProfile: true, hasVerifiedDriverProfile: false },
+                  identity: {
+                    userId: USER_ID,
+                    waslaCode: MY_CODE,
+                    hasRiderProfile: true,
+                    hasVerifiedDriverProfile: false,
+                  },
                 } satisfies ViewerAccount),
             },
             now: () => NOW,
           },
-          directory: { findByWaslaCode: async () => err({ code: "NETWORK_DIRECTORY_FAILED" as const }) },
+          directory: {
+            findByWaslaCode: async () => err({ code: "NETWORK_DIRECTORY_FAILED" as const }),
+          },
           signer: () => null,
         },
       },
     });
-    const r = await call(failing, "POST", "/v1/network/resolve", { body: resolveBody({ wasla_code: DRIVER_CODE }) });
+    const r = await call(failing, "POST", "/v1/network/resolve", {
+      body: resolveBody({ wasla_code: DRIVER_CODE }),
+    });
     expect(r.status).toBe(503);
   });
 });
@@ -469,7 +537,9 @@ describe("الحدودُ بأرقامِ السِجلِّ نفسِها تُطبَ
   it("resolve: 100 في الساعةِ لكلِّ مستخدم — الطلبُ 101 يُرَدُّ 429", async () => {
     const policy = limitOf("POST", "/v1/network/resolve", "جلسةٌ موقَّعةٌ منّا");
     expect(policy).toEqual({ limit: 100, windowSeconds: 3600 });
-    const h = harness({ limits: { perUser: createMemoryRateLimiter(policy, () => NOW.getTime()) } });
+    const h = harness({
+      limits: { perUser: createMemoryRateLimiter(policy, () => NOW.getTime()) },
+    });
     // عناوينُ متغيّرةٌ: الحدُّ المقيسُ هنا حدُّ المستخدمِ لا العنوان.
     let n = 0;
     await exhaust(
@@ -486,7 +556,9 @@ describe("الحدودُ بأرقامِ السِجلِّ نفسِها تُطبَ
   it("resolve: 60 في الدقيقةِ لكلِّ عنوانٍ قبلَ المصادقة — الطلبُ 61 يُرَدُّ 429 حتى بلا جلسة", async () => {
     const policy = limitOf("POST", "/v1/network/resolve", "عنوانُ العميلِ");
     expect(policy).toEqual({ limit: 60, windowSeconds: 60 });
-    const h = harness({ limits: { perAddress: createMemoryRateLimiter(policy, () => NOW.getTime()) } });
+    const h = harness({
+      limits: { perAddress: createMemoryRateLimiter(policy, () => NOW.getTime()) },
+    });
     await exhaust(
       () =>
         call(h.app, "POST", "/v1/network/resolve", {
@@ -507,14 +579,18 @@ describe("الحدودُ بأرقامِ السِجلِّ نفسِها تُطبَ
   it("البطاقة: 60 في الدقيقةِ لكلِّ مستخدم", async () => {
     const policy = limitOf("GET", "/v1/me/wasla-card", "جلسةٌ موقَّعةٌ منّا");
     expect(policy).toEqual({ limit: 60, windowSeconds: 60 });
-    const h = harness({ limits: { cardPerUser: createMemoryRateLimiter(policy, () => NOW.getTime()) } });
+    const h = harness({
+      limits: { cardPerUser: createMemoryRateLimiter(policy, () => NOW.getTime()) },
+    });
     await exhaust(() => call(h.app, "GET", "/v1/me/wasla-card"), policy.limit);
   });
 
   it("التدوير: 5 في الساعةِ لكلِّ مستخدم — والسادسُ لا يُدوِّر", async () => {
     const policy = limitOf("POST", "/v1/me/wasla-card/rotate", "جلسةٌ موقَّعةٌ منّا");
     expect(policy).toEqual({ limit: 5, windowSeconds: 3600 });
-    const h = harness({ limits: { rotatePerUser: createMemoryRateLimiter(policy, () => NOW.getTime()) } });
+    const h = harness({
+      limits: { rotatePerUser: createMemoryRateLimiter(policy, () => NOW.getTime()) },
+    });
     await exhaust(() => call(h.app, "POST", "/v1/me/wasla-card/rotate"), policy.limit);
     expect(h.cardCalls.filter((c) => c.startsWith("rotate:"))).toHaveLength(5);
   });

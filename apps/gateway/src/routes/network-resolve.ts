@@ -19,12 +19,12 @@
  */
 
 import { type Context, Hono } from "hono";
-import type { ResolveViewerDeps } from "../../../../packages/application/identity/resolve-viewer.ts";
 import {
   parseResolveBody,
   type ResolveNetworkDeps,
   resolveNetworkContact,
 } from "../../../../packages/application/identity/resolve-network-contact.ts";
+import type { ResolveViewerDeps } from "../../../../packages/application/identity/resolve-viewer.ts";
 import { identifyNetworkViewer } from "../../../../packages/application/identity/wasla-card.ts";
 import type { RateLimiter } from "../rate-limit/fixed-window.ts";
 import { clientAddress, rateLimitRejection } from "../rate-limit/guard.ts";

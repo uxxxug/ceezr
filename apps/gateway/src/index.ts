@@ -83,6 +83,11 @@ import {
 import { createViewerAccountReader } from "../../../packages/infrastructure/identity/viewer-account.ts";
 import { createViewerAccountLanguageWriter } from "../../../packages/infrastructure/identity/viewer-language.ts";
 import {
+  createNetworkContactDirectory,
+  createWaslaCardStore,
+  createWaslaQrSignerProvider,
+} from "../../../packages/infrastructure/identity/wasla-card-adapters.ts";
+import {
   createDirectChatStore,
   createRoutingChatStore,
 } from "../../../packages/infrastructure/messaging/direct-chat-store.ts";
@@ -132,11 +137,6 @@ import {
   createEmergencyContactReader,
   createEmergencyContactWriter,
 } from "../../../packages/infrastructure/safety/emergency-contact-store.ts";
-import {
-  createNetworkContactDirectory,
-  createWaslaCardStore,
-  createWaslaQrSignerProvider,
-} from "../../../packages/infrastructure/identity/wasla-card-adapters.ts";
 import {
   createNotificationPrefsReader,
   createNotificationPrefsWriter,

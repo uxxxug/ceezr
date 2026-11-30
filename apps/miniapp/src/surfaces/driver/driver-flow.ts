@@ -12,7 +12,8 @@
  * لماذا نقيّةٌ: المستودعُ بلا بيئةِ DOM ولا تُضافُ تبعيّة (ADR 0235)؛ فالقرارُ كلُّه ههنا
  * ويُقادُ في الاختبارِ بالمعالجاتِ ذاتِها التي تتلقّاها الشاشات.
  *
- * التبويبات (§6): العروض (`offers`) · مهمّتي (`job`) · أرباحي (`earnings`) · حسابي (`account`).
+ * التبويبات (§6 · الخيارُ A في WR-62 · ADR 0325): العروض (`offers`) · مهمّتي (`job`) · شبكتي (`network`) ·
+ * حسابي (`account`). «اربح معنا» (الإحالات) و«عملائي» قسمانِ داخلَ «شبكتي».
  * «أرباحي» هيَ شاشةُ الحصيلةِ (`ActivityScreen`): **لا مبلغَ يُعرَضُ** لأنَّ المنصّةَ لا تعرفُ
  * أجرةً (`ADR 0039` §٤ · `money.amount: null`)، والشاشةُ تقولُ ذلكَ نصّاً.
  */
@@ -106,17 +107,18 @@ export function initialDriverFlow(entry: DriverEntryView): DriverFlowState {
     case "subscription":
       return push(at("offers"), { kind: "subscription" });
     case "referrals":
-      // `WR-46`: الإحالاتُ صارت تبويبَ «اربح معنا» في الشريطِ الرئيسيِّ.
-      return at("earn");
+      // WR-62 (ADR 0325): «اربح معنا» قسمٌ داخلَ «شبكتي» — الرابطُ القديمُ يفتحُ التبويبَ (والشاشةُ تُظهِرُ القسم).
+      return at("network");
     case "support":
       return push(at("offers"), { kind: "support" });
     case "vehicle":
       return push(at("account"), { kind: "vehicle" });
     case "clients":
-      return push(at("account"), { kind: "clients" });
+      // WR-62: «عملائي» قسمٌ داخلَ «شبكتي» — لا شاشةٌ ثانيةٌ تُكرِّرُه.
+      return at("network");
     case "direct":
-      // الإشعارُ يفتحُ الغرفةَ، والرجوعُ منها إلى «عملائي» ثمَّ «حسابي» — لا إلى تيليجرام.
-      return push(push(at("account"), { kind: "clients" }), {
+      // الإشعارُ يفتحُ الغرفةَ، والرجوعُ منها إلى «شبكتي» (وفيها «عملائي») — لا إلى تيليجرام.
+      return push(at("network"), {
         kind: "client",
         threadId: entry.threadId,
         openChat: true,
@@ -157,7 +159,8 @@ export function driverFlowReducer(
       if (top?.kind !== "support") return state;
       return push(state, { kind: "deductionTrace" });
     case "openClient":
-      if (top?.kind !== "clients") return state;
+      // من «عملائي» شاشةً، أو من قسمِها في جذرِ «شبكتي» (WR-62).
+      if (top?.kind !== "clients" && !(top === null && state.tab === "network")) return state;
       return push(state, { kind: "client", threadId: action.threadId, openChat: false });
     case "back":
       return screenStackReducer(state, { type: "pop" });
@@ -224,7 +227,8 @@ export function driverFlowHandlers(
     openActivity: () => dispatch({ type: "open", screen: { kind: "activity" } }),
     openSupport: () => dispatch({ type: "open", screen: { kind: "support" } }),
     openDeductionTrace: () => dispatch({ type: "openDeductionTrace" }),
-    openClients: () => dispatch({ type: "open", screen: { kind: "clients" } }),
+    // WR-62: اختصارُ «حسابي» يوجِّهُ إلى «عملائي» داخلَ «شبكتي» — تنقّلٌ فقط بلا تكرار.
+    openClients: () => dispatch({ type: "selectTab", tab: "network" }),
     openClient: (threadId) => dispatch({ type: "openClient", threadId }),
   };
 }
@@ -234,7 +238,7 @@ export const DRIVER_TITLE_KEY: Readonly<Record<DriverRootTab | DriverFlowScreen[
   {
     offers: "driver.offers.title",
     job: "driver.job.title",
-    earn: "driver.earn.title",
+    network: "driver.network.title",
     account: "driver.account.title",
     offer: "driver.offers.detail.title",
     summary: "driver.summary.title",

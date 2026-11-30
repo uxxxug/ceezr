@@ -88,10 +88,67 @@ describe("رموزُ شبكةِ وصلة: العزل", () => {
     expect(GLOBAL).not.toMatch(/--wn-|data-wasla-network|wasla-network/);
   });
 
-  it("لا يُستورَدُ في المرحلة 0 من أيِّ ملفِّ شِفرةٍ في التطبيق", () => {
+  /**
+   * WR-62 (ADR 0325): المرحلةُ 0 انتهَت — الرموزُ تُستورَدُ الآنَ من شاشتَي «شبكتي» المؤجَّلتَينِ **وحدَهما**،
+   * فتبقى خارجَ `index.html` والحِملِ الأوّل. وأيُّ مستورِدٍ آخرَ (`main.tsx` أو سطحٌ أوّلُ) يُسقِطُ الحاجز.
+   */
+  it("لا يُستورَدُ إلّا من شاشتَي «شبكتي» المؤجَّلتَين — لا من `main.tsx` ولا من سطحٍ أوّل", () => {
     const importers = filesUnder("apps/miniapp/src")
       .filter((p) => /\.(ts|tsx|css)$/.test(p) && !p.startsWith(DIR))
-      .filter((p) => readFileSync(p, "utf8").includes("wasla-network/tokens"));
-    expect(importers).toEqual([]);
+      .filter((p) => readFileSync(p, "utf8").includes("wasla-network/tokens"))
+      .sort();
+    expect(importers).toEqual(NETWORK_IMPORTERS);
+  });
+
+  it("`main.tsx` لا يستوردُ شيئًا من الشبكة (لا رموزَ ولا أنماطَ ولا شاشات)", () => {
+    expect(readFileSync("apps/miniapp/src/main.tsx", "utf8")).not.toMatch(
+      /wasla-network|\/network\//,
+    );
+  });
+});
+
+/** WR-62: المستورِدانِ الوحيدانِ لأوراقِ الشبكة — شاشتا التبويبِ في حزمةِ `wasla-network` المؤجَّلة. */
+const NETWORK_IMPORTERS = [
+  "apps/miniapp/src/surfaces/driver/network/DriverNetworkScreen.tsx",
+  "apps/miniapp/src/surfaces/rider/network/NetworkRootScreen.tsx",
+];
+
+describe("أنماطُ «شبكتي» (WR-62 · ADR 0325): العزل", () => {
+  const NETWORK = readFileSync(join(DIR, "network.css"), "utf8");
+  const body = withoutComments(NETWORK);
+  const selectors = [...body.matchAll(/([^{}]+)\{/g)].flatMap((m) =>
+    (m[1] as string).split(",").map((x) => x.trim()),
+  );
+
+  it("كلُّ محدِّدٍ يبدأُ بـ`[data-wasla-network]` — لا قاعدةَ تتسرّبُ إلى ما سواها", () => {
+    expect(selectors.length).toBeGreaterThan(20);
+    for (const selector of selectors)
+      expect(selector.startsWith("[data-wasla-network]")).toBe(true);
+    expect(body).not.toMatch(/:root|(^|[\s,}])\*|\bbody\b|\bhtml\b/);
+  });
+
+  it("لا تُعرِّفُ متغيّرًا، ولا تقرأُ إلّا `--wn-` المعرَّفةَ في الرموز", () => {
+    expect(declared(NETWORK).size).toBe(0);
+    const known = new Set(declared(CSS).keys());
+    const used = [...body.matchAll(/var\((--[a-z0-9-]+)/g)].map((m) => m[1] as string);
+    expect(used.length).toBeGreaterThan(10);
+    for (const name of used) {
+      expect(name.startsWith("--wn-"), name).toBe(true);
+      expect(known.has(name), name).toBe(true);
+    }
+  });
+
+  it("لا `@import` ولا خطَّ بعيدًا ولا `url(`", () => {
+    expect(body).not.toMatch(/@import|url\(|fonts\.googleapis|@font-face/);
+  });
+
+  it("أصنافُها من كتلةِ `wn` وحدَها", () => {
+    const classes = [...body.matchAll(/\.([a-z][a-z0-9_-]*)/g)].map((m) => m[1] as string);
+    expect(classes.length).toBeGreaterThan(20);
+    for (const name of classes) expect(name === "wn" || name.startsWith("wn__"), name).toBe(true);
+  });
+
+  it("`global.css` لا يذكرُ أنماطَها", () => {
+    expect(GLOBAL).not.toMatch(/\.wn__|\.wn\b/);
   });
 });

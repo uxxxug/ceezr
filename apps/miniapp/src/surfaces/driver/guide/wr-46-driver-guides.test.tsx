@@ -42,24 +42,27 @@ const ar = miniAppTranslator("ar");
 const read = (path: string) => readFileSync(new URL(path, import.meta.url), "utf8");
 
 describe("WR-46 — «اربح معنا» في الشريطِ و«حصيلتي» في «حسابي»", () => {
-  it("التبويبُ الثالثُ «اربح معنا» بدلَ «حصيلتي»، والباقي على حاله", () => {
-    expect(ROOT_TABS.driver).toEqual(["offers", "job", "earn", "account"]);
+  // WR-62 (ADR 0325 · الخيارُ A): التبويبُ الثالثُ صارَ «شبكتي»، و«اربح معنا» قسمٌ داخلَها بالشاشةِ نفسِها.
+  it("التبويبُ الثالثُ «شبكتي» (وفيه «اربح معنا»)، والباقي على حاله", () => {
+    expect(ROOT_TABS.driver).toEqual(["offers", "job", "network", "account"]);
+    expect(ar("driver.tabs.network")).toBe("شبكتي");
     expect(ar("driver.tabs.earn")).toBe("اربح معنا");
   });
 
-  it("الشريطُ يرسمُه بأيقونةِ العملةِ وصنفِه الأخضر", () => {
+  it("الشريطُ يرسمُ «شبكتي» بأيقونةِ الأشخاص، ولا صنفَ «اربح معنا» الأخضرَ على أيِّ تبويب", () => {
     const html = renderToStaticMarkup(
       <RootTabBar
         surface="driver"
         label="nav"
-        labels={{ offers: "a", job: "b", earn: ar("driver.tabs.earn"), account: "d" }}
+        labels={{ offers: "a", job: "b", network: ar("driver.tabs.network"), account: "d" }}
         active="offers"
         onSelect={() => undefined}
       />,
     );
-    const earn = html.split("<button").find((b) => b.includes("اربح معنا")) ?? "";
-    expect(earn).toContain("app-frame__tab--earn");
-    expect(earn).toContain("M12 21a9 9 0 1 0 0-18"); // دائرةُ العملة
+    const network = html.split("<button").find((b) => b.includes("شبكتي")) ?? "";
+    expect(network).toContain("app-frame__tab-icon");
+    expect(network).not.toContain("M12 21a9 9 0 1 0 0-18"); // لا دائرةَ عملةٍ على «شبكتي»
+    expect(html).not.toContain("app-frame__tab--earn");
   });
 
   it("CSS: حاويةُ الأيقونةِ خضراءُ فاتحةٌ من رموزِ السمة (`--w-ok-soft` · `--w-glyph-ok`)", () => {
@@ -88,16 +91,20 @@ describe("WR-46 — «اربح معنا» في الشريطِ و«حصيلتي»
     expect([...order].sort((a, b) => a - b)).toEqual(order);
   });
 
-  it("الروابطُ العميقةُ القديمةُ تصلُ: «referrals» ⇒ التبويب، و«activity» ⇒ فوقَ «حسابي»", () => {
-    expect(initialDriverFlow({ kind: "referrals" }).tab).toBe("earn");
+  it("الروابطُ العميقةُ القديمةُ تصلُ: «referrals» ⇒ «شبكتي»، و«activity» ⇒ فوقَ «حسابي»", () => {
+    expect(initialDriverFlow({ kind: "referrals" }).tab).toBe("network");
+    expect(initialDriverFlow({ kind: "referrals" }).stack).toHaveLength(0);
     const activity = initialDriverFlow({ kind: "activity" });
     expect(activity.tab).toBe("account");
     expect(activity.stack.map((e) => e.screen.kind)).toEqual(["activity"]);
   });
 
-  it("DriverRoot: شاشةٌ واحدةٌ لكلٍّ — الإحالاتُ في التبويبِ والحصيلةُ في التدفّق", () => {
+  it("DriverRoot: شاشةٌ واحدةٌ لكلٍّ — الإحالاتُ في «شبكتي» والحصيلةُ في التدفّق", () => {
     const root = read("../DriverRoot.tsx");
-    expect(root.match(/<ReferralsScreen/g)?.length).toBe(1);
+    const network = read("../network/DriverNetworkScreen.tsx");
+    expect(root.match(/<DriverNetworkScreen/g)?.length).toBe(1);
+    expect(root.match(/<ReferralsScreen/g)?.length ?? 0).toBe(0);
+    expect(network.match(/<ReferralsScreen/g)?.length).toBe(1);
     expect(root.match(/<ActivityScreen/g)?.length).toBe(1);
   });
 });

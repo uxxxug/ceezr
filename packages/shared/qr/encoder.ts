@@ -17,7 +17,9 @@ export const QR_MIN_VERSION = 1;
 export const QR_MAX_VERSION = 10;
 
 /** بنيةُ الكتلِ لمستوى M (ISO/IEC 18004 الجدول 9): [كلماتُ تصحيحٍ لكلِّ كتلة، [[عددُ الكتل، بياناتُ الكتلة]…]]. */
-const BLOCKS_M: Readonly<Record<number, readonly [number, readonly (readonly [number, number])[]]>> = {
+const BLOCKS_M: Readonly<
+  Record<number, readonly [number, readonly (readonly [number, number])[]]>
+> = {
   1: [10, [[1, 16]]],
   2: [16, [[1, 28]]],
   3: [26, [[1, 44]]],
@@ -194,8 +196,12 @@ class Grid {
 
   constructor(version: number) {
     this.size = 17 + 4 * version;
-    this.modules = Array.from({ length: this.size }, () => new Array<boolean>(this.size).fill(false));
-    this.reserved = Array.from({ length: this.size }, () => new Array<boolean>(this.size).fill(false));
+    this.modules = Array.from({ length: this.size }, () =>
+      new Array<boolean>(this.size).fill(false),
+    );
+    this.reserved = Array.from({ length: this.size }, () =>
+      new Array<boolean>(this.size).fill(false),
+    );
   }
 
   setFunction(row: number, col: number, dark: boolean): void {
@@ -270,7 +276,8 @@ function drawFunctionPatterns(grid: Grid, version: number): void {
   const last = centers.length - 1;
   centers.forEach((row, i) => {
     centers.forEach((col, j) => {
-      const overlapsFinder = (i === 0 && j === 0) || (i === 0 && j === last) || (i === last && j === 0);
+      const overlapsFinder =
+        (i === 0 && j === 0) || (i === 0 && j === last) || (i === last && j === 0);
       if (!overlapsFinder) drawAlignment(grid, row, col);
     });
   });
@@ -302,7 +309,8 @@ function placeCodewords(grid: Grid, codewords: readonly number[]): void {
 /** عقوبةُ مصفوفةٍ مُقنَّعةٍ بقواعدِ N1–N4 (ISO/IEC 18004 §7.8.3). */
 export function penaltyScore(modules: readonly (readonly boolean[])[]): number {
   const size = modules.length;
-  const at = (row: number, col: number): boolean => (modules[row] as readonly boolean[])[col] as boolean;
+  const at = (row: number, col: number): boolean =>
+    (modules[row] as readonly boolean[])[col] as boolean;
   let score = 0;
 
   // N1: تتابعُ خمسِ وحداتٍ متماثلةٍ فأكثرَ صفًّا أو عمودًا: 3 + (الطول − 5).
@@ -328,7 +336,11 @@ export function penaltyScore(modules: readonly (readonly boolean[])[]): number {
   for (let row = 0; row < size - 1; row++) {
     for (let col = 0; col < size - 1; col++) {
       const color = at(row, col);
-      if (color === at(row, col + 1) && color === at(row + 1, col) && color === at(row + 1, col + 1)) {
+      if (
+        color === at(row, col + 1) &&
+        color === at(row + 1, col) &&
+        color === at(row + 1, col + 1)
+      ) {
         score += 3;
       }
     }
@@ -364,7 +376,10 @@ export function penaltyScore(modules: readonly (readonly boolean[])[]): number {
 }
 
 /** بناءُ المصفوفةِ بقناعٍ مُعيَّنٍ (للاختبارِ والمتجهات) أو بأفضلِ قناعٍ حتميًّا. */
-export function encodeQrBytes(bytes: Uint8Array, options?: { readonly mask?: number }): QrEncodeResult {
+export function encodeQrBytes(
+  bytes: Uint8Array,
+  options?: { readonly mask?: number },
+): QrEncodeResult {
   if (bytes.length === 0) return { ok: false, reason: "EMPTY" };
   const version = chooseVersion(bytes.length);
   if (version === null) return { ok: false, reason: "TOO_LONG" };
@@ -392,7 +407,10 @@ export function encodeQrBytes(bytes: Uint8Array, options?: { readonly mask?: num
     if (!Number.isInteger(options.mask) || options.mask < 0 || options.mask > 7) {
       throw new RangeError(`قناعٌ خارجَ 0…7: ${options.mask}`);
     }
-    return { ok: true, matrix: { version, size: grid.size, mask: options.mask, modules: build(options.mask) } };
+    return {
+      ok: true,
+      matrix: { version, size: grid.size, mask: options.mask, modules: build(options.mask) },
+    };
   }
 
   let best: { mask: number; modules: boolean[][]; score: number } | null = null;
@@ -402,7 +420,10 @@ export function encodeQrBytes(bytes: Uint8Array, options?: { readonly mask?: num
     if (best === null || score < best.score) best = { mask, modules, score };
   }
   const chosen = best as { mask: number; modules: boolean[][] };
-  return { ok: true, matrix: { version, size: grid.size, mask: chosen.mask, modules: chosen.modules } };
+  return {
+    ok: true,
+    matrix: { version, size: grid.size, mask: chosen.mask, modules: chosen.modules },
+  };
 }
 
 /** ترميزُ نصٍّ بترميزِ UTF-8 في وضعِ البايت. */

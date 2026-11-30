@@ -236,12 +236,13 @@ describe("RiderRoot — تبويباتُ الجذرِ", () => {
   const labels = {
     home: t("rider.tabs.home"),
     rides: t("rider.tabs.rides"),
-    support: t("rider.tabs.support"),
+    network: t("rider.tabs.network"),
     account: t("rider.tabs.account"),
   };
 
   it("يُخرِجُ أربعَ علاماتٍ بوسومِ القاموسِ ومعلمِ تنقّلٍ دلاليٍّ", () => {
-    expect(ROOT_TABS.rider).toEqual(["home", "rides", "support", "account"]);
+    // WR-62 (ADR 0325 · الخيارُ A): «شبكتي» ثالثُ التبويبات، والدعمُ أوّلُ بطاقةٍ في «حسابي».
+    expect(ROOT_TABS.rider).toEqual(["home", "rides", "network", "account"]);
     const html = renderToStaticMarkup(
       <RootTabBar
         surface="rider"
@@ -256,7 +257,8 @@ describe("RiderRoot — تبويباتُ الجذرِ", () => {
     expect(html.match(/aria-current="page"/g)).toHaveLength(1);
     expect(html).toContain(">Home<");
     expect(html).toContain(">My rides<");
-    expect(html).toContain(">Support<");
+    expect(html).toContain(">Network<");
+    expect(html).not.toContain(">Support<");
     expect(html).toContain(">Account<");
   });
 
@@ -285,19 +287,23 @@ describe("RiderRoot — تبويباتُ الجذرِ", () => {
     );
   });
 
-  it("اختيارُ rides/support/account يصلُ إلى وجهته القائمةِ ولا يضيفُ فعلًا وهميّاً", () => {
+  it("اختيارُ rides/network/account يصلُ إلى وجهته القائمةِ ولا يضيفُ فعلًا وهميّاً", () => {
     // UI-3 / PR 5 (ADR 0238): التبويبُ هوَ الحالُ — لا رايةٌ تُرفَعُ بجانبِه فتُخفي شريطَ التبويبات.
     expect(SOURCE).toContain(
       'const selectRootTab = (tab: RiderRootTab) => dispatchFlow({ type: "selectTab", tab });',
     );
     expect(SOURCE).toContain("switch (stack.tab) {");
     expect(SOURCE).toContain('case "rides":');
-    expect(SOURCE).toContain('case "support":');
+    expect(SOURCE).toContain('case "network":');
+    expect(SOURCE).not.toContain('case "support":');
     expect(SOURCE).toContain('case "account":');
     // `WR-51` (ADR 0313): «رحلاتي» و«حسابي» تبويبانِ فقط — لا يُكرَّرانِ زرَّينِ في الرئيسيّة.
     expect(SOURCE).not.toContain("onOpenHistory={");
     expect(SOURCE).not.toContain("onOpenAccount={");
-    expect(SOURCE).toContain('onOpenSupport={() => selectRootTab("support")}');
+    // WR-62: بطاقةُ الدعمِ في «حسابي» تفتحُ الدعمَ تدفّقًا فوقَه، واختصارُ المفضّلين يوجِّهُ إلى «شبكتي».
+    expect(SOURCE).toContain("onOpenSupport={() => setSupportOpen(true)}");
+    expect(SOURCE).toContain('onOpenFavorites={() => selectRootTab("network")}');
+    expect(SOURCE).not.toContain('selectRootTab("support")');
     expect(SOURCE).not.toContain("setBrowsed");
     expect(SOURCE).not.toContain("setAccount");
     expect(SOURCE).not.toContain("setSupport({ orderId: null })");
@@ -312,6 +318,8 @@ describe("RiderRoot — تبويباتُ الجذرِ", () => {
         "rider.tabs.navigation",
         "rider.tabs.rides",
         "rider.tabs.support",
+        "rider.tabs.network",
+        "rider.account.supportCard.title",
         "rider.quote.services.empty",
       ]) {
         expect(dictionary[key], `${key} @ ${language}`).toBeString();

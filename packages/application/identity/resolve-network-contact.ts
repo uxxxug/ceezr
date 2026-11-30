@@ -92,12 +92,19 @@ export function firstNameOf(fullName: string | null): string | null {
   return Array.from(first).slice(0, FIRST_NAME_MAX_LENGTH).join("");
 }
 
-function previewOf(candidate: NetworkContactCandidate, languageCode: string): NetworkContactPreview {
+function previewOf(
+  candidate: NetworkContactCandidate,
+  languageCode: string,
+): NetworkContactPreview {
   return {
     first_name: firstNameOf(candidate.fullName),
     role_badge: candidate.role,
     verification:
-      candidate.role === "driver" ? (candidate.driverVerified === true ? "verified" : "unverified") : null,
+      candidate.role === "driver"
+        ? candidate.driverVerified === true
+          ? "verified"
+          : "unverified"
+        : null,
     city: languageCode === "en" ? candidate.cityNameEn : candidate.cityNameAr,
   };
 }

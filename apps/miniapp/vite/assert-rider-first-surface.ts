@@ -60,6 +60,11 @@ export const RIDER_SHARED_VIEWS =
  */
 export const RIDER_DESTINATION = /\/src\/surfaces\/rider\/destination\//;
 
+/**
+ * WR-62 (ADR 0325): «شبكتي» للراكبِ — تبويبٌ مؤجَّلٌ في حزمةِ `wasla-network` بأنماطِه المعزولة، لا في السطحِ الأوّل.
+ */
+export const RIDER_NETWORK = /\/src\/surfaces\/rider\/network\//;
+
 export function isDeferredRiderModule(id: string): boolean {
   return (
     RIDER_DESTINATION.test(id) ||
@@ -67,7 +72,8 @@ export function isDeferredRiderModule(id: string): boolean {
     RIDER_ON_DEMAND.test(id) ||
     RIDER_HISTORY.test(id) ||
     RIDER_QUOTE.test(id) ||
-    RIDER_SHARED_VIEWS.test(id)
+    RIDER_SHARED_VIEWS.test(id) ||
+    RIDER_NETWORK.test(id)
   );
 }
 

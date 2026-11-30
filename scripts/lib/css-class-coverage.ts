@@ -177,6 +177,8 @@ export const STYLESHEETS: readonly string[] = [
   "apps/miniapp/src/styles/wasla-network/tokens.css",
   // WR-61 (FX-01): إصلاحاتُ شاشةِ مَهمّةِ السائقِ — امتدادُ كتلةِ `djb` خارجَ `global.css` القديم.
   "apps/miniapp/src/styles/driver-mission-fixes.css",
+  // WR-62 (ADR 0325): أنماطُ «شبكتي» المعزولةُ — كتلةُ `wn` وحدَها تحتَ `[data-wasla-network]`، في حزمةٍ مؤجَّلة.
+  "apps/miniapp/src/styles/wasla-network/network.css",
 ];
 
 /** جذورُ الشِّفرةِ التي تُصدِرُ أصنافاً. */
@@ -301,6 +303,13 @@ export const RETAINED_RULES: readonly RetainedRule[] = [
       "زرُّ «رجوع إلى الطلب» داخلَ البوّابة. زالَ مُصدِرُه في `WR-17` (2026-11-14) **بقرارِ المالك** «أقلُّ خطواتٍ بلا حذفِ أساس»: البوّابةُ التي كانت تحلُّ محلَّ النموذجِ بعدَ «أرسل الطلب» صارت كتلةً فوقَ زرِّ الإرسالِ، والزرُّ نفسُه (`.qt__submit`) هوَ الإقرار — فلا زرَّ تأكيدٍ ثانٍ ولا «رجوع» من بوّابةٍ لم تَعُد. والحذفُ ممنوعٌ (`ح-1`).",
     owner: "منفّذ المستودع",
     supersededBy: "WR-17 · `PrepayWarningNotice` و`.qt__submit` في `QuoteScreen.tsx`",
+  },
+  {
+    className: "app-frame__tab--earn",
+    reason:
+      "لونُ أيقونةِ تبويبِ «اربح معنا» الذهبيُّ في شريطِ السائق. زالَ مُصدِرُه في WR-62 **بقرارِ المالك** (الخيارُ A): صارَت التبويباتُ الأربعُ «العروض · المَهمّة · شبكتي · حسابي»، و«اربح معنا» قسمٌ داخلَ «شبكتي» بلا تبويبٍ يُلوَّن. والقاعدةُ في `global.css` الذي لا يُلمَسُ في هذا البند، والحذفُ ممنوعٌ (`ح-1`).",
+    owner: "منفّذ المستودع",
+    supersededBy: "WR-62 · ADR 0325 · `TAB_ACCENTS` الفارغُ في `shell/ScreenFrame.tsx`",
   },
 ];
 

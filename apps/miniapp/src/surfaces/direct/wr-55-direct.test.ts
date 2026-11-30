@@ -141,27 +141,28 @@ describe("WR-55 — «عملائي» في آلةِ السائق", () => {
     };
   }
 
-  it("إشعارٌ مباشرٌ ⇒ الغرفةُ مفتوحةً، والرجوعُ: عملائي ثمَّ حسابي — لا تيليجرام", () => {
+  // WR-62 (ADR 0325 · الخيارُ A): «عملائي» قسمٌ داخلَ «شبكتي»، فالرجوعُ من الغرفةِ إليها — لا تيليجرام.
+  it("إشعارٌ مباشرٌ ⇒ الغرفةُ مفتوحةً، والرجوعُ: «شبكتي» (وفيها عملائي) — لا تيليجرام", () => {
     const h = harness(initialDriverFlow({ kind: "direct", threadId: THREAD }));
     expect(h.view).toEqual({
       screen: "flow",
       flow: { kind: "client", threadId: THREAD, openChat: true },
     });
     h.go.back();
-    expect(h.view).toEqual({ screen: "flow", flow: { kind: "clients" } });
-    h.go.back();
-    expect(h.view).toEqual({ screen: "root", tab: "account" });
+    expect(h.view).toEqual({ screen: "root", tab: "network" });
   });
 
-  it("من «عملائي» تُفتَحُ غرفةُ عميلٍ بلا فتحٍ تلقائيٍّ للمحادثة", () => {
+  it("من «عملائي» (في «شبكتي») تُفتَحُ غرفةُ عميلٍ بلا فتحٍ تلقائيٍّ للمحادثة", () => {
     const h = harness(initialDriverFlow({ kind: "account" }));
     h.go.openClients();
-    expect(h.view).toEqual({ screen: "flow", flow: { kind: "clients" } });
+    expect(h.view).toEqual({ screen: "root", tab: "network" });
     h.go.openClient(THREAD);
     expect(h.view).toEqual({
       screen: "flow",
       flow: { kind: "client", threadId: THREAD, openChat: false },
     });
+    h.go.back();
+    expect(h.view).toEqual({ screen: "root", tab: "network" });
   });
 
   it("فتحُ غرفةِ عميلٍ من غيرِ «عملائي» مرفوض (لا قفزَ إلى غرفةٍ من شاشةٍ أخرى)", () => {

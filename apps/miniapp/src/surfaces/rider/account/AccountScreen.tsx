@@ -95,6 +95,7 @@ export function AccountScreen(props: AccountScreenProps) {
     onOpenSocial,
     emergencyContact,
     placesApi,
+    onOpenSupport,
     ...rights
   } = props;
   const language = props.language;
@@ -103,6 +104,21 @@ export function AccountScreen(props: AccountScreenProps) {
     <AccountRights
       {...rights}
       view={riderAccountView}
+      // WR-62 (ADR 0325): «الدعم والمفقودات» أوّلُ بطاقةٍ في «حسابي» بعدَ خروجِ الدعمِ من التبويبات —
+      // تفتحُ شاشةَ الدعمِ فوقَه، ولا يُكرَّرُ رابطُه في قائمةِ الروابطِ تحتَها.
+      lead={
+        onOpenSupport === undefined ? undefined : (
+          <nav className="ac__links" aria-label={t("rider.account.supportCard.title")}>
+            <button type="button" className="ac__link ac__support" onClick={onOpenSupport}>
+              <span className="ac__link-icon">
+                <Glyph name="support" />
+              </span>
+              <span className="ac__link-label">{t("rider.account.supportCard.title")}</span>
+              <IconChevron className="ac__link-chevron" />
+            </button>
+          </nav>
+        )
+      }
       // مدخلُ الاستغاثةِ (`PD-020` · `ADR 0159`) — يُمرَّرُ عقدةً لا يُنشَرُ
       // إلى الشاشةِ المشتركةِ علمُ الراكبِ: الدورُ يُقرَّرُ هنا لا ههناك.
       header={

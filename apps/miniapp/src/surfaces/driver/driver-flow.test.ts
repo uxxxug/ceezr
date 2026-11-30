@@ -52,7 +52,9 @@ describe("D0 — الحالُ الأولى من هدفِ الهبوطِ (ADR 021
     [{ kind: "offer", offerId: OFFER }, "offers", "offer"],
     [{ kind: "job" }, "job", null],
     [{ kind: "activity" }, "account", "activity"],
-    [{ kind: "referrals" }, "earn", null],
+    // WR-62 (ADR 0325 · الخيارُ A): «اربح معنا» و«عملائي» قسمانِ في «شبكتي» — الروابطُ القديمةُ تهبطُ عليها.
+    [{ kind: "referrals" }, "network", null],
+    [{ kind: "clients" }, "network", null],
     [{ kind: "account" }, "account", null],
     [{ kind: "summary", orderId: ORDER }, "job", "summary"],
     [{ kind: "documents" }, "offers", "documents"],
@@ -153,7 +155,7 @@ describe("D4→D6 — المَهمّةُ واكتمالُها", () => {
   it("D0: بثُّ الموقعِ جزءُ الهيكل — في جذرَي العروضِ والمَهمّةِ وحدَهما", () => {
     expect(broadcastsLocation({ screen: "root", tab: "offers" })).toBe(true);
     expect(broadcastsLocation({ screen: "root", tab: "job" })).toBe(true);
-    expect(broadcastsLocation({ screen: "root", tab: "earn" })).toBe(false);
+    expect(broadcastsLocation({ screen: "root", tab: "network" })).toBe(false);
     expect(broadcastsLocation({ screen: "root", tab: "account" })).toBe(false);
     expect(broadcastsLocation({ screen: "flow", flow: { kind: "offer", offerId: OFFER } })).toBe(
       false,
@@ -222,12 +224,12 @@ describe("التبويبُ والمكدّس (§6 · UI-2)", () => {
     const h = harness();
     h.go.openSupport();
     h.go.openDeductionTrace();
-    h.go.selectTab("earn");
-    expect(h.view).toEqual({ screen: "root", tab: "earn" });
+    h.go.selectTab("network");
+    expect(h.view).toEqual({ screen: "root", tab: "network" });
     expect(h.state.stack).toHaveLength(0);
     h.go.openVehicle();
-    h.go.selectTab("earn");
-    expect(h.view).toEqual({ screen: "root", tab: "earn" });
+    h.go.selectTab("network");
+    expect(h.view).toEqual({ screen: "root", tab: "network" });
   });
 
   it("إعادةُ اختيارِ التبويبِ النشطِ على جذرِه لا تُغيّرُ المرجع", () => {

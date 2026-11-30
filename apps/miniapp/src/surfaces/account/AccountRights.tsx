@@ -68,6 +68,11 @@ export interface AccountRightsProps {
    * خارجَ إطارِها، وسطحُ السائقِ لا يُمرِّرُ شيئاً فلا يتغيَّرُ شيءٌ.
    */
   readonly header?: ReactNode | undefined;
+  /**
+   * WR-62 (ADR 0325): عقدةٌ تُرسَمُ **أوّلَ الشاشةِ** قبلَ روابطِها — سطحُ الراكبِ يضعُ فيها بطاقةَ «الدعم
+   * والمفقودات» بعدَ أن خرجَ الدعمُ من التبويبات. غيابُها لا يُغيِّرُ شيئاً (السائقُ لا يُمرِّرُها).
+   */
+  readonly lead?: ReactNode | undefined;
   readonly exportData?: () => Promise<DataExportResponse>;
   readonly erase?: (input: {
     readonly confirmation: string;
@@ -148,6 +153,7 @@ export function AccountRights({
   onOpenSupport,
   onOpenPrivacy,
   header,
+  lead,
   exportData = requestDataExport,
   erase = requestErasure,
   saveFile = saveViaBrowser,
@@ -276,6 +282,8 @@ export function AccountRights({
           {t(`${k}title`)}
         </h1>
       ) : null}
+
+      {lead}
 
       <nav className="ac__links">
         {onBack !== undefined && (

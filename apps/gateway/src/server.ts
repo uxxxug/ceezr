@@ -69,11 +69,6 @@ import {
   type EmergencyContactRouteDependencies,
 } from "./routes/me-emergency-contact.ts";
 import {
-  createNetworkResolveRoutes,
-  type NetworkResolveRouteDependencies,
-} from "./routes/network-resolve.ts";
-import { createWaslaCardRoutes, type WaslaCardRouteDependencies } from "./routes/wasla-card.ts";
-import {
   createNotificationPrefsRoutes,
   type NotificationPrefsRouteDependencies,
 } from "./routes/me-notification-prefs.ts";
@@ -86,6 +81,10 @@ import {
   createNegotiationRoutes,
   type NegotiationRouteDependencies,
 } from "./routes/negotiations.ts";
+import {
+  createNetworkResolveRoutes,
+  type NetworkResolveRouteDependencies,
+} from "./routes/network-resolve.ts";
 import {
   createNotificationRoutes,
   type NotificationsDependencies,
@@ -122,6 +121,7 @@ import {
   createTelegramWebhookRoutes,
   type WebhookDependencies,
 } from "./routes/telegram-webhook.ts";
+import { createWaslaCardRoutes, type WaslaCardRouteDependencies } from "./routes/wasla-card.ts";
 
 export interface ServerDependencies {
   readonly health: HealthDependencies;

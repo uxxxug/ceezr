@@ -183,8 +183,9 @@ describe("D8–D13 — ملفُّ العملِ والحسابُ والدعم", (
     expect(caseBlock("activity")).toContain("<ActivityScreen");
   });
 
-  it("WR-46: تبويبُ «اربح معنا» يرسمُ شاشةَ الإحالاتِ نفسَها", () => {
-    expect(caseBlock("earn")).toContain("<ReferralsScreen");
+  it("WR-46 · WR-62: «اربح معنا» قسمٌ في تبويبِ «شبكتي» يرسمُ شاشةَ الإحالاتِ نفسَها", () => {
+    expect(caseBlock("network")).toContain("<DriverNetworkScreen");
+    expect(read("./network/DriverNetworkScreen.tsx")).toContain("<ReferralsScreen");
   });
 
   it("D11: الاشتراكُ تدفّقٌ ومعه لوحُ الفاتورة", () => {
