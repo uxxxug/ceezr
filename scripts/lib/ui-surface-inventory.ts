@@ -53,6 +53,8 @@ export const SURFACE_INVENTORY: readonly SurfaceGroup[] = [
       "quote/QuoteScreen.tsx",
       // WR-33: بوابةُ تنبيهِ التحويلاتِ المسبقةِ — داخلَ شاشةِ الطلبِ قبلَ الإرسال.
       "quote/PrepayWarningGate.tsx",
+      // WR-65 (ADR 0327): «اطلب من دائرتي أولًا» — خيارٌ داخلَ نموذجِ الطلبِ (الشاشة 06).
+      "quote/CircleFirstOption.tsx",
       "search/SearchScreen.tsx",
       // WR-09 (ADR 0266): بطاقةُ المرشَّحِ — داخلَ البحثِ والرحلةِ النشطة.
       "search/RideCandidateCard.tsx",

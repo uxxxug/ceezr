@@ -687,6 +687,9 @@ export function createSearchingOrderFinder(sql: Sql): SearchingOrderFinder {
              and o.assigned_driver_id is null
              -- WR-09: لا جولةَ جديدةَ والراكبُ يقرّرُ في مرشَّحٍ حيّ.
              and (o.candidate_expires_at is null or o.candidate_expires_at <= now())
+             -- WR-65 (ADR 0327): لا جولةَ عامّةَ وأولويّةُ الدائرةِ (الجولة 0) قائمة — العمودُ في
+             -- الصفِّ نفسِه فلا قراءةَ إضافيّة، وopen_offer_round يحرسُ الشرطَ نفسَه ذرّيًّا.
+             and (o.circle_priority_until is null or o.circle_priority_until <= now())
              -- النافذة العادلة (LOAD-01 · 2026-10-17): حين يمرر المستدعي حد الدورات
              -- الأقصى — قراءة من إعدادات المدينة في المجال لا قيمة هنا — تُقدَّم
              -- الطلبات غير المستنفدة بالأقدم أولا، والمستنفدة (الدورة >= الحد) لا

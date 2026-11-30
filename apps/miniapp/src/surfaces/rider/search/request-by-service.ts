@@ -50,6 +50,8 @@ export interface ServiceRequestInput {
    * يرفضُ الإنشاءَ بدونه (`PREPAY_WARNING_ACK_REQUIRED`).
    */
   readonly prepayWarningAck?: string;
+  /** `WR-65` — «اطلب من دائرتي أولًا» للنقلِ وحدَه؛ التوصيلُ لا يحملُه. */
+  readonly circleFirst?: true;
 }
 
 /**

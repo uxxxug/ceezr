@@ -1715,6 +1715,25 @@ export const ROUTE_POLICIES: readonly RoutePolicy[] = [
 
   {
     method: "GET",
+    path: "/v1/network/circle-first",
+    file: "apps/gateway/src/routes/trust-network.ts",
+    exposure: "مُصادَقٌ بجلسةٍ",
+    limits: [
+      {
+        limit: 120,
+        windowSeconds: 3600,
+        keyDimension: "جلسةٌ موقَّعةٌ منّا",
+        wiredIn:
+          'apps/gateway/src/index.ts:limiterFor("GET", "/v1/network/circle-first", "جلسةٌ موقَّعةٌ منّا")',
+        rationale:
+          "العدُّ الحيُّ لسائقي الدائرةِ في الشاشة 06 (WR-65): يُقرأُ عندَ فتحِ شاشةِ الطلبِ وتبديلِ الخدمة، ومئةٌ وعشرونَ في الساعةِ كقراءةِ «شبكتي» تسعُ جلسةً نشطةً وتمنعُ الاستطلاعَ الآليَّ لتوافرِ سائقينَ بعينِهم. والجوابُ عددٌ لا هويّةٌ فلا بابَ تعدادٍ لأشخاص.",
+      },
+    ],
+    exemption: null,
+  },
+
+  {
+    method: "GET",
     path: "/v1/me/operating-city",
     file: "apps/gateway/src/routes/me-operating-city.ts",
     exposure: "مُصادَقٌ بجلسةٍ",
@@ -2403,9 +2422,11 @@ export const ROUTE_POLICIES: readonly RoutePolicy[] = [
  * 200 → 204 و21 → 25 في 2026-12-01 (WR-64، ADR 0326): `GET /v1/network/overview` و
  *   `POST /v1/network/people` و`GET /v1/network/circles/:circleId` و`POST /v1/network/commands` —
  *   مُصادَقةٌ بجلسةٍ ومحدودةٌ بالمستخدمِ، والبطاقةُ بالعنوانِ أيضًا. وحصصُ الدوائرِ اليوميّةُ في القاعدة.
+ * 204 → 205 و25 → 26 في 2026-11-30 (WR-65، ADR 0327): `GET /v1/network/circle-first` — العدُّ
+ *   الحيُّ لسائقي الدائرةِ في الشاشة 06، مُصادَقٌ بجلسةٍ ومحدودٌ بالمستخدم.
  */
-export const ROUTE_POLICY_COUNT = 204;
-export const LIMITED_ROUTE_COUNT = 25;
+export const ROUTE_POLICY_COUNT = 205;
+export const LIMITED_ROUTE_COUNT = 26;
 /** 4 → 5 في 2026-10-18 (ADR 0287): `/internal/realtime/rider-trip-signal` بسرٍّ مشتركٍ كأختِه.
  *  5 → 6 في 2026-10-30: `/internal/realtime/chat-signal` بسرٍّ مشتركٍ كأختَيه. */
 export const EXEMPT_ROUTE_COUNT = 6;

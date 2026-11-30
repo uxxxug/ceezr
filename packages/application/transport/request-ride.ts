@@ -259,6 +259,8 @@ export async function requestRide(
     // `WR-33` — يُمرَّرُ كما هو أو `null`؛ الحكمُ فيه لحارسِ المنفذِ `requirePrepayWarningAck`
     // لا ههنا، كي يقعَ الحكمُ نفسُه على مسارِ البوتِ الذي لا يمرُّ بهذه الدالّة.
     prepayWarningAck: typeof body.prepayWarningAck === "string" ? body.prepayWarningAck : null,
+    // `WR-65` — `true` حرفيًّا وحدَه يفعّلُ الخيار، وغيابُه لا يُضيفُ حقلًا (النداءُ القديمُ حرفًا).
+    ...(body.circleFirst === true ? { circleFirst: true } : {}),
   });
   if (!created.ok) return err(rideStoreErrorFrom(created.error));
 

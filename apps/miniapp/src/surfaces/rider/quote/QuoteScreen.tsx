@@ -89,6 +89,8 @@ import { type DeviceFixResult, readFreshDeviceFix } from "../destination/device-
 import { quoteGuideStep } from "../guide-steps.ts";
 import { newIdempotencyKey, scheduledMomentText } from "../search/search-view.ts";
 import { SosEntry } from "../sos/SosEntry.tsx";
+import { CircleFirstOption } from "./CircleFirstOption.tsx";
+import { type CircleFirstReader, readCircleFirstViaApi } from "./circle-first-api.ts";
 import { PrepayWarningNotice } from "./PrepayWarningGate.tsx";
 import { type QuoteRideResponse, quoteRide as quoteViaApi } from "./quote-api.ts";
 import {
@@ -177,7 +179,11 @@ export interface QuoteScreenProps {
      * الشاشةِ إلّا من زرِّ الإرسالِ الموسومِ «فهمت — أرسل الطلب» تحتَ `PrepayWarningNotice`.
      */
     readonly prepayWarningAck: string;
+    /** `WR-65` — «اطلب من دائرتي أولًا»: يحضرُ `true` وحدَه، وغيابُه المسارُ العاديُّ حرفًا. */
+    readonly circleFirst?: true;
   }) => void;
+  /** `WR-65` — قارئُ العدِّ الحيِّ لسائقي الدائرة؛ يُحقَنُ في الاختبار. */
+  readonly readCircleFirst?: CircleFirstReader;
   readonly initialLanguage?: MiniAppLanguage;
 }
 
@@ -257,6 +263,7 @@ export function QuoteScreen({
   onEditDestination,
   onPickupConfirmed,
   initialLanguage = MINIAPP_DEFAULT_LANGUAGE,
+  readCircleFirst = readCircleFirstViaApi,
 }: QuoteScreenProps) {
   const [language] = useState<MiniAppLanguage>(initialLanguage);
   const [state, setState] = useState<QuoteState>({ kind: "pickup_required" });
@@ -282,6 +289,7 @@ export function QuoteScreen({
   const [offerError, setOfferError] = useState<"required" | "invalid" | null>(null);
   // `WR-05` — لا افتراضَ لمبلغٍ: البدءُ «بلا سعر» حتّى يختارَ الراكبُ غيرَه بنفسِه.
   const [offerMode, setOfferMode] = useState<QuoteOfferMode>("open");
+  const [circleFirst, setCircleFirst] = useState(false);
   /** خطأُ تحقُّقِ وصفِ الطردِ — يُعرَضُ عندَ الضغطِ على «اطلُبْ» للتوصيلِ. */
   const [parcelError, setParcelError] = useState<string | null>(null);
   const [notesTooLong, setNotesTooLong] = useState(false);
@@ -481,6 +489,7 @@ export function QuoteScreen({
         onBack={onBack}
         onEditDestination={onEditDestination}
         onRequest={onRequest}
+        circleFirst={{ checked: circleFirst, set: setCircleFirst, read: readCircleFirst }}
         form={{
           sentRef,
           sending,
@@ -591,6 +600,12 @@ export interface RequestFormProps {
   readonly onEditDestination?: (() => void) | undefined;
   readonly onRequest?: QuoteScreenProps["onRequest"];
   readonly form: RequestFormModel;
+  /** `WR-65` — غيابُه (الاختباراتُ القديمة) لا يرسمُ الخيارَ ولا يغيّرُ النيّة. */
+  readonly circleFirst?: {
+    readonly checked: boolean;
+    readonly set: (value: boolean) => void;
+    readonly read: CircleFirstReader;
+  };
 }
 
 /**
@@ -611,6 +626,7 @@ export function RequestForm({
   onEditDestination,
   onRequest,
   form,
+  circleFirst,
 }: RequestFormProps) {
   const t = miniAppTranslator(language);
   /**
@@ -663,7 +679,7 @@ export function RequestForm({
     if (sent.current) return;
     if (chosen === null || chosenCard === null || !chosenCard.available) return;
     if (onRequest === undefined || manualPickup === null) return;
-    const verdict = judgeRequestForm({
+    const judged = judgeRequestForm({
       service: chosen,
       origin,
       destination: {
@@ -687,6 +703,12 @@ export function RequestForm({
       // مفتاحٌ واحدٌ لهذه النيّةِ، ويُعادُ في كلِّ محاولةٍ (`ARCH-006`) — وفي كلِّ ضغطةٍ (`WR-51`).
       idempotencyKey: form.idempotencyKey ?? newIdempotencyKey,
     });
+    // `WR-65` (ADR 0327) — «اطلب من دائرتي أولًا» للنقلِ وحدَه، و`true` حرفيًّا وحدَه يُضافُ للنيّة؛
+    // وغيابُه يتركُ النيّةَ كما كانت حرفًا (المسارُ العاديُّ بلا حقلٍ زائد).
+    const verdict =
+      judged.ok && circleFirst?.checked === true && chosen === "transport"
+        ? { ...judged, intent: { ...judged.intent, circleFirst: true as const } }
+        : judged;
     setParcelError(verdict.ok || verdict.field !== "parcel" ? null : verdict.errorKey);
     setNotesTooLong(!verdict.ok && verdict.field === "notes");
     setOfferError(verdict.ok || verdict.field !== "offer" ? null : verdict.error);
@@ -888,6 +910,15 @@ export function RequestForm({
               </p>
             )}
             <p className="qt__notes-hint">{t(OFFER_MODE_HINT[offerMode])}</p>
+            {circleFirst !== undefined && chosen === "transport" && (
+              // `WR-65` (ADR 0327) — الشاشة 06: عددٌ حيٌّ صادقٌ من الخادم، ومهلةٌ ثابتةٌ منه.
+              <CircleFirstOption
+                language={language}
+                checked={circleFirst.checked}
+                onChange={circleFirst.set}
+                read={circleFirst.read}
+              />
+            )}
             {offerMode === "open" && (
               // `WR-51` (ADR 0313) — «بدون سعر» لا يعني «بلا مقابل»: لا تبدأ الرحلةُ قبلَ أن يتفقَ الطرفان.
               <p className="qt__open-agreement" role="note">

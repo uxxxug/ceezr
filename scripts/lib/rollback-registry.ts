@@ -1797,6 +1797,17 @@ export const ROLLBACK_DECLARATIONS: readonly RollbackDeclaration[] = [
     criticalPath: "الهويةُ والجلسةُ والصلاحيات",
     documentedIn: null,
   },
+  {
+    migration: "20261202120000_wr_65_circle_first_priority.sql",
+    change: "revoke_function:open_offer_round(4)",
+    why: "الهجرةُ `20261202120000` (`WR-65` · ADR 0327) تُعيدُ تعريفَ `open_offer_round` بـ`create or replace` لتزيدَ **شرطًا واحدًا** على القفلِ الذرّيّ: لا جولةَ عامّةَ ما دامَ `orders.circle_priority_until` في المستقبل؛ وباقي الجسمِ — الأهليّةُ ونصيبُ الجولةِ ومدّةُ العرضِ وصفُّ الصادرِ ومعرّفاتُ العروضِ — منسوخٌ حرفًا ولم يُمَسَّ. والسحبُ بعدَه **إعادةُ قفلِ السطحِ كما كانَ لا تضييقٌ جديدٌ**: الدالّةُ لـ`service_role` وحدَه قبلَ التغييرِ وبعدَه. **والعودةُ بالكودِ وحدَه تكفي**: التوقيعُ ومفاتيحُ الجوابِ ذاتُها، والعمودُ الجديدُ قابلٌ للفراغِ ولا تقرؤه النسخةُ السابقة. **وأثرُ العودةِ يُقالُ لا يُضمَرُ**: طلبٌ في نافذةِ أولويّتِه قد تُفتحُ له جولةٌ عامّةٌ قبلَ العشرين ثانية — تبكيرٌ للسوقِ العامِّ لا فقدُ بيانات.",
+    breaksPreviousRelease: false,
+    rollbackPath: "code-only",
+    coupledDeploy: false,
+    owner: "منفّذ المستودع",
+    criticalPath: "دورةُ الرحلةِ والإسناد",
+    documentedIn: null,
+  },
 ];
 
 /**
