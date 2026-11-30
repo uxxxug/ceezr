@@ -15,6 +15,7 @@
     "apps/gateway/src/routes/network-resolve.ts",
     "apps/gateway/src/routes/wasla-card.ts",
     "apps/gateway/src/server.ts",
+    "apps/miniapp/src/routing/RoleRouter.tsx",
     "apps/miniapp/src/shell/ScreenFrame.tsx",
     "apps/miniapp/src/shell/root-tabs.ts",
     "apps/miniapp/src/shell/shell-navigation.test.tsx",

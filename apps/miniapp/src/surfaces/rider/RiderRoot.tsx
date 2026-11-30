@@ -288,6 +288,7 @@ function RiderRootScreens({
   language,
   onLanguageChanged,
   entry,
+  waslaCode = null,
   onGuideDone,
 }: LanguageSurfaceProps & { readonly onGuideDone: () => void }) {
   const [proceeded, setProceeded] = useState(false);
@@ -961,6 +962,7 @@ function RiderRootScreens({
           <Deferred>
             <NetworkRootScreen
               language={language}
+              waslaCode={waslaCode}
               onOpenFavorite={(threadId) =>
                 setFavorites({ threadId, seed: null, openChat: false, direct: true })
               }

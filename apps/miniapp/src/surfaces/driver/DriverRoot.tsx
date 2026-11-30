@@ -156,7 +156,12 @@ export default function DriverRoot(props: LanguageSurfaceProps) {
   );
 }
 
-export function DriverSurface({ language, onLanguageChanged, entry }: LanguageSurfaceProps) {
+export function DriverSurface({
+  language,
+  onLanguageChanged,
+  entry,
+  waslaCode = null,
+}: LanguageSurfaceProps) {
   // D0 · `ADR 0213`: هدفُ الهبوطِ يحدّدُ الحالَ الأولى وحدَها، وما بعدَها ملاحةُ السائق.
   const [entryView] = useState(() => driverEntryView(entry));
   const [flow, dispatch] = useReducer(driverFlowReducer, entryView, initialDriverFlow);
@@ -266,6 +271,7 @@ export function DriverSurface({ language, onLanguageChanged, entry }: LanguageSu
           <Suspense fallback={<Skeleton />}>
             <DriverNetworkScreen
               language={language}
+              waslaCode={waslaCode}
               onOpenClient={go.openClient}
               focus={
                 entryView.kind === "referrals"

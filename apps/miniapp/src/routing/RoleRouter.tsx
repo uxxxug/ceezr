@@ -77,6 +77,11 @@ export interface LanguageSurfaceProps {
    * `GET /v1/me` كما في الإقلاعِ — لا يُفترَضُ الدورُ الجديدُ في العميلِ (`F1-05`).
    */
   readonly onAccountChanged?: () => void;
+  /**
+   * `WR-62` (ADR 0325): معرّفُ وصلةَ من ردِّ `GET /v1/me` نفسِه الذي قرأَ الدورَ — بعدَ نجاحِ
+   * المصادقةِ وحدَه، وفي الذاكرةِ فقط (لا جلسةَ ولا تخزين). تعرضُه «بطاقةُ وصلة» حينَ يغيبُ QR.
+   */
+  readonly waslaCode?: string | null;
 }
 
 /**
@@ -90,12 +95,21 @@ const SURFACE_LOADERS: SurfaceLoaders<SurfaceModule> = {
   onboarding: () => import("../surfaces/onboarding/OnboardingRoot.tsx"),
 };
 
+/**
+ * `WR-62`: معرّفُ وصلةَ الذي يُمرَّرُ إلى السطح — من مشاهدٍ مصادَقٍ وحدَه (`kind: "viewer"`)،
+ * وما سواه `null`. دالّةٌ صافيةٌ تُختبَرُ بلا DOM.
+ */
+export function surfaceWaslaCode(view: ViewerView): string | null {
+  return view.kind === "viewer" ? (view.network?.waslaCode ?? null) : null;
+}
+
 type RouterState =
   | { readonly kind: "resolving" }
   | {
       readonly kind: "surface";
       readonly Component: ComponentType<LanguageSurfaceProps>;
       readonly surface: LoadableSurface;
+      readonly waslaCode?: string | null;
     }
   | { readonly kind: "screen"; readonly screen: ScreenState };
 
@@ -230,7 +244,12 @@ export function RoleRouter({ fetchViewer, onReauth }: RoleRouterProps) {
       setState({ kind: "screen", screen: { kind: "surface_failed" } });
       return;
     }
-    setState({ kind: "surface", Component: outcome.module.default, surface: outcome.loaded });
+    setState({
+      kind: "surface",
+      Component: outcome.module.default,
+      surface: outcome.loaded,
+      waslaCode: surfaceWaslaCode(view),
+    });
   }, [fetchViewer, entryTarget]);
 
   useEffect(() => {
@@ -276,7 +295,7 @@ export function RoleRouter({ fetchViewer, onReauth }: RoleRouterProps) {
     );
   }
 
-  const { Component } = state;
+  const { Component, waslaCode } = state;
   return (
     <ErrorBoundary label="surface" onReset={retry}>
       <Component
@@ -284,6 +303,7 @@ export function RoleRouter({ fetchViewer, onReauth }: RoleRouterProps) {
         onLanguageChanged={changeLanguage}
         entry={entryTarget}
         onAccountChanged={retry}
+        waslaCode={waslaCode ?? null}
       />
     </ErrorBoundary>
   );

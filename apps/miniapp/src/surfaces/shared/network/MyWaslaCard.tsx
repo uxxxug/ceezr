@@ -6,8 +6,11 @@
  * يُستخدم من: `rider/network/NetworkRootScreen.tsx` و`driver/network/DriverNetworkScreen.tsx`.
  *
  * - **QR يُرسَمُ عنصرَ `<svg><path>` في React** من `qrPathData` — لا `innerHTML` ولا صورةٌ بعيدة.
- * - `503 WASLA_QR_UNAVAILABLE` ⇒ لوحُ QR **مخفيٌّ** ورسالةٌ صريحة؛ لا QR فارغٌ ولا وهميّ. والرمزُ
- *   النصّيُّ لا يُعرَضُ حينئذٍ لأنَّ الخادمَ لا يُرسِله في هذا الردّ (الحكمُ قبلَ أيِّ قراءة).
+ * - `503 WASLA_QR_UNAVAILABLE` ⇒ لوحُ QR **مخفيٌّ** ورسالةٌ صريحة؛ لا QR فارغٌ ولا وهميّ. ويبقى
+ *   الرمزُ النصّيُّ ظاهرًا قابلًا للنسخ (عقدُ ADR 0325) من حالةِ المشاهدِ المحمَّلةِ بعدَ المصادقة
+ *   (`ViewerView.network.waslaCode` من `GET /v1/me` في الموجّه) — بلا طلبٍ جديدٍ ولا تخزين —
+ *   ويُخفى زرُّ التدويرِ لأنَّ التدويرَ بلا سرٍّ يُرفَضُ بـ503 نفسِه. وإن غابَ الرمزُ من حالةِ
+ *   المشاهدِ أيضًا فالرسالةُ وحدَها — لا رمزَ مختلَقًا.
  * - `429` على التدوير ⇒ رسالةٌ مهذّبةٌ والبطاقةُ القائمةُ باقيةٌ كما هي.
  */
 
@@ -32,18 +35,67 @@ import {
   type WaslaCard,
 } from "./network-api.ts";
 
+type CardApi = Pick<NetworkApi, "read" | "rotate">;
+
 export interface MyWaslaCardProps {
   readonly language?: MiniAppLanguage;
+  /**
+   * معرّفُ وصلةَ من حالةِ المشاهدِ المحمَّلة (`ViewerView.network.waslaCode`) — يمرُّ من
+   * الموجّهِ بعدَ نجاحِ المصادقة، ويُعرَضُ وحدَه عندَ `503 WASLA_QR_UNAVAILABLE`.
+   */
+  readonly waslaCode?: string | null;
   /** للاختبار — الافتراضُ العقودُ القائمة. */
-  readonly api?: Pick<NetworkApi, "read" | "rotate">;
+  readonly api?: CardApi;
 }
 
-type CardState =
+export type CardState =
   | { readonly kind: "loading" }
   | { readonly kind: "failed"; readonly failure: NetworkFailure }
+  /** `503 WASLA_QR_UNAVAILABLE`: الرمزُ النصّيُّ وحدَه — بلا QR ولا تدوير. */
+  | { readonly kind: "code_only"; readonly waslaCode: string }
   | { readonly kind: "ready"; readonly card: WaslaCard };
 
-type RotateState = "idle" | "confirming" | "rotating" | "rotated" | "rate_limited" | "failed";
+export type RotateState =
+  | "idle"
+  | "confirming"
+  | "rotating"
+  | "rotated"
+  | "rate_limited"
+  | "failed";
+
+/**
+ * حالةُ البطاقةِ بعدَ قراءتِها: `503 WASLA_QR_UNAVAILABLE` ⇒ `code_only` بمعرّفِ المشاهدِ المحمَّل
+ * إن وُجد، وإلّا الرسالةُ وحدَها. نداءٌ واحدٌ فقط (`read`) — لا قراءةَ لـ`/v1/me` هنا.
+ */
+export async function loadWaslaCardState(
+  api: Pick<CardApi, "read">,
+  viewerCode: string | null,
+): Promise<CardState> {
+  const result = await api.read();
+  if (result.ok) return { kind: "ready", card: result.value };
+  if (result.failure !== "qr_unavailable") return { kind: "failed", failure: result.failure };
+  return codeOnlyOr(viewerCode);
+}
+
+function codeOnlyOr(code: string | null): CardState {
+  return code === null
+    ? { kind: "failed", failure: "qr_unavailable" }
+    : { kind: "code_only", waslaCode: code };
+}
+
+/** نسخُ الرمزِ النصّيّ؛ يَعِدُ بالانتهاءِ نجحَ النسخُ أم لم يتوفّرِ الحافظ (لا يرمي). */
+export function copyWaslaCode(
+  code: string,
+  clipboard: Pick<Clipboard, "writeText"> | undefined = typeof navigator === "undefined"
+    ? undefined
+    : navigator.clipboard,
+): Promise<void> {
+  if (clipboard?.writeText === undefined) return Promise.resolve();
+  return clipboard.writeText(code).then(
+    () => undefined,
+    () => undefined,
+  );
+}
 
 /** QR من الرمزِ الموقَّع؛ `null` إن تعذّرَ ترميزُه (رمزٌ أطولُ من الإصدار 10) فلا يُرسَمُ شيءٌ وهميّ. */
 export function waslaQrPicture(
@@ -66,10 +118,9 @@ function formatDate(iso: string, language: MiniAppLanguage): string | null {
 
 export function MyWaslaCard({
   language = MINIAPP_DEFAULT_LANGUAGE,
+  waslaCode: viewerCode = null,
   api = NETWORK_API,
 }: MyWaslaCardProps) {
-  const t = miniAppTranslator(language);
-  const titleId = useId();
   const [state, setState] = useState<CardState>({ kind: "loading" });
   const [rotate, setRotate] = useState<RotateState>("idle");
   const [copied, setCopied] = useState(false);
@@ -83,38 +134,27 @@ export function MyWaslaCard({
 
   const load = useCallback(() => {
     setState({ kind: "loading" });
-    void api.read().then((result) => {
-      if (!mounted.current) return;
-      setState(
-        result.ok
-          ? { kind: "ready", card: result.value }
-          : { kind: "failed", failure: result.failure },
-      );
+    void loadWaslaCardState(api, viewerCode).then((next) => {
+      if (mounted.current) setState(next);
     });
-  }, [api]);
+  }, [api, viewerCode]);
 
   useEffect(() => {
     load();
   }, [load]);
 
-  const card = state.kind === "ready" ? state.card : null;
-  const picture = useMemo(() => (card === null ? null : waslaQrPicture(card.qrToken)), [card]);
+  const code = waslaCodeOf(state);
 
   const copy = useCallback(() => {
-    if (card === null) return;
-    const done = () => {
+    if (code === null) return;
+    void copyWaslaCode(code).then(() => {
       if (!mounted.current) return;
       setCopied(true);
       window.setTimeout(() => {
         if (mounted.current) setCopied(false);
       }, 1600);
-    };
-    if (typeof navigator !== "undefined" && navigator.clipboard?.writeText !== undefined) {
-      navigator.clipboard.writeText(card.waslaCode).then(done, done);
-      return;
-    }
-    done();
-  }, [card]);
+    });
+  }, [code]);
 
   const confirmRotate = useCallback(() => {
     setRotate("rotating");
@@ -126,13 +166,64 @@ export function MyWaslaCard({
         return;
       }
       if (result.failure === "qr_unavailable") {
-        setState({ kind: "failed", failure: "qr_unavailable" });
+        // السرُّ غابَ بينَ القراءةِ والتدوير: يبقى الرمزُ المعروضُ ويُخفى QR والتدوير.
+        setState((current) => codeOnlyOr(waslaCodeOf(current) ?? viewerCode));
         setRotate("idle");
         return;
       }
       setRotate(result.failure === "rate_limited" ? "rate_limited" : "failed");
     });
-  }, [api]);
+  }, [api, viewerCode]);
+
+  return (
+    <MyWaslaCardView
+      language={language}
+      state={state}
+      rotate={rotate}
+      copied={copied}
+      onRetry={load}
+      onCopy={copy}
+      onRotateAsk={() => setRotate("confirming")}
+      onRotateConfirm={confirmRotate}
+      onRotateCancel={() => setRotate("idle")}
+    />
+  );
+}
+
+function waslaCodeOf(state: CardState): string | null {
+  if (state.kind === "ready") return state.card.waslaCode;
+  if (state.kind === "code_only") return state.waslaCode;
+  return null;
+}
+
+export interface MyWaslaCardViewProps {
+  readonly language: MiniAppLanguage;
+  readonly state: CardState;
+  readonly rotate: RotateState;
+  readonly copied: boolean;
+  readonly onRetry: () => void;
+  readonly onCopy: () => void;
+  readonly onRotateAsk: () => void;
+  readonly onRotateConfirm: () => void;
+  readonly onRotateCancel: () => void;
+}
+
+/** العرضُ وحدَه بحالةٍ صريحة — يُختبَرُ بلا DOM (`renderToStaticMarkup`). */
+export function MyWaslaCardView({
+  language,
+  state,
+  rotate,
+  copied,
+  onRetry,
+  onCopy,
+  onRotateAsk,
+  onRotateConfirm,
+  onRotateCancel,
+}: MyWaslaCardViewProps) {
+  const t = miniAppTranslator(language);
+  const titleId = useId();
+  const card = state.kind === "ready" ? state.card : null;
+  const picture = useMemo(() => (card === null ? null : waslaQrPicture(card.qrToken)), [card]);
 
   return (
     <section className="wn__section wn__section--card" aria-labelledby={titleId}>
@@ -152,11 +243,27 @@ export function MyWaslaCard({
         ) : (
           <div className="wn__notice wn__notice--warn" role="alert">
             <p className="wn__hint">{t("network.card.failed")}</p>
-            <button type="button" className="wn__btn" onClick={load}>
+            <button type="button" className="wn__btn" onClick={onRetry}>
               {t("network.retry")}
             </button>
           </div>
         )
+      ) : null}
+      {state.kind === "code_only" ? (
+        <>
+          <p className="wn__notice wn__notice--warn" role="status">
+            {t("network.card.qrUnavailable")}
+          </p>
+          <WaslaCodeBlock language={language} code={state.waslaCode} />
+          <div className="wn__actions">
+            <button type="button" className="wn__btn wn__btn--primary" onClick={onCopy}>
+              {copied ? t("network.card.copied") : t("network.card.copy")}
+            </button>
+          </div>
+          <p className="wn__live" aria-live="polite">
+            {copied ? t("network.card.copied") : ""}
+          </p>
+        </>
       ) : null}
       {card !== null ? (
         <>
@@ -190,20 +297,15 @@ export function MyWaslaCard({
                     : ` · ${t("network.card.rotatedAt").replace("{date}", date)}`;
                 })()}
           </p>
-          <div className="wn__code">
-            <span className="wn__code-label">{t("network.card.codeLabel")}</span>
-            <bdi className="wn__code-value" dir="ltr">
-              {card.waslaCode}
-            </bdi>
-          </div>
+          <WaslaCodeBlock language={language} code={card.waslaCode} />
           <div className="wn__actions">
-            <button type="button" className="wn__btn wn__btn--primary" onClick={copy}>
+            <button type="button" className="wn__btn wn__btn--primary" onClick={onCopy}>
               {copied ? t("network.card.copied") : t("network.card.copy")}
             </button>
             <button
               type="button"
               className="wn__btn"
-              onClick={() => setRotate("confirming")}
+              onClick={onRotateAsk}
               disabled={rotate === "confirming" || rotate === "rotating"}
             >
               {t("network.card.rotate")}
@@ -219,7 +321,7 @@ export function MyWaslaCard({
                 <button
                   type="button"
                   className="wn__btn wn__btn--primary"
-                  onClick={confirmRotate}
+                  onClick={onRotateConfirm}
                   disabled={rotate === "rotating"}
                 >
                   {t("network.card.rotateYes")}
@@ -227,7 +329,7 @@ export function MyWaslaCard({
                 <button
                   type="button"
                   className="wn__btn"
-                  onClick={() => setRotate("idle")}
+                  onClick={onRotateCancel}
                   disabled={rotate === "rotating"}
                 >
                   {t("network.card.rotateNo")}
@@ -253,5 +355,23 @@ export function MyWaslaCard({
         </>
       ) : null}
     </section>
+  );
+}
+
+function WaslaCodeBlock({
+  language,
+  code,
+}: {
+  readonly language: MiniAppLanguage;
+  readonly code: string;
+}) {
+  const t = miniAppTranslator(language);
+  return (
+    <div className="wn__code">
+      <span className="wn__code-label">{t("network.card.codeLabel")}</span>
+      <bdi className="wn__code-value" dir="ltr">
+        {code}
+      </bdi>
+    </div>
   );
 }

@@ -17,9 +17,23 @@ import {
   miniAppTranslator,
 } from "../../../../../../packages/shared/i18n/miniapp/index.ts";
 import { ApiError, ApiNetworkError } from "../../../api/client.ts";
-import { MyWaslaCard, waslaQrPicture } from "./MyWaslaCard.tsx";
+import { surfaceWaslaCode } from "../../../routing/RoleRouter.tsx";
+import {
+  type CardState,
+  copyWaslaCode,
+  loadWaslaCardState,
+  MyWaslaCard,
+  MyWaslaCardView,
+  waslaQrPicture,
+} from "./MyWaslaCard.tsx";
 import { ContactPreview, NetworkResolve } from "./NetworkResolve.tsx";
-import { failureOf, parseResolveOutcome, parseWaslaCard } from "./network-api.ts";
+import {
+  failureOf,
+  type NetworkResult,
+  parseResolveOutcome,
+  parseWaslaCard,
+  type WaslaCard,
+} from "./network-api.ts";
 
 const read = (path: string) => readFileSync(new URL(path, import.meta.url), "utf8");
 const ar = miniAppTranslator("ar");
@@ -232,4 +246,142 @@ describe("WR-62 — العزلُ والتأجيل", () => {
     expect(driver).toContain('import("../referrals/ReferralsScreen.tsx")');
     expect(driver).toContain('import("../clients/ClientsScreen.tsx")');
   });
+});
+
+describe("WR-62 — `503 WASLA_QR_UNAVAILABLE`: المعرّفُ النصّيُّ يبقى ويُخفى QR والتدوير (ADR 0325)", () => {
+  const MY_CODE = "WSL-7421-K9M3-E";
+  const unavailable = async (): Promise<NetworkResult<WaslaCard>> => ({
+    ok: false,
+    failure: "qr_unavailable",
+  });
+  const noop = () => {};
+  const view = (state: CardState, language: (typeof MINIAPP_LANGUAGES)[number], copied = false) =>
+    renderToStaticMarkup(
+      <MyWaslaCardView
+        language={language}
+        state={state}
+        rotate="idle"
+        copied={copied}
+        onRetry={noop}
+        onCopy={noop}
+        onRotateAsk={noop}
+        onRotateConfirm={noop}
+        onRotateCancel={noop}
+      />,
+    );
+
+  it("503 ⇒ `code_only` بمعرّفِ المشاهدِ المحمَّل، بنداءِ `read` وحدَه ولا نداءَ سواه", async () => {
+    let reads = 0;
+    const state = await loadWaslaCardState(
+      {
+        read: () => {
+          reads++;
+          return unavailable();
+        },
+      },
+      MY_CODE,
+    );
+    expect(state).toEqual({ kind: "code_only", waslaCode: MY_CODE });
+    expect(reads).toBe(1);
+  });
+
+  it("503 ومعرّفُ المشاهدِ غائبٌ ⇒ الرسالةُ وحدَها بلا رمزٍ مختلَق", async () => {
+    expect(await loadWaslaCardState({ read: unavailable }, null)).toEqual({
+      kind: "failed",
+      failure: "qr_unavailable",
+    });
+  });
+
+  it("السرُّ متوفّر ⇒ البطاقةُ الموقَّعةُ كما هي (معرّفُ الخادمِ لا معرّفُ المشاهد)، وفشلٌ آخرُ يبقى فشلًا", async () => {
+    const card = parseWaslaCard(CARD);
+    if (card === null) throw new Error("بطاقةٌ غيرُ مقروءة");
+    expect(
+      await loadWaslaCardState({ read: async () => ({ ok: true, value: card }) }, MY_CODE),
+    ).toEqual({ kind: "ready", card });
+    expect(
+      await loadWaslaCardState({ read: async () => ({ ok: false, failure: "failed" }) }, MY_CODE),
+    ).toEqual({ kind: "failed", failure: "failed" });
+    expect(
+      await loadWaslaCardState(
+        { read: async () => ({ ok: false, failure: "rate_limited" }) },
+        MY_CODE,
+      ),
+    ).toEqual({ kind: "failed", failure: "rate_limited" });
+  });
+
+  it("لا هويّةَ قبلَ المصادقة: الموجّهُ يمرّرُ المعرّفَ من مشاهدٍ مصادَقٍ وحدَه", () => {
+    expect(
+      surfaceWaslaCode({
+        kind: "viewer",
+        role: "rider",
+        status: "active",
+        languageCode: "ar",
+        network: { waslaCode: MY_CODE, activeSurface: "rider", capabilities: ["rider"] },
+      }),
+    ).toBe(MY_CODE);
+    expect(
+      surfaceWaslaCode({ kind: "viewer", role: "rider", status: "active", languageCode: "ar" }),
+    ).toBeNull();
+    expect(surfaceWaslaCode({ kind: "unavailable" })).toBeNull();
+  });
+
+  it("لا طلبَ إضافيًّا ولا تخزينًا: البطاقةُ لا تنادي `/v1/me` ولا تكتبُ المعرّفَ في أيِّ مخزن", () => {
+    const sources = [
+      read("./MyWaslaCard.tsx"),
+      read("./network-api.ts"),
+      read("../../../routing/RoleRouter.tsx"),
+    ].join("\n");
+    expect(read("./MyWaslaCard.tsx")).not.toContain("apiFetch");
+    expect(sources).not.toMatch(/apiFetch[^;]*["'`]\/v1\/me["'`]/);
+    // التخزينُ المحلّيُّ وتخزينُ الجلسةِ يمنعُهما في كلِّ التطبيقِ حاجزُ `check-session-storage-policy`.
+    expect(sources).not.toMatch(/SecureStorage|CloudStorage|setSession/);
+  });
+
+  it("النسخُ يكتبُ المعرّفَ نفسَه إلى الحافظة، ولا يرمي إن رفضَ الحافظُ أو غاب", async () => {
+    const written: string[] = [];
+    await copyWaslaCode(MY_CODE, {
+      writeText: async (text: string) => {
+        written.push(text);
+      },
+    });
+    expect(written).toEqual([MY_CODE]);
+    await copyWaslaCode(MY_CODE, { writeText: () => Promise.reject(new Error("denied")) });
+    await copyWaslaCode(MY_CODE, undefined);
+  });
+
+  for (const language of MINIAPP_LANGUAGES) {
+    const t = miniAppTranslator(language);
+    it(`عرضُ \`code_only\`: المعرّفُ وزرُّ النسخِ ظاهران، ولا QR ولا زرَّ تدوير · ${language}`, () => {
+      const html = view({ kind: "code_only", waslaCode: MY_CODE }, language);
+      expect(html).toContain(MY_CODE);
+      expect(html).toContain(t("network.card.codeLabel"));
+      expect(html).toContain(t("network.card.copy"));
+      expect(html).toContain(t("network.card.qrUnavailable"));
+      expect(html).not.toContain("<svg");
+      expect(html).not.toContain(t("network.card.rotate"));
+      expect(html).not.toContain(t("network.card.rotateConfirm"));
+      expect(view({ kind: "code_only", waslaCode: MY_CODE }, language, true)).toContain(
+        t("network.card.copied"),
+      );
+    });
+
+    it(`فشلُ QR بلا معرّفٍ للمشاهد: الرسالةُ وحدَها بلا رمزٍ ولا نسخٍ ولا QR · ${language}`, () => {
+      const html = view({ kind: "failed", failure: "qr_unavailable" }, language);
+      expect(html).toContain(t("network.card.qrUnavailable"));
+      expect(html).not.toContain("WSL-");
+      expect(html).not.toContain(t("network.card.copy"));
+      expect(html).not.toContain("<svg");
+    });
+
+    it(`السرُّ متوفّر: QR والمعرّفُ والنسخُ والتدويرُ كما كانت · ${language}`, () => {
+      const card = parseWaslaCard(CARD);
+      if (card === null) throw new Error("بطاقةٌ غيرُ مقروءة");
+      const html = view({ kind: "ready", card }, language);
+      expect(html).toContain("<svg");
+      expect(html).toContain(card.waslaCode);
+      expect(html).toContain(t("network.card.copy"));
+      expect(html).toContain(t("network.card.rotate"));
+      expect(html).not.toContain(t("network.card.qrUnavailable"));
+    });
+  }
 });

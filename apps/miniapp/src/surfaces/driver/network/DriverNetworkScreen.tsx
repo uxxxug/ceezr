@@ -34,6 +34,8 @@ export type DriverNetworkFocus = "referrals" | "clients" | null;
 
 export interface DriverNetworkScreenProps {
   readonly language?: MiniAppLanguage;
+  /** معرّفُ وصلةَ من حالةِ المشاهدِ المحمَّلة — يُعرَضُ في البطاقةِ حينَ يغيبُ QR (ADR 0325). */
+  readonly waslaCode?: string | null;
   /** فتحُ غرفةِ عميلٍ — تدفّقٌ يملكُه `DriverRoot`. */
   readonly onOpenClient: (threadId: string) => void;
   readonly focus?: DriverNetworkFocus;
@@ -41,6 +43,7 @@ export interface DriverNetworkScreenProps {
 
 export function DriverNetworkScreen({
   language = MINIAPP_DEFAULT_LANGUAGE,
+  waslaCode = null,
   onOpenClient,
   focus = null,
 }: DriverNetworkScreenProps) {
@@ -56,7 +59,7 @@ export function DriverNetworkScreen({
   }, [focus]);
   return (
     <section data-wasla-network="" className="wn" aria-label={t("network.region")}>
-      <MyWaslaCard language={language} />
+      <MyWaslaCard language={language} waslaCode={waslaCode} />
       <NetworkResolve language={language} />
       <section
         ref={referrals}

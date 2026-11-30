@@ -27,18 +27,21 @@ const FavoritesScreen = lazy(() =>
 
 export interface NetworkRootScreenProps {
   readonly language?: MiniAppLanguage;
+  /** معرّفُ وصلةَ من حالةِ المشاهدِ المحمَّلة — يُعرَضُ في البطاقةِ حينَ يغيبُ QR (ADR 0325). */
+  readonly waslaCode?: string | null;
   /** فتحُ غرفةِ سائقٍ مفضّلٍ — تدفّقٌ يملكُه `RiderRoot`. */
   readonly onOpenFavorite: (threadId: string) => void;
 }
 
 export function NetworkRootScreen({
   language = MINIAPP_DEFAULT_LANGUAGE,
+  waslaCode = null,
   onOpenFavorite,
 }: NetworkRootScreenProps) {
   const t = miniAppTranslator(language);
   return (
     <section data-wasla-network="" className="wn" aria-label={t("network.region")}>
-      <MyWaslaCard language={language} />
+      <MyWaslaCard language={language} waslaCode={waslaCode} />
       <NetworkResolve language={language} />
       <section className="wn__section" aria-label={t("network.favorites.title")}>
         <h2 className="wn__title">{t("network.favorites.title")}</h2>
