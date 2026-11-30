@@ -32,20 +32,48 @@ import type {
   DriverJobCompletedResponse,
   DriverJobStartedResponse,
 } from "./job-contract.ts";
+import { createSingleFlight } from "./single-flight.ts";
 
 export type { SosSurfaceResponse } from "../../rider/sos/sos-contract.ts";
 export type * from "./job-contract.ts";
 
-export async function readDriverActiveJob(): Promise<DriverActiveJobResponse> {
-  const response = await apiFetch<DriverActiveJobResponse>("/v1/driver/job", { method: "GET" });
-  // وقد صارَت هذه القراءةُ تنشُرُ سياسةَ النبضةِ (`F3-04`) **زيادةً** (`ح-8`):
-  // من قرأَ مَهمّتَه فقد قرأَ سياستَه معاً، فلا مسارَ سياسةٍ ثانياً ولا رحلتَينِ
-  // في دورةٍ. **وحمولةٌ بلا كتلةٍ لا تُكتَبُ سياسةً مُخترَعةً**: المخزنُ يبقى
-  // على ما كانَ والباثُّ يقرأُ غياباً فيسكنُ.
+async function fetchDriverActiveJob(): Promise<DriverActiveJobResponse> {
+  return apiFetch<DriverActiveJobResponse>("/v1/driver/job", { method: "GET" });
+}
+
+// وقد صارَت هذه القراءةُ تنشُرُ سياسةَ النبضةِ (`F3-04`) **زيادةً** (`ح-8`):
+// من قرأَ مَهمّتَه فقد قرأَ سياستَه معاً، فلا مسارَ سياسةٍ ثانياً ولا رحلتَينِ
+// في دورةٍ. **وحمولةٌ بلا كتلةٍ لا تُكتَبُ سياسةً مُخترَعةً**: المخزنُ يبقى
+// على ما كانَ والباثُّ يقرأُ غياباً فيسكنُ.
+function publishPolicyOf(response: DriverActiveJobResponse): void {
   if (response.location_broadcast !== undefined && response.location_broadcast !== null) {
     publishLocationBroadcastPolicy(response.location_broadcast);
   }
-  return response;
+}
+
+/**
+ * `WR-61` — قراءةُ المَهمّةِ تتشاركُها شاشةُ المَهمّةِ وباثُّ الموقعِ والجذرُ وبوّابةُ
+ * الموافقة: نداءٌ واحدٌ في الطريقِ (`single-flight`)، وطلبُ تحديثٍ أثناءَه يُنفِّذُ
+ * نداءً لاحقاً واحداً (`dirty`)، وجوابٌ أقدمُ لا يُنشَرُ فوقَ أحدث. انظر `single-flight.ts`.
+ */
+let driverJobFlight = createSingleFlight(fetchDriverActiveJob, publishPolicyOf);
+
+/** قراءةٌ تنضمُّ إلى نداءٍ جارٍ إن وُجد — للتركيبِ والتحديثِ الدوريِّ القائم. */
+export function readDriverActiveJob(): Promise<DriverActiveJobResponse> {
+  return driverJobFlight.read();
+}
+
+/**
+ * قراءةٌ **بعدَ كتابةٍ** (توافرٌ · وصولٌ · بدءٌ · إنهاءٌ · قطعٌ): حالٌ أحدثُ من
+ * لحظةِ الطلبِ، فتُنشَرُ السياسةُ الجديدةُ فوراً بلا انتظارِ عشرِ نبضات.
+ */
+export function refreshDriverActiveJob(): Promise<DriverActiveJobResponse> {
+  return driverJobFlight.refresh();
+}
+
+/** للاختبارِ وحدَه: نداءٌ نظيفٌ بلا أثرٍ من اختبارٍ سابق. */
+export function resetDriverJobFlightForTests(): void {
+  driverJobFlight = createSingleFlight(fetchDriverActiveJob, publishPolicyOf);
 }
 
 export function markDriverArrived(orderId: string): Promise<DriverJobArrivedResponse> {

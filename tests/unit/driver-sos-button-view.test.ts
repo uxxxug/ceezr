@@ -16,6 +16,11 @@ describe("sosStateKey", () => {
     expect(sosStateKey(state)).toBeNull();
   });
 
+  it("يعودُ سؤالَ التأكيدِ لـ armed (WR-61 · ADR 0324)", () => {
+    const state: SosButtonState = { kind: "armed" };
+    expect(sosStateKey(state)).toBe("driver.job.sos.confirmQuestion");
+  });
+
   it("يعودُ driver.job.sos.sent لـ sent + created=true", () => {
     const state: SosButtonState = { kind: "sent", created: true };
     expect(sosStateKey(state)).toBe("driver.job.sos.sent");
@@ -40,6 +45,11 @@ describe("sosStateKey", () => {
 describe("isSosButtonDisabled", () => {
   it("يعودُ false لـ idle", () => {
     const state: SosButtonState = { kind: "idle" };
+    expect(isSosButtonDisabled(state)).toBe(false);
+  });
+
+  it("يعودُ false لـ armed — زرُّ التأكيدِ هوَ الذي يُرسِل (ADR 0324)", () => {
+    const state: SosButtonState = { kind: "armed" };
     expect(isSosButtonDisabled(state)).toBe(false);
   });
 
