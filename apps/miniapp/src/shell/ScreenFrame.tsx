@@ -180,13 +180,16 @@ const TAB_GLYPHS = {
   offers: "offers",
   job: "job",
   earnings: "earnings",
-  earn: "coin",
+  // WR-62 (ADR 0325): «شبكتي» — الأشخاصُ الذين تعرفُهم؛ رمزٌ قائمٌ لا رسمةٌ جديدة.
+  network: "people",
 } as const satisfies Record<string, GlyphName>;
 
 /**
- * `WR-46`: تبويبُ «اربح معنا» بلونٍ أخضرَ فاتحٍ يميّزُه — جدولٌ حرفيٌّ يقرؤه حاجزُ تغطيةِ الأصناف.
+ * WR-62 (ADR 0325): لا تبويبَ مُميَّزَ اللونِ بعدَ أن صارَ «اربح معنا» قسمًا داخلَ «شبكتي». الجدولُ
+ * باقٍ فارغًا بنوعٍ صريحٍ كي يعودَ إليه تمييزٌ بقرارٍ لا بتعديلِ الدالّة، وقاعدةُ
+ * `.app-frame__tab--earn` في `global.css` محفوظةٌ في `RETAINED_RULES` (لا يُلمَسُ `global.css`).
  */
-const TAB_ACCENTS = [{ id: "earn", modifier: "app-frame__tab--earn" }] as const;
+const TAB_ACCENTS: readonly { readonly id: string; readonly modifier: string }[] = [];
 
 function tabAccent(id: string): { readonly modifier: string } {
   return TAB_ACCENTS.find((x) => x.id === id) ?? { modifier: "" };

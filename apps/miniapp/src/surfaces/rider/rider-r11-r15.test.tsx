@@ -586,7 +586,10 @@ describe("RiderRoot — R11/R13/R15 تبويباتٌ جذريّة، والباق
     expect(riderLandingTab(base)).toBe("home");
     expect(riderLandingTab({ ...base, browsed: true })).toBe("rides");
     expect(riderLandingTab({ ...base, account: true })).toBe("account");
-    expect(riderLandingTab({ ...base, support: { orderId: null } })).toBe("support");
+    // WR-62 (ADR 0325 · الخيارُ A): الدعمُ العامُّ يهبطُ على «حسابي» (والدعمُ فوقَه)، والمفضّلون على «شبكتي».
+    expect(riderLandingTab({ ...base, support: { orderId: null } })).toBe("account");
+    expect(riderLandingTab({ ...base, favorites: { threadId: null } })).toBe("network");
+    expect(riderLandingTab({ ...base, favorites: { threadId: "t1" } })).toBe("network");
     expect(riderLandingTab({ ...base, support: { orderId: "o1" } })).toBe("home");
     expect(initialRiderFlow("account").stack.tab).toBe("account");
     expect(initialRiderFlow().stack.tab).toBe("home");

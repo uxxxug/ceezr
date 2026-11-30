@@ -448,3 +448,64 @@ export interface SessionRevocationStore {
     reason: string,
   ): Promise<Result<true, RevocationStoreFailure>>;
 }
+
+/* ───────────── بطاقةُ وصلةَ و«شبكتي» (`WR-62` · ADR 0325) ───────────── */
+
+/** صفُّ البطاقةِ كما يُقرأُ من `wasla_identities` بمفتاحِه الأساسيِّ — لا `users.id` يخرجُ منه. */
+export interface WaslaCardRecord {
+  readonly waslaCode: string;
+  readonly qrTokenVersion: number;
+  readonly qrRotatedAt: Date | null;
+}
+
+export interface WaslaCardStoreFailure {
+  readonly code: "WASLA_CARD_STORE_FAILED";
+}
+
+/**
+ * مخزنُ البطاقة: قراءةٌ واحدةٌ بالمفتاحِ الأساسيِّ، وتدويرٌ ذرّيٌّ بنداءٍ واحدٍ لـ
+ * `rotate_wasla_qr_token(p_user_id)`. `null` = لا هويّةَ لهذا المستخدمِ بعدُ.
+ */
+export interface WaslaCardStore {
+  read(userId: string): Promise<Result<WaslaCardRecord | null, WaslaCardStoreFailure>>;
+  rotate(userId: string): Promise<Result<WaslaCardRecord | null, WaslaCardStoreFailure>>;
+}
+
+/** مطالبةُ رمزِ QR بعدَ ثبوتِ توقيعِه — لا تثبتُ أنَّ الإصدارَ حاليٌّ؛ ذلكَ بعدَ القراءة. */
+export interface WaslaQrSignedClaims {
+  readonly waslaCode: string;
+  readonly version: number;
+}
+
+/**
+ * موقِّعُ رموزِ QR — يُبنى من سرٍّ مقبولٍ وحدَه. وغيابُه (`null` من المُزوِّد) يعني
+ * «السرُّ غائبٌ أو مرفوضٌ» فتُردُّ عملياتُ QR بـ`503` ولا يُوقَّعُ شيءٌ بسرٍّ افتراضيّ.
+ */
+export interface WaslaQrSigner {
+  sign(claims: WaslaQrSignedClaims): string;
+  /** التوقيعُ والصيغةُ وحدَهما؛ `null` لكلِّ رمزٍ لا يثبت. */
+  verifySignature(token: string): WaslaQrSignedClaims | null;
+}
+
+/**
+ * مرشَّحُ «شبكتي» كما تقرؤه **عبارةٌ واحدةٌ** — الحجبُ والمحوُ والدورُ مُرشَّحةٌ في
+ * `where` نفسِها، فيبقى عددُ الاستعلاماتِ ثابتًا في كلِّ حالةٍ (`No Block Oracle`).
+ */
+export interface NetworkContactCandidate {
+  readonly qrTokenVersion: number;
+  readonly fullName: string | null;
+  readonly role: "rider" | "driver";
+  readonly driverVerified: boolean | null;
+  readonly cityNameAr: string;
+  readonly cityNameEn: string;
+}
+
+export interface NetworkContactDirectoryFailure {
+  readonly code: "NETWORK_DIRECTORY_FAILED";
+}
+
+export interface NetworkContactDirectory {
+  findByWaslaCode(
+    waslaCode: string,
+  ): Promise<Result<NetworkContactCandidate | null, NetworkContactDirectoryFailure>>;
+}

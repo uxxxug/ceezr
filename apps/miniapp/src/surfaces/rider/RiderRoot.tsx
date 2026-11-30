@@ -196,6 +196,8 @@ const DEFERRED_RIDER_LOADERS = {
   // ADR 0251 · D-41: الوجهةُ (`SR-03`) ليست في صفِّ `rider-home` الأصليِّ في 9.4 («الرئيسية، التسعير، اختيار
   // الخدمة»)، وأوّلُ سطحٍ لا يرسمُها؛ فتُجلَبُ بعدَ رسمِه كالتسعير. إطارُها وعنوانُها من `core` فيُرسَمانِ قبلَها.
   destination: () => import("./destination/DestinationScreen.tsx"),
+  // WR-62 (ADR 0325): «شبكتي» — حزمةُ `wasla-network` المؤجَّلةُ بأنماطِها المعزولة، خارجَ `rider-home`.
+  network: () => import("./network/NetworkRootScreen.tsx"),
 } as const;
 
 const DestinationScreen = lazy(() =>
@@ -227,6 +229,9 @@ const NotificationsScreen = lazy(() =>
 const FavoritesScreen = lazy(() =>
   DEFERRED_RIDER_LOADERS.favorites().then((m) => ({ default: m.FavoritesScreen })),
 );
+const NetworkRootScreen = lazy(() =>
+  DEFERRED_RIDER_LOADERS.network().then((m) => ({ default: m.NetworkRootScreen })),
+);
 const AccountScreen = lazy(() =>
   DEFERRED_RIDER_LOADERS.account().then((m) => ({ default: m.AccountScreen })),
 );
@@ -257,7 +262,7 @@ export function prefetchDeferredRiderScreens(): void {
 const RIDER_ROOT_TITLE_KEY = {
   home: "rider.home.title",
   rides: "rider.tabs.rides",
-  support: "rider.tabs.support",
+  network: "rider.tabs.network",
   account: "rider.tabs.account",
 } as const satisfies Record<RiderRootTab, string>;
 
@@ -283,6 +288,7 @@ function RiderRootScreens({
   language,
   onLanguageChanged,
   entry,
+  waslaCode = null,
   onGuideDone,
 }: LanguageSurfaceProps & { readonly onGuideDone: () => void }) {
   const [proceeded, setProceeded] = useState(false);
@@ -410,6 +416,13 @@ function RiderRootScreens({
    */
   const [lostFound, setLostFound] = useState(false);
   /**
+   * WR-62 (ADR 0325 · الخيارُ A): «الدعم» العامُّ لم يَعُد تبويبًا — صارَ أوّلَ بطاقةٍ في «حسابي» تفتحُ
+   * شاشةَ الدعمِ **فوقَه** تدفّقًا برجوعٍ إليه. والرابطُ القديمُ (`support`) يهبطُ على «حسابي» وفوقَه الدعم.
+   */
+  const [supportOpen, setSupportOpen] = useState(
+    landing.support !== null && landing.support.orderId === null,
+  );
+  /**
    * شاشةُ الأسئلة الشائعةِ (DEC-36) — رايةٌ تفتحُ صفحةَ أسئلةٍ شائعةٍ مكتوبةً
    * في قواميسِ i18n بلا خادمٍ.
    */
@@ -444,13 +457,14 @@ function RiderRootScreens({
     /** فُتِحَت الغرفةُ مباشرةً (من السجلِّ أو إشعار) ⇒ الرجوعُ منها يُغلِقُ الشاشةَ كلَّها. */
     readonly direct: boolean;
   } | null>(() =>
-    landing.favorites === null
+    // WR-62: القائمةُ قسمٌ في «شبكتي» (تبويبُ الهبوط)، فالرابطُ يفتحُ الغرفةَ وحدَها فوقَه — والرجوعُ إلى «شبكتي».
+    landing.favorites === null || landing.favorites.threadId === null
       ? null
       : {
           threadId: landing.favorites.threadId,
           seed: null,
-          openChat: landing.favorites.threadId !== null,
-          direct: false,
+          openChat: true,
+          direct: true,
         },
   );
   /** مدخلٌ واحدٌ لكلِّ الشاشاتِ — لا يُنشَرُ لمن لا يعرفُهُ الاستغاثةَ. */
@@ -465,7 +479,7 @@ function RiderRootScreens({
   const tabLabels = {
     home: t("rider.tabs.home"),
     rides: t("rider.tabs.rides"),
-    support: t("rider.tabs.support"),
+    network: t("rider.tabs.network"),
     account: t("rider.tabs.account"),
   } satisfies Record<(typeof ROOT_TABS.rider)[number], string>;
   const rootTabs = (
@@ -621,6 +635,27 @@ function RiderRootScreens({
         <Deferred>
           <SupportScreen
             orderId={support.orderId}
+            language={language}
+            showTitle={false}
+            onOpenSos={onOpenSos}
+            onOpenFaq={() => setFaq(true)}
+          />
+        </Deferred>
+      </ScreenFrame>
+    );
+  }
+
+  // WR-62 · الدعمُ العامُّ — فوقَ «حسابي» (أوّلُ بطاقةٍ فيه)، والأسئلةُ الشائعةُ فوقَه.
+  if (supportOpen) {
+    return (
+      <ScreenFrame
+        mode="flow"
+        title={t("rider.tabs.support")}
+        back={{ label: flowBack, onBack: () => setSupportOpen(false) }}
+      >
+        <Deferred>
+          <SupportScreen
+            orderId={null}
             language={language}
             showTitle={false}
             onOpenSos={onOpenSos}
@@ -921,15 +956,16 @@ function RiderRootScreens({
             />
           </Deferred>
         );
-      case "support":
+      case "network":
+        // WR-62 (ADR 0325): بطاقةُ وصلة والتحقّقُ و«سائقوني المفضّلون» — الغرفةُ تدفّقٌ فوقَ التبويب.
         return (
           <Deferred>
-            <SupportScreen
-              orderId={null}
+            <NetworkRootScreen
               language={language}
-              showTitle={false}
-              onOpenSos={onOpenSos}
-              onOpenFaq={() => setFaq(true)}
+              waslaCode={waslaCode}
+              onOpenFavorite={(threadId) =>
+                setFavorites({ threadId, seed: null, openChat: false, direct: true })
+              }
             />
           </Deferred>
         );
@@ -940,14 +976,13 @@ function RiderRootScreens({
               language={language}
               showTitle={false}
               {...(onLanguageChanged ? { onLanguageChanged } : {})}
-              onOpenSupport={() => selectRootTab("support")}
+              onOpenSupport={() => setSupportOpen(true)}
               onOpenPrivacy={() => setPrivacy(true)}
               onOpenNotifications={() => setNotificationsOpen(true)}
               onOpenSavedPlaces={() => setSavedPlacesOpen(true)}
               onOpenEmergencyContact={() => setEmergencyOpen(true)}
-              onOpenFavorites={() =>
-                setFavorites({ threadId: null, seed: null, openChat: false, direct: false })
-              }
+              // WR-62: الاختصارُ يوجِّهُ إلى «المفضّلون» داخلَ «شبكتي» — تنقّلٌ فقط بلا تكرار.
+              onOpenFavorites={() => selectRootTab("network")}
               onOpenSos={onOpenSos}
               onBackToTelegram={closeApp}
               onOpenSocial={openSocial}

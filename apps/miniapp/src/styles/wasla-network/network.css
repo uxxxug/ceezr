@@ -1,0 +1,245 @@
+/*
+ * الغرض: أصنافُ «شبكتي» (WR-62 · ADR 0325) — بطاقةُ وصلة، والتحقّقُ من هويّة، وأقسامُ الشبكة.
+ * الحالة: منفّذ فعلياً.
+ * ينتمي إلى: apps/miniapp/src/styles/wasla-network
+ * يُستخدم من: `surfaces/rider/network/NetworkRootScreen.tsx` و`surfaces/driver/network/DriverNetworkScreen.tsx`
+ *   وحدَهما (حزمةُ `wasla-network` المؤجَّلة) — لا من `main.tsx` ولا من `global.css`.
+ *
+ * قواعدُ العزلِ (يفرضُها `wasla-network-css.test.ts`):
+ * - كلُّ مُحدِّدٍ يبدأُ بحاويةِ `[data-wasla-network]` — لا `:root` ولا محدِّدٌ شاملٌ ولا `body`/`html`.
+ * - لا `@import` ولا `@layer` ولا `!important` ولا `url(`.
+ * - خصائصُ منطقيّةٌ (`inline`/`block`) فيصلحُ الاتّجاهانِ بلا نسخةٍ ثانية.
+ * - أهدافُ اللمسِ لا تقلُّ عن `44px`؛ والقيمُ من رموزِ `tokens.css` (`--wn-*`).
+ * - الأقسامُ المضمِّنةُ لشاشاتٍ قائمةٍ (المفضّلون · الإحالات · العملاء) **بلا خلفيّةٍ ولا لونِ نصٍّ**:
+ *   تلكَ الشاشاتُ تتبعُ ألوانَ سمةِ تيليجرام، ولونٌ فاتحٌ تحتَها يُفقِدُ نصَّها التباينَ في السمةِ الداكنة.
+ */
+
+[data-wasla-network].wn {
+  display: flex;
+  flex-direction: column;
+  gap: var(--wn-spacing-4);
+  padding-block-end: var(--wn-spacing-6);
+}
+
+[data-wasla-network] .wn__section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--wn-spacing-3);
+}
+
+[data-wasla-network] .wn__section--card {
+  padding: var(--wn-spacing-4);
+  border: 1px solid var(--wn-color-neutral-border);
+  border-radius: var(--wn-radius-lg);
+  background: var(--wn-color-neutral-surface);
+  color: var(--wn-color-neutral-ink-primary);
+}
+
+[data-wasla-network] .wn__title {
+  margin: 0;
+  font-size: 1.05rem;
+  font-weight: 700;
+  line-height: 1.4;
+}
+
+[data-wasla-network] .wn__hint {
+  margin: 0;
+  color: var(--wn-color-neutral-ink-secondary);
+  font-size: 0.92rem;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+
+[data-wasla-network] .wn__meta {
+  margin: 0;
+  color: var(--wn-color-neutral-ink-muted);
+  font-size: 0.85rem;
+  line-height: 1.5;
+}
+
+[data-wasla-network] .wn__live {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+[data-wasla-network] .wn__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--wn-spacing-2);
+}
+
+[data-wasla-network] .wn__btn {
+  flex: 1 1 8rem;
+  min-block-size: 44px;
+  min-inline-size: 44px;
+  padding-block: var(--wn-spacing-2);
+  padding-inline: var(--wn-spacing-4);
+  border: 1px solid var(--wn-color-brand-primary-border);
+  border-radius: var(--wn-radius-md);
+  background: var(--wn-color-brand-primary-soft);
+  color: var(--wn-color-brand-primary-hover);
+  font: inherit;
+  font-weight: 600;
+  line-height: 1.3;
+  cursor: pointer;
+}
+
+[data-wasla-network] .wn__btn--primary {
+  border-color: var(--wn-color-brand-primary);
+  background: var(--wn-color-brand-primary);
+  color: var(--wn-color-neutral-ink-inverse);
+}
+
+[data-wasla-network] .wn__btn:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+[data-wasla-network] .wn__btn:focus-visible,
+[data-wasla-network] .wn__input:focus-visible {
+  outline: 2px solid var(--wn-color-semantic-info);
+  outline-offset: 2px;
+}
+
+[data-wasla-network] .wn__notice {
+  margin: 0;
+  padding: var(--wn-spacing-3);
+  border-radius: var(--wn-radius-md);
+  background: var(--wn-color-neutral-surface-muted);
+  color: var(--wn-color-neutral-ink-primary);
+  font-size: 0.92rem;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+
+[data-wasla-network] .wn__notice--warn {
+  background: var(--wn-color-semantic-warning-soft);
+  color: var(--wn-color-neutral-ink-primary);
+}
+
+[data-wasla-network] .wn__notice--ok {
+  background: var(--wn-color-semantic-success-soft);
+  color: var(--wn-color-neutral-ink-primary);
+}
+
+[data-wasla-network] .wn__confirm {
+  display: flex;
+  flex-direction: column;
+  gap: var(--wn-spacing-3);
+  padding: var(--wn-spacing-3);
+  border: 1px solid var(--wn-color-semantic-warning);
+  border-radius: var(--wn-radius-md);
+  background: var(--wn-color-semantic-warning-soft);
+}
+
+[data-wasla-network] .wn__field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--wn-spacing-2);
+}
+
+[data-wasla-network] .wn__label {
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+
+[data-wasla-network] .wn__input {
+  box-sizing: border-box;
+  inline-size: 100%;
+  min-block-size: 44px;
+  padding-inline: var(--wn-spacing-3);
+  border: 1px solid var(--wn-color-neutral-border-strong);
+  border-radius: var(--wn-radius-md);
+  background: var(--wn-color-neutral-surface);
+  color: var(--wn-color-neutral-ink-primary);
+  font: inherit;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  letter-spacing: 0.04em;
+  text-align: start;
+  unicode-bidi: isolate;
+}
+
+[data-wasla-network] .wn__preview {
+  display: flex;
+  flex-direction: column;
+  gap: var(--wn-spacing-2);
+  padding: var(--wn-spacing-3);
+  border: 1px solid var(--wn-color-neutral-border);
+  border-radius: var(--wn-radius-md);
+  background: var(--wn-color-neutral-canvas);
+}
+
+[data-wasla-network] .wn__name {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+[data-wasla-network] .wn__badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--wn-spacing-2);
+}
+
+[data-wasla-network] .wn__badge {
+  padding-block: var(--wn-spacing-1);
+  padding-inline: var(--wn-spacing-3);
+  border-radius: var(--wn-radius-pill);
+  background: var(--wn-color-trust-layers-server-track-record-bg);
+  color: var(--wn-color-trust-layers-server-track-record-fg);
+  font-size: 0.82rem;
+  font-weight: 600;
+}
+
+[data-wasla-network] .wn__badge--verified {
+  background: var(--wn-color-trust-layers-official-verification-bg);
+  color: var(--wn-color-trust-layers-official-verification-fg);
+}
+
+[data-wasla-network] .wn__qr {
+  align-self: center;
+  inline-size: min(100%, 15rem);
+  padding: var(--wn-spacing-3);
+  border: 1px solid var(--wn-color-neutral-border);
+  border-radius: var(--wn-radius-lg);
+  background: #FFFFFF;
+}
+
+[data-wasla-network] .wn__qr-svg {
+  display: block;
+  inline-size: 100%;
+  block-size: auto;
+  aspect-ratio: 1;
+}
+
+[data-wasla-network] .wn__code {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--wn-spacing-2);
+  padding: var(--wn-spacing-3);
+  border: 1px dashed var(--wn-color-brand-primary-border);
+  border-radius: var(--wn-radius-md);
+  background: var(--wn-color-brand-primary-soft);
+}
+
+[data-wasla-network] .wn__code-label {
+  color: var(--wn-color-neutral-ink-secondary);
+  font-size: 0.85rem;
+}
+
+[data-wasla-network] .wn__code-value {
+  direction: ltr;
+  unicode-bidi: isolate;
+  color: var(--wn-color-neutral-ink-primary);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 1.05rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+}

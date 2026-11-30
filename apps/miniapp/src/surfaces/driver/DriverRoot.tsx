@@ -83,7 +83,7 @@
 
 // `D-33` · `ADR 0188`: نصوصُ جزءِ `driver` تُسجَّلُ معَ حزمتِه لا في `shell`.
 import "../../../../../packages/shared/i18n/miniapp/ar-parts/driver.ts";
-import { type ReactNode, useEffect, useMemo, useReducer, useState } from "react";
+import { lazy, type ReactNode, Suspense, useEffect, useMemo, useReducer, useState } from "react";
 import { miniAppTranslator } from "../../../../../packages/shared/i18n/miniapp/core.ts";
 import type { LanguageSurfaceProps } from "../../routing/RoleRouter.tsx";
 import { capturePhotoWithInput } from "../../services/capture-photo.ts";
@@ -97,6 +97,7 @@ import { openSocial } from "../../shell/open-social.ts";
 import type { ROOT_TABS } from "../../shell/root-tabs.ts";
 import { RootTabBar, ScreenFrame, ScreenTransition } from "../../shell/ScreenFrame.tsx";
 import { currentScreenKey } from "../../shell/screen-stack.ts";
+import { Skeleton } from "../../system/Skeleton.tsx";
 import { closeApp } from "../../tg/index.ts";
 import { AccountScreen } from "./account/AccountScreen.tsx";
 import { ActivityScreen } from "./activity/ActivityScreen.tsx";
@@ -120,11 +121,18 @@ import { readDriverActiveJob } from "./job/job-api.ts";
 import { LocationBroadcast } from "./location/LocationBroadcast.tsx";
 import { OfferDetailScreen } from "./offers/OfferDetailScreen.tsx";
 import { OffersScreen } from "./offers/OffersScreen.tsx";
-import { ReferralsScreen } from "./referrals/ReferralsScreen.tsx";
 import { SubscriptionScreen } from "./subscription/SubscriptionScreen.tsx";
 import { DriverRideSummaryScreen } from "./summary/DriverRideSummaryScreen.tsx";
 import { DriverSupportScreen } from "./support/SupportScreen.tsx";
 import { VehicleScreen } from "./vehicle/VehicleScreen.tsx";
+
+/**
+ * WR-62 (ADR 0325): «شبكتي» — حزمةُ `wasla-network` المؤجَّلةُ تُحمَّلُ عندَ فتحِ التبويبِ وحدَه، فلا
+ * يدفعُ السائقُ الذي لا يفتحُها بايتًا ولا أنماطَها.
+ */
+const DriverNetworkScreen = lazy(() =>
+  import("./network/DriverNetworkScreen.tsx").then((m) => ({ default: m.DriverNetworkScreen })),
+);
 
 const subscribeToOfferUpdates = (onUpdate: () => void) =>
   subscribeOffersChannel(
@@ -148,7 +156,12 @@ export default function DriverRoot(props: LanguageSurfaceProps) {
   );
 }
 
-export function DriverSurface({ language, onLanguageChanged, entry }: LanguageSurfaceProps) {
+export function DriverSurface({
+  language,
+  onLanguageChanged,
+  entry,
+  waslaCode = null,
+}: LanguageSurfaceProps) {
   // D0 · `ADR 0213`: هدفُ الهبوطِ يحدّدُ الحالَ الأولى وحدَها، وما بعدَها ملاحةُ السائق.
   const [entryView] = useState(() => driverEntryView(entry));
   const [flow, dispatch] = useReducer(driverFlowReducer, entryView, initialDriverFlow);
@@ -179,7 +192,7 @@ export function DriverSurface({ language, onLanguageChanged, entry }: LanguageSu
   const tabLabels = {
     offers: t("driver.tabs.offers"),
     job: t("driver.tabs.job"),
-    earn: t("driver.tabs.earn"),
+    network: t("driver.tabs.network"),
     account: t("driver.tabs.account"),
   } satisfies Record<(typeof ROOT_TABS.driver)[number], string>;
 
@@ -252,9 +265,24 @@ export function DriverSurface({ language, onLanguageChanged, entry }: LanguageSu
             onAborted={go.jobAborted}
           />
         );
-      case "earn":
-        // `WR-46` (D12 سابقاً): «اربح معنا» — رمزُ الإحالةِ وروابطُه وأرقامُه وجولةُ التسويق.
-        return <ReferralsScreen language={language} showTitle={false} />;
+      case "network":
+        // WR-62 (ADR 0325): بطاقةُ وصلة والتحقّقُ و«اربح معنا» و«عملائي» — الرابطُ القديمُ يُظهِرُ قسمَه.
+        return (
+          <Suspense fallback={<Skeleton />}>
+            <DriverNetworkScreen
+              language={language}
+              waslaCode={waslaCode}
+              onOpenClient={go.openClient}
+              focus={
+                entryView.kind === "referrals"
+                  ? "referrals"
+                  : entryView.kind === "clients"
+                    ? "clients"
+                    : null
+              }
+            />
+          </Suspense>
+        );
       case "account":
         // D12: الحسابُ وحذفُه (`AccountRights`) ومداخلُ ملفِّ العمل.
         return (

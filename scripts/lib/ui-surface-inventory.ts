@@ -46,6 +46,8 @@ export const SURFACE_INVENTORY: readonly SurfaceGroup[] = [
       // WR-55: خانةُ سائقِ الرحلةِ المنتهيةِ بزرَّي المراسلةِ والمفضّلة.
       "history/RideDriverRow.tsx",
       "home/HomeScreen.tsx",
+      // WR-62 (ADR 0325): تبويبُ «شبكتي» — بطاقةُ وصلة والتحقّقُ و«سائقوني المفضّلون».
+      "network/NetworkRootScreen.tsx",
       "notifications/NotificationsScreen.tsx",
       "privacy/PrivacyScreen.tsx",
       "quote/QuoteScreen.tsx",
@@ -85,6 +87,8 @@ export const SURFACE_INVENTORY: readonly SurfaceGroup[] = [
       "documents/DocumentsScreen.tsx",
       "job/JobScreen.tsx",
       "location/LocationBroadcast.tsx",
+      // WR-62 (ADR 0325): تبويبُ «شبكتي» — بطاقةُ وصلة والتحقّقُ و«اربح معنا» و«عملائي».
+      "network/DriverNetworkScreen.tsx",
       "offers/OfferDetailScreen.tsx",
       "offers/OffersScreen.tsx",
       "subscription/PaymentInvoicePanel.tsx",
@@ -123,6 +127,14 @@ export const SURFACE_INVENTORY: readonly SurfaceGroup[] = [
     ext: ".tsx",
     recursive: true,
     files: ["TicketsScreen.tsx"],
+  },
+  {
+    // WR-62 (ADR 0325): مكوّنا «شبكتي» المشترَكانِ بينَ الدورَين — البطاقةُ وQR، والتحقّقُ من جهةِ اتّصال.
+    id: "miniapp/shared-network",
+    root: "apps/miniapp/src/surfaces/shared/network",
+    ext: ".tsx",
+    recursive: true,
+    files: ["MyWaslaCard.tsx", "NetworkResolve.tsx"],
   },
   {
     id: "miniapp/shell",

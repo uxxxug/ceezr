@@ -127,6 +127,19 @@ export default defineConfig({
               test: /\/src\/identity\//,
             },
             /**
+             * WR-62 (ADR 0325): «شبكتي» — قبلَ `rider-home` وحزمةِ السائقِ كي لا تبتلعَها إحداهما بنمطِها العامّ.
+             * تضمُّ شاشتَي التبويبِ والمكوّناتِ المشترَكةَ ومُرمِّزَ QR وأنماطَها المعزولة؛ وشاشاتُ المفضّلين والعملاءِ
+             * والإحالاتِ تُستورَدُ منها كسولًا فتبقى في حزمِها.
+             */
+            {
+              name: "wasla-network",
+              test: (id: string) =>
+                /\/src\/surfaces\/(?:shared|rider|driver)\/network\//.test(id) ||
+                /\/src\/styles\/wasla-network\//.test(id) ||
+                /\/packages\/shared\/qr\//.test(id) ||
+                /\/packages\/shared\/i18n\/miniapp\/ar-parts\/wasla-network\.ts$/.test(id),
+            },
+            /**
              * `F1-09` · `D-30`: `rider-home` **قبلَ** حزمِ القسمِ 9.4 المؤجَّلةِ، ونمطُه يستثنيها. والترتيبُ مقصودٌ:
              * المجموعةُ تضمُّ تبعيّاتِ وحداتِها بالتعدّي، فلو سبقَتها `rider-ride` لسحبَت معَها ما تشاركُه السطحُ الأوّلُ
              * (الاستغاثةُ ومساعداتُ العرضِ) فصارَ `rider-home` يستوردُ `rider-ride` ثابتاً وعادَت القناةُ إلى المسارِ الحرجِ.

@@ -140,6 +140,9 @@ describeIf("نقلُ مدينةِ السائق والراكب على PostgreSQL 
     await sql`delete from drivers where city_id = any(${cities}::uuid[])`;
     await sql`delete from riders where city_id = any(${cities}::uuid[])`;
     await sql`delete from users where telegram_id between ${TELEGRAM_BASE} and ${TELEGRAM_BASE + 999}`;
+    // WR-62 (ADR 0325): شواهدُ الرموزِ صارت `on delete restrict` — حذفُ المستخدمِ أعلاه يكتبُ شاهدًا
+    // بالمُشغِّل، فتُحذَفُ شواهدُ مدينةِ الاختبارِ قبلَها وإلّا رُفِضَ حذفُ المدينةِ بـ23503.
+    await sql`delete from wasla_code_tombstones where city_id = any(${cities}::uuid[])`;
     await sql`delete from cities where code = any(${[HOME_CODE, AWAY_CODE, OFF_CODE]}::text[])`;
     await sql.end({ timeout: 5 });
   });

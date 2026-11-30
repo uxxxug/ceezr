@@ -82,6 +82,10 @@ services:
         sync: false
       - key: TELEGRAM_WEBHOOK_SECRET
         sync: false
+      # WR-62 (ADR 0325) — سرُّ توقيعِ رموزِ QR لبطاقةِ وصلةَ. غيابُه لا يُسقِطُ الإقلاع:
+      # مسارا البطاقةِ ومسحِ الرمزِ يُجيبانِ 503 WASLA_QR_UNAVAILABLE وإدخالُ المعرّفِ يدويًّا يعمل.
+      - key: WASLA_QR_SIGNING_SECRET
+        sync: false
       - key: BOOTSTRAP_ADMIN_TELEGRAM_ID
         sync: false
       - key: TRANSLATION_PROVIDER

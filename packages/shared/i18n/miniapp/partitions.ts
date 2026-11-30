@@ -22,6 +22,8 @@ export const ARABIC_DEFERRED_PARTITIONS = {
   "rider-history": ["rider.history.", "rider.notifications."],
   // `ADR 0213`: سطحُ غيرِ المسجَّلِ — لا يحتاجُه المسجَّلُ أبداً، فلا يُحمَّلُ في النواةِ.
   onboarding: ["onboarding."],
+  // WR-62 (ADR 0325): «شبكتي» — بطاقةُ وصلة والتحقّقُ من هويّة، في حزمةِ `wasla-network` المؤجَّلة.
+  "wasla-network": ["network."],
 } as const satisfies Readonly<Record<string, readonly string[]>>;
 
 export type ArabicDeferredPartition = keyof typeof ARABIC_DEFERRED_PARTITIONS;

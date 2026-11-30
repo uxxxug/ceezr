@@ -32,3 +32,11 @@
 
 - تعديلُ رمزٍ يكونُ في `tokens.json` ثمَّ `tokens.css`، والاختبارُ يُسقِطُ أيَّ اختلاف.
 - 1A تستوردُ الورقةَ من جذرِ سطحِ الشبكةِ وتضعُ `data-wasla-network` على حاويتِه.
+
+## ملحق (2026-11-30 · `WR-62` · ADR 0325): أوّلُ مستورِدٍ للورقة
+
+- `tokens.css` و`network.css` (الجديد، `apps/miniapp/src/styles/wasla-network/`) يستوردُهما جذرا سطحِ الشبكةِ وحدَهما: `NetworkRootScreen.tsx` للراكب و`DriverNetworkScreen.tsx` للسائق.
+  وكلاهما على `section[data-wasla-network].wn`.
+- الورقتانِ داخلَ حزمةِ `wasla-network` المؤجَّلة (`wasla-network-*.css` نحوَ 6.58 kB، و1.45 kB بعدَ gzip)، فلا يدخلُ `--wn-` في `index.html`.
+- `network.css` لا تعرّفُ متغيّرًا، ولا تقرأُ إلّا `--wn-`، ومحدِّداتُها كلُّها تحتَ `[data-wasla-network]`. ويُفرَضُ ذلك في `wasla-network-css.test.ts`، مع حصرِ المستوردينَ في الشاشتَين.
+- `tokens.json` لم يتغيّر (`meta.version` = 2.1.0).

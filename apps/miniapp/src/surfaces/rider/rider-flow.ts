@@ -148,17 +148,22 @@ export function riderFlowReducer(state: RiderFlowState, action: RiderFlowAction)
 }
 
 /**
- * تبويبُ الهبوط (`ADR 0213` · UI-3 / PR 5): السجلُّ ⇒ «رحلاتي»، الحسابُ ⇒ «حسابي»، والدعمُ **العامُّ**
- * ⇒ «الدعم». ودعمٌ مربوطٌ برحلةٍ تدفّقٌ لا تبويب — يبقى على «الرئيسية» وتُفتَحُ فوقَه.
+ * تبويبُ الهبوط (`ADR 0213` · UI-3 / PR 5): السجلُّ ⇒ «رحلاتي»، الحسابُ ⇒ «حسابي». ودعمٌ مربوطٌ برحلةٍ
+ * تدفّقٌ لا تبويب — يبقى على «الرئيسية» وتُفتَحُ فوقَه.
+ *
+ * WR-62 (ADR 0325 · الخيارُ A): الدعمُ **العامُّ** ⇒ «حسابي» (والدعمُ فوقَه تدفّقًا)، و«المفضّلون» وغرفُهم
+ * ⇒ «شبكتي». الروابطُ القديمةُ كلُّها تبقى صالحةً — تهبطُ حيثُ صارَ موضعُها.
  */
 export function riderLandingTab(landing: {
   readonly browsed: boolean;
   readonly account: boolean;
   readonly support: { readonly orderId: string | null } | null;
+  readonly favorites?: { readonly threadId: string | null } | null;
 }): RiderRootTab {
   if (landing.browsed) return "rides";
   if (landing.account) return "account";
-  if (landing.support !== null && landing.support.orderId === null) return "support";
+  if (landing.support !== null && landing.support.orderId === null) return "account";
+  if (landing.favorites !== undefined && landing.favorites !== null) return "network";
   return "home";
 }
 

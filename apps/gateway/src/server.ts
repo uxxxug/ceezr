@@ -82,6 +82,10 @@ import {
   type NegotiationRouteDependencies,
 } from "./routes/negotiations.ts";
 import {
+  createNetworkResolveRoutes,
+  type NetworkResolveRouteDependencies,
+} from "./routes/network-resolve.ts";
+import {
   createNotificationRoutes,
   type NotificationsDependencies,
 } from "./routes/notifications.ts";
@@ -117,6 +121,7 @@ import {
   createTelegramWebhookRoutes,
   type WebhookDependencies,
 } from "./routes/telegram-webhook.ts";
+import { createWaslaCardRoutes, type WaslaCardRouteDependencies } from "./routes/wasla-card.ts";
 
 export interface ServerDependencies {
   readonly health: HealthDependencies;
@@ -166,6 +171,9 @@ export interface ServerDependencies {
    */
   readonly places?: PlacesRouteDependencies;
   readonly emergencyContact?: EmergencyContactRouteDependencies;
+  /** `WR-62` (ADR 0325): بطاقةُ هويّتي ومعاينةُ «شبكتي» — بنمطِ أخواتِهما. */
+  readonly waslaCard?: WaslaCardRouteDependencies;
+  readonly networkResolve?: NetworkResolveRouteDependencies;
   /** R1 · ADR 0252: المدينةُ التشغيليّةُ للراكبِ من آخرِ موقعٍ صالح — بنمطِ أخواتِها. */
   readonly operatingCity?: OperatingCityRouteDependencies;
   readonly notificationPrefs?: NotificationPrefsRouteDependencies;
@@ -381,6 +389,12 @@ export function createServer(deps: ServerDependencies): Hono {
   }
   if (deps.emergencyContact !== undefined) {
     app.route("/", createEmergencyContactRoutes(deps.emergencyContact));
+  }
+  if (deps.waslaCard !== undefined) {
+    app.route("/", createWaslaCardRoutes(deps.waslaCard));
+  }
+  if (deps.networkResolve !== undefined) {
+    app.route("/", createNetworkResolveRoutes(deps.networkResolve));
   }
   if (deps.operatingCity !== undefined) {
     app.route("/", createOperatingCityRoutes(deps.operatingCity));

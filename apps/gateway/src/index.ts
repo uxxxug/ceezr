@@ -83,6 +83,11 @@ import {
 import { createViewerAccountReader } from "../../../packages/infrastructure/identity/viewer-account.ts";
 import { createViewerAccountLanguageWriter } from "../../../packages/infrastructure/identity/viewer-language.ts";
 import {
+  createNetworkContactDirectory,
+  createWaslaCardStore,
+  createWaslaQrSignerProvider,
+} from "../../../packages/infrastructure/identity/wasla-card-adapters.ts";
+import {
   createDirectChatStore,
   createRoutingChatStore,
 } from "../../../packages/infrastructure/messaging/direct-chat-store.ts";
@@ -1014,6 +1019,56 @@ const emergencyContact =
           writer: createEmergencyContactWriter(container.sql),
           now: () => new Date(),
         } satisfies EmergencyContactDeps,
+        log,
+      };
+
+/**
+ * `WR-62` (ADR 0325): «بطاقةُ هويّتي» و«شبكتي» — نفسُ مصادقةِ `me` (الجلسةُ والحسابُ والحجبُ)،
+ * والموقِّعُ يُقرأُ من `WASLA_QR_SIGNING_SECRET` **في كلِّ طلبٍ** (`fail-closed`): غيابُه لا يُسقِطُ
+ * الإقلاعَ، بل تُردُّ عملياتُ QR وحدَها بـ`503 WASLA_QR_UNAVAILABLE` ويبقى البحثُ بالرمزِ النصّيِّ.
+ * والحدودُ من السِجلِّ المغلقِ: حدٌّ حقيقيٌّ واحدٌ لكلِّ بُعد.
+ */
+const waslaQrSigner = createWaslaQrSignerProvider();
+const networkViewer =
+  config.miniappSessionSecret === null
+    ? undefined
+    : {
+        sessions: createRevocableSessionReader(
+          createMiniAppSessionReader(config.miniappSessionSecret),
+          sessionRevocationStore,
+        ),
+        accounts: createViewerAccountReader(container.sql),
+        now: () => new Date(),
+        log,
+      };
+const waslaCard =
+  networkViewer === undefined
+    ? undefined
+    : {
+        card: {
+          viewer: networkViewer,
+          cards: createWaslaCardStore(container.sql),
+          signer: waslaQrSigner,
+        },
+        limits: {
+          cardPerUser: limiterFor("GET", "/v1/me/wasla-card", "جلسةٌ موقَّعةٌ منّا"),
+          rotatePerUser: limiterFor("POST", "/v1/me/wasla-card/rotate", "جلسةٌ موقَّعةٌ منّا"),
+        },
+        log,
+      };
+const networkResolve =
+  networkViewer === undefined
+    ? undefined
+    : {
+        resolve: {
+          viewer: networkViewer,
+          directory: createNetworkContactDirectory(container.sql),
+          signer: waslaQrSigner,
+        },
+        limits: {
+          perAddress: limiterFor("POST", "/v1/network/resolve", "عنوانُ العميلِ"),
+          perUser: limiterFor("POST", "/v1/network/resolve", "جلسةٌ موقَّعةٌ منّا"),
+        },
         log,
       };
 
@@ -1999,6 +2054,8 @@ const app = createServer({
   ...(consents === undefined ? {} : { consents }),
   ...(places === undefined ? {} : { places }),
   ...(emergencyContact === undefined ? {} : { emergencyContact }),
+  ...(waslaCard === undefined ? {} : { waslaCard }),
+  ...(networkResolve === undefined ? {} : { networkResolve }),
   ...(operatingCity === undefined ? {} : { operatingCity }),
   ...(destinations === undefined ? {} : { destinations }),
   ...(quote === undefined ? {} : { quote }),
