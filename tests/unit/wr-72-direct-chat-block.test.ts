@@ -225,6 +225,9 @@ describe("WR-72 — القناةُ الآنيّةُ تخضعُ للحظر", () =
     world.blocked = false;
     const driver = client("2");
     await join(driver, DIRECT_ROOM);
+    // المقبسُ طرفٌ في المكالمةِ قبلَ الحظر: بلغَته حالتُها وهو عضو.
+    channel.publishCall({ type: "state", orderId: DIRECT_ROOM, callId: CALL_ID, state: "ringing" });
+    await settle();
     const seen = collect(driver, [...SERVER_EVENTS, "call:state", "chat:error"]);
     world.blocked = true;
     serverBroadcast(DIRECT_ROOM);
@@ -246,6 +249,91 @@ describe("WR-72 — القناةُ الآنيّةُ تخضعُ للحظر", () =
       });
     });
     expect(code).toBe("CHAT_NOT_JOINED");
+    world.blocked = false;
+  });
+
+  const OTHER_CALL = "7c9e6679-7425-40de-944b-e07fc1f90ae7";
+  const callState = (orderId: string, callId: string, state: string) =>
+    channel.publishCall({ type: "state", orderId, callId, state });
+  /** يجمعُ `call:state` بحالتِها ومكالمتِها. */
+  function collectStates(socket: ClientSocket): string[] {
+    const seen: string[] = [];
+    socket.on("call:state", (p: { orderId: string; callId: string; state: string }) =>
+      seen.push(
+        `${p.state}:${p.callId === CALL_ID ? "call" : "other"}:${p.orderId === DIRECT_ROOM ? "direct" : "order"}`,
+      ),
+    );
+    return seen;
+  }
+
+  it("`call:state` في الغرفةِ المباشرةِ بعدَ الحظر: لا `ringing` ولا `active`، و`ended` لمكالمةِ الطرفِ وحدَها مرّةً واحدة", async () => {
+    world.blocked = false;
+    const rider = client("1");
+    const driver = client("2");
+    await join(rider, DIRECT_ROOM);
+    await join(driver, DIRECT_ROOM);
+    const riderSeen = collectStates(rider);
+    const driverSeen = collectStates(driver);
+    callState(DIRECT_ROOM, CALL_ID, "ringing");
+    await settle();
+    expect(riderSeen).toEqual(["ringing:call:direct"]);
+    expect(driverSeen).toEqual(["ringing:call:direct"]);
+    world.blocked = true;
+    callState(DIRECT_ROOM, OTHER_CALL, "ringing");
+    callState(DIRECT_ROOM, CALL_ID, "active");
+    callState(DIRECT_ROOM, OTHER_CALL, "ended"); // مكالمةٌ لم يكنْ طرفًا فيها.
+    callState(DIRECT_ROOM, CALL_ID, "ended"); // المكالمةُ التي قطعَها الحظر.
+    callState(DIRECT_ROOM, CALL_ID, "ended"); // تكرارٌ لا يصل.
+    callState(DIRECT_ROOM, OTHER_CALL, "active");
+    await settle(400);
+    expect(riderSeen).toEqual(["ringing:call:direct", "ended:call:direct"]);
+    expect(driverSeen).toEqual(["ringing:call:direct", "ended:call:direct"]);
+    world.blocked = false;
+  });
+
+  it("`ended` يبلغُ الطرفَ وإن أخرجَه حدثٌ سابقٌ من الغرفة، ولا حالةَ غيرُه", async () => {
+    world.blocked = false;
+    const driver = client("2");
+    await join(driver, DIRECT_ROOM);
+    const seen = collectStates(driver);
+    callState(DIRECT_ROOM, CALL_ID, "active");
+    await settle();
+    world.blocked = true;
+    callState(DIRECT_ROOM, CALL_ID, "active"); // يُخرِجُه ولا يصل.
+    await settle();
+    expect(seen).toEqual(["active:call:direct"]);
+    const listBefore = world.listCalls;
+    callState(DIRECT_ROOM, OTHER_CALL, "ringing");
+    callState(DIRECT_ROOM, OTHER_CALL, "ended");
+    callState(DIRECT_ROOM, CALL_ID, "ended");
+    await settle();
+    expect(seen).toEqual(["active:call:direct", "ended:call:direct"]);
+    // خارجَ الغرفة: لا سؤالَ للمخزنِ عنه.
+    expect(world.listCalls).toBe(listBefore);
+    world.blocked = false;
+  });
+
+  it("`call:state` في غرفةِ الطلب كما كان: كلُّ الحالاتِ فورًا بلا سؤالٍ للمخزن", async () => {
+    world.blocked = true; // لا أثرَ له على الطلب.
+    const rider = client("1");
+    const driver = client("2");
+    await join(rider, ORDER_ROOM);
+    await join(driver, ORDER_ROOM);
+    const riderSeen = collectStates(rider);
+    const driverSeen = collectStates(driver);
+    const listBefore = world.listCalls;
+    for (const state of ["ringing", "active", "ended"]) callState(ORDER_ROOM, CALL_ID, state);
+    callState(ORDER_ROOM, OTHER_CALL, "ended");
+    await settle();
+    const all = [
+      "ringing:call:order",
+      "active:call:order",
+      "ended:call:order",
+      "ended:other:order",
+    ];
+    expect(riderSeen).toEqual(all);
+    expect(driverSeen).toEqual(all);
+    expect(world.listCalls).toBe(listBefore);
     world.blocked = false;
   });
 
