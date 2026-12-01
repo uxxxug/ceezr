@@ -143,6 +143,7 @@ describe("GET /v1/me — القبول", () => {
     expect(Object.keys(json).sort()).toEqual([
       "active_surface",
       "capabilities",
+      "capability_contract",
       "identity_id",
       "languageCode",
       "ok",
@@ -151,6 +152,8 @@ describe("GET /v1/me — القبول", () => {
       "wasla_code",
     ]);
     expect(json.active_surface).toBe("rider");
+    // `WR-71` (ADR 0333): نسخةُ عقدِ القدراتِ حقلٌ مُضافٌ لا مُبدِّل.
+    expect(json.capability_contract).toBe(1);
   });
 
   it("WR-60) الهويّةُ والقدراتُ تصلُ بأسمائها: identity_id = users.id في المرحلة 0", async () => {

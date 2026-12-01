@@ -2,7 +2,8 @@
  * الغرض: التوجيهُ المبنيُّ على الدور (البند `F1-05`) — دالّةٌ نقيّةٌ تترجم ما
  *   قاله الخادمُ إلى سطحٍ جذريٍّ واحدٍ، وتحميلُ حزمةِ الدورِ عندَ الحاجةِ إليها
  *   وحدَها (القسم 9.4: حزمةُ `driver` «عند كون الدور سائقاً»).
- * الحالة: منفّذ فعلياً — البند `F1-05`.
+ * الحالة: منفّذ فعلياً — البند `F1-05`؛ وفي `WR-71` (ADR 0333) صارَ السطحُ يُقرأُ من سياقِ
+ *   جسرِ القدراتِ (`identity/capability-bridge.ts`) لا من الدورِ هنا.
  * ينتمي إلى: apps/miniapp/src/routing (حزمة `shell` — «الموجّه» في القسم 9.4)
  * يُتوقع أن يستخدمه لاحقاً: `shell/Shell.tsx` و`routing/RoleRouter.tsx`، وشاشاتُ
  *   `F2`/`F3` عندَ بنائها على هذه الأسطحِ الجذرية.
@@ -64,11 +65,13 @@ export function routeForViewer(view: ViewerView): RoleRoute {
   if (view.kind === "unavailable") return { surface: "none", reason: "unavailable" };
 
   if (view.status === "unregistered") return { surface: "onboarding" };
-  if (view.role === "rider") return { surface: "rider" };
-  if (view.role === "driver") return { surface: "driver" };
-  if (view.role === "admin") return { surface: "admin" };
+  // `WR-71` (ADR 0333): السطحُ **من الخادمِ عبرَ الجسر** (`active_surface`) لا من الدورِ هنا —
+  // قرارٌ واحدٌ في موضعٍ واحد. والجسرُ تحقّقَ سلفًا من اتّساقِه مع الدورِ والحالة.
+  const surface = view.context.surface;
+  if (surface !== null) return { surface };
   if (view.role === "support") return { surface: "none", reason: "no_surface_yet" };
-  return { surface: "none", reason: "unregistered" };
+  // نشِطٌ بلا سطحٍ ولا دورٍ معروفٍ: إخفاقٌ مغلقٌ لا سطحٌ بالسهو.
+  return { surface: "none", reason: "unavailable" };
 }
 
 /**

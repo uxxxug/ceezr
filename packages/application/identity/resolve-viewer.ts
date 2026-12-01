@@ -30,6 +30,13 @@ import type {
   ViewerSessionRejectionReason,
   ViewerStatus,
 } from "./ports.ts";
+import {
+  activeSurfaceFor,
+  CAPABILITY_CONTRACT,
+  capabilitiesFor,
+  type ViewerActiveSurface,
+  type ViewerCapability,
+} from "./viewer-capabilities.ts";
 
 export interface ResolveViewerDeps {
   readonly sessions: MiniAppSessionReader;
@@ -50,15 +57,12 @@ export interface ResolveViewerInput {
 export type ResolvedViewerRole = ViewerRole | "unknown";
 
 /**
- * `WR-60` (ADR 0322): السطحُ النشِطُ كما يوجِّهُ إليه التطبيقُ اليومَ — مشتقٌّ من
- * `users.role` وحدَه، **لا من البوتِ الذي فُتحَ منه التطبيق** (سائقٌ يفتحُ بوتَ الراكبِ
- * يهبطُ على سطحِ السائقِ؛ ADR 0322 §١). `null` لمن لا سطحَ له: غيرُ المسجَّلِ (يُوجَّهُ إلى
- * التسجيلِ بـ`status`) و`support` (لا سطحَ له بعدُ).
+ * `WR-71` (ADR 0333): السطحُ والقدراتُ يُشتقّانِ في `viewer-capabilities.ts` وحدَه، ويُعادُ
+ * تصديرُهما هنا كي يبقى كلُّ مستهلكٍ قديمٍ صالحًا. السطحُ من `users.role` لا من البوت
+ * (ADR 0322 §١)؛ والقدراتُ باتّساقِ الدورِ والصفّ.
  */
-export type ViewerActiveSurface = "rider" | "driver" | "admin";
-
-/** `WR-60`: القدراتُ المنتَجيّةُ في المرحلة 0 — راكبٌ وسائقٌ موثَّقٌ فقط. */
-export type ViewerCapability = "rider" | "driver";
+export type { ViewerActiveSurface, ViewerCapability };
+export { activeSurfaceFor, CAPABILITY_CONTRACT, capabilitiesFor };
 
 export interface ResolveViewerOutput {
   readonly role: ResolvedViewerRole;
@@ -71,28 +75,8 @@ export interface ResolveViewerOutput {
   readonly waslaCode: string | null;
   readonly activeSurface: ViewerActiveSurface | null;
   readonly capabilities: readonly ViewerCapability[];
-}
-
-/** `WR-60`: اشتقاقُ السطحِ النشِطِ — مرآةُ `routeForViewer` في التطبيقِ المصغَّر. */
-export function activeSurfaceFor(
-  role: ResolvedViewerRole,
-  status: ViewerStatus,
-): ViewerActiveSurface | null {
-  if (status !== "active") return null;
-  if (role === "rider" || role === "driver" || role === "admin") return role;
-  return null;
-}
-
-/**
- * `WR-60`: القدراتُ من الصفوفِ لا من الدور. `driver` لا تُمنحُ إلّا بتوثيقٍ (`verified`)؛
- * و`merchant`/`service_provider` لا تُمنحُ في المرحلة 0 أبدًا. الترتيبُ ثابت.
- */
-export function capabilitiesFor(identity: ViewerIdentity | undefined): readonly ViewerCapability[] {
-  if (identity === undefined) return [];
-  const out: ViewerCapability[] = [];
-  if (identity.hasRiderProfile) out.push("rider");
-  if (identity.hasVerifiedDriverProfile) out.push("driver");
-  return out;
+  /** `WR-71` (ADR 0333): نسخةُ عقدِ السطحِ والقدرات — يتحقّقُ منها جسرُ العميل. */
+  readonly capabilityContract: typeof CAPABILITY_CONTRACT;
 }
 
 /**
@@ -243,5 +227,6 @@ export async function resolveViewer(
     waslaCode: identity?.waslaCode ?? null,
     activeSurface: activeSurfaceFor(role, status),
     capabilities: capabilitiesFor(identity),
+    capabilityContract: CAPABILITY_CONTRACT,
   });
 }

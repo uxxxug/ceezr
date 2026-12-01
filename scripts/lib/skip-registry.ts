@@ -3677,4 +3677,18 @@ export const SKIP_REGISTRY: readonly SkipEntry[] = [
     runsIn: "اختبارات التكامل على قاعدة حقيقية",
     whyNotRun: null,
   },
+  {
+    file: "tests/integration/wr-71-capability-bridge.test.ts",
+    suites: ["WR-71: جسرُ القدراتِ على قاعدةٍ حقيقيّة (ADR 0333)"],
+    skipped: 7,
+    gate: "TEST_DATABASE_URL",
+    reason:
+      "المُدَّعى في `WR-71` (ADR 0333) أنَّ السطحَ والقدراتِ في `GET /v1/me` تُشتقُّ من الحسابِ في القاعدةِ وحدَه: السائقُ لا يُمنَحُ `driver` قبلَ `verification_status = 'verified'`، والموقوفُ يفقدُها، والبوتُ ومدخلاتُ العميلِ لا تغيّرُ شيئًا، والمحجوبُ `403` من البوتين. وذاكَ استعلامُ قراءةٍ على صفوفٍ حقيقيّةٍ لا يقدرُ على تكذيبِه إلّا محرّكٌ حقيقيّ.",
+    activation:
+      "تُضبَط TEST_DATABASE_URL على قاعدةٍ حقيقيّةٍ بها postgis والهجرات مطبَّقة. يفعله CI في الوظيفة «تكامل على PostgreSQL حقيقي». والملفُّ يبذرُ مدينتَه `wr71` ومستخدميه بنفسِه ويُزيلُها.",
+    owner: "منفّذ المستودع",
+    criticalPath: "الهويةُ والجلسةُ والصلاحيات",
+    runsIn: "اختبارات التكامل على قاعدة حقيقية",
+    whyNotRun: null,
+  },
 ] as const;

@@ -34,6 +34,12 @@ const SESSION_FILE = "apps/miniapp/src/identity/session.ts";
 const ME_ROUTE = "apps/gateway/src/routes/me.ts";
 /** محوّلُ قراءةِ الحساب: قراءةٌ فقط. */
 const READER_FILE = "packages/infrastructure/identity/viewer-account.ts";
+/** `WR-71` (ADR 0333): جسرُ الهويّةِ والقدراتِ — الموضعُ الوحيدُ لقراءةِ السطحِ والقدراتِ في العميل. */
+const BRIDGE_FILE = "apps/miniapp/src/identity/capability-bridge.ts";
+/** `WR-71`: قرارُ التوجيهِ — يقرأُ السطحَ من سياقِ الجسرِ لا من الدور. */
+const ROUTE_FILE = "apps/miniapp/src/routing/role-route.ts";
+/** `WR-71`: اشتقاقُ السطحِ والقدراتِ على الخادمِ — موضعٌ واحد. */
+const SERVER_CAPABILITIES_FILE = "packages/application/identity/viewer-capabilities.ts";
 /** هذا الملفُّ نفسُه يذكر الأنماطَ نصّاً فيُستثنى من المسح. */
 const SELF = "scripts/check-viewer-role-authority.ts";
 
@@ -93,6 +99,26 @@ export const RULES: readonly Rule[] = [
     pattern: new RegExp(ROLE_LITERAL),
     why: "مسارُ الدورِ لا يسمّي دوراً في كودِه — يمرّر ما قرأه الخادمُ كما هو (F1-05)",
     applies: (file) => file === ME_ROUTE,
+  },
+  {
+    id: "surface-fields-read-in-bridge",
+    pattern:
+      /\b(?:active_surface|capability_contract)\b|\bcapabilities\s*[:=]\s*(?:payload|body|raw|json)\b/,
+    why: `حقولُ السطحِ والقدراتِ تُقرأُ في ${BRIDGE_FILE} وحدَه — قراءةٌ ثانيةٌ قرارٌ ثانٍ (WR-71)`,
+    applies: (file) => inMiniapp(file) && file !== BRIDGE_FILE && !isTest(file),
+  },
+  {
+    id: "no-deferred-capability",
+    pattern: /["'`](?:merchant|service_provider)["'`]/,
+    why: "لا قدرةَ تشغيليّةَ للتاجرِ ولا لمقدّمِ الخدمةِ قبلَ المرحلة 4 (WR-71)",
+    applies: (file) => (inMiniapp(file) || inGatewayRoutes(file)) && !isTest(file),
+  },
+  {
+    id: "surface-not-from-bot",
+    pattern:
+      /\b(?:bot|botName|botUsername|bot_username)\b[^\n]*\b(?:surface|capabilit\w*|routeForViewer)\b|\b(?:surface|capabilit\w*|routeForViewer)\b[^\n]*\b(?:bot|botName|botUsername|bot_username)\b/,
+    why: "السطحُ والقدراتُ لا تُشتقُّ من اسمِ البوت — مدخلٌ لا تفويض (ADR 0322 §١ · WR-71)",
+    applies: (file) => (inMiniapp(file) || inGatewayRoutes(file)) && !isTest(file),
   },
 ];
 
@@ -181,6 +207,35 @@ const PRESENCE: readonly Presence[] = [
     required: ['"/v1/me"', "apiFetch"],
     forbidden: [],
     why: "موضعُ قراءةِ الدورِ من الخادم (F1-05)",
+  },
+  {
+    file: VIEWER_FILE,
+    required: ["readAppContext("],
+    forbidden: [],
+    why: "جسمُ `/v1/me` يمرُّ بجسرِ القدراتِ قبلَ أن يصيرَ مشاهداً (WR-71)",
+  },
+  {
+    file: BRIDGE_FILE,
+    required: ["CAPABILITY_CONTRACT", "export function readAppContext", '"inconsistent"'],
+    forbidden: ['"merchant"', '"service_provider"', "localstorage", "sessionstorage", "initdata"],
+    why: "الجسرُ يتحقّقُ من نسخةِ العقدِ والاتّساقِ ولا يعرفُ قدرةً مؤجَّلةً ولا يقرأُ مدخلَ عميل (WR-71)",
+  },
+  {
+    file: ROUTE_FILE,
+    required: ["view.context.surface"],
+    forbidden: ['role === "rider"', 'role === "driver"', 'role === "admin"'],
+    why: "التوجيهُ يقرأُ السطحَ من سياقِ الجسرِ — لا مسارَ ثانٍ يشتقُّه من الدور (WR-71)",
+  },
+  {
+    file: SERVER_CAPABILITIES_FILE,
+    required: [
+      "export function activeSurfaceFor",
+      "export function capabilitiesFor",
+      "hasVerifiedDriverProfile",
+      "CAPABILITY_CONTRACT",
+    ],
+    forbidden: ["bot"],
+    why: "السطحُ والقدراتُ تُشتقُّ على الخادمِ في موضعٍ واحدٍ بلا اسمِ البوت (WR-71)",
   },
   {
     file: SESSION_FILE,

@@ -123,3 +123,39 @@ describe("حارسُ مرجعيةِ الدور: الآلة", () => {
     expect(blankComments(source).length).toBe(source.length);
   });
 });
+
+describe("WR-71 (ADR 0333): حارسُ جسرِ القدرات — لا مسارَ قرارٍ ثانٍ", () => {
+  const BRIDGE = "apps/miniapp/src/identity/capability-bridge.ts";
+
+  it("قراءةُ حقولِ السطحِ أو نسخةِ العقدِ خارجَ الجسرِ تُرفَع، وفي الجسرِ تمرّ", () => {
+    expect(ids(MINIAPP, "const s = payload.active_surface;\n")).toContain(
+      "surface-fields-read-in-bridge",
+    );
+    expect(ids(VIEWER, "if (body.capability_contract !== 1) return;\n")).toContain(
+      "surface-fields-read-in-bridge",
+    );
+    expect(ids(BRIDGE, "const s = payload.active_surface;\n")).not.toContain(
+      "surface-fields-read-in-bridge",
+    );
+  });
+
+  it("قدرةُ تاجرٍ أو مقدّمِ خدمةٍ في التطبيقِ أو مساراتِ البوابةِ تُرفَع", () => {
+    expect(ids(MINIAPP, 'if (has(ctx, "merchant")) show();\n')).toContain("no-deferred-capability");
+    expect(ids(ROUTE, "const cap = 'service_provider';\n")).toContain("no-deferred-capability");
+  });
+
+  it("اشتقاقُ السطحِ أو القدراتِ من اسمِ البوتِ يُرفَع", () => {
+    expect(ids(MINIAPP, 'const surface = bot === "driver" ? "driver" : "rider";\n')).toContain(
+      "surface-not-from-bot",
+    );
+    expect(ids(ROUTE, "const capabilities = capsFor(session.bot);\n")).toContain(
+      "surface-not-from-bot",
+    );
+  });
+
+  it("الشيفرةُ الحاليّةُ للتوجيهِ لا تُرفَع: سطحٌ من سياقِ الجسر", () => {
+    expect(
+      ids("apps/miniapp/src/routing/role-route.ts", "const surface = view.context.surface;\n"),
+    ).toEqual([]);
+  });
+});

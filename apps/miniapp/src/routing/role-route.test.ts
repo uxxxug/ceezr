@@ -15,11 +15,17 @@ import { describe, expect, it } from "bun:test";
 import type { ViewerRole, ViewerView } from "../identity/viewer.ts";
 import { loadSurface, routeForViewer, type SurfaceLoaders } from "./role-route.ts";
 
+/** `WR-71`: سياقُ الجسرِ كما يُخرِجُه لحسابٍ نشِط — السطحُ من الخادم (`active_surface`). */
+const NO_CONTEXT = { surface: null, capabilities: [], waslaCode: null } as const;
 const active = (role: ViewerRole): ViewerView => ({
   kind: "viewer",
   role,
   status: "active",
   languageCode: "ar",
+  context:
+    role === "rider" || role === "driver" || role === "admin"
+      ? { surface: role, capabilities: [], waslaCode: null }
+      : NO_CONTEXT,
 });
 
 describe("التوجيه: سطحٌ لكلِّ دور", () => {
@@ -53,6 +59,7 @@ describe("التوجيه: لا سطحَ عندَ الشك", () => {
         role: "unknown",
         status: "unregistered",
         languageCode: "ar",
+        context: NO_CONTEXT,
       }),
     ).toEqual({ surface: "onboarding" });
   });
@@ -81,7 +88,13 @@ describe("التوجيه: لا سطحَ عندَ الشك", () => {
 
   it("٩) دورٌ نشِطٌ مع حالةِ «غير مسجَّل» لا يفتح سطحَ الدورِ — الحالةُ تحسم", () => {
     expect(
-      routeForViewer({ kind: "viewer", role: "admin", status: "unregistered", languageCode: "ar" }),
+      routeForViewer({
+        kind: "viewer",
+        role: "admin",
+        status: "unregistered",
+        languageCode: "ar",
+        context: NO_CONTEXT,
+      }),
     ).toEqual({ surface: "onboarding" });
   });
 });
@@ -135,7 +148,13 @@ describe("تحميلُ الحزم: حزمةُ الدورِ وحدَها", () => 
       { kind: "blocked" } as const,
       { kind: "session_invalid" } as const,
       { kind: "unavailable" } as const,
-      { kind: "viewer", role: "support", status: "active", languageCode: "ar" } as const,
+      {
+        kind: "viewer",
+        role: "support",
+        status: "active",
+        languageCode: "ar",
+        context: NO_CONTEXT,
+      } as const,
     ]) {
       const spy = spyLoaders();
       const outcome = await loadSurface(routeForViewer(view), spy.loaders);
@@ -152,6 +171,7 @@ describe("تحميلُ الحزم: حزمةُ الدورِ وحدَها", () => 
         role: "unknown",
         status: "unregistered",
         languageCode: "ar",
+        context: NO_CONTEXT,
       }),
       spy.loaders,
     );
