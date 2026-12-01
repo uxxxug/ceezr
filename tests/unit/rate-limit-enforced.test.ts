@@ -283,6 +283,10 @@ describe("تحديدُ المعدَّلِ مقيسٌ على الردِّ لا م
       // WR-65: العدُّ الحيُّ لسائقي الدائرة — مقيسٌ بأرقامِ السِجلِّ حتى 429 في
       // `tests/unit/wr-65-circle-first.test.ts` (120/ساعة للمستخدم).
       "GET /v1/network/circle-first",
+      // WR-66: رحلاتُ الدائرةِ المتكرّرة — مقيسانِ بأرقامِ السِجلِّ حتى 429 في
+      // `tests/unit/wr-66-mobility-routes.test.ts` (120/ساعة للنظرة، و60/ساعة للأوامر).
+      "GET /v1/network/mobility",
+      "POST /v1/network/mobility/commands",
     ]);
     const unmeasured = limited.filter(
       (name) => !measured.has(name) && !measuredElsewhere.has(name),

@@ -133,11 +133,13 @@ export const SURFACE_INVENTORY: readonly SurfaceGroup[] = [
   {
     // WR-62 (ADR 0325): مكوّنا «شبكتي» المشترَكانِ بينَ الدورَين — البطاقةُ وQR، والتحقّقُ من جهةِ اتّصال.
     // WR-64 (ADR 0326): وبطاقةُ الثقةِ بطبقاتِها الثلاث، ولوحةُ الدوائرِ والجهاتِ والتزكيات.
+    // WR-66 (ADR 0328): ولوحةُ رحلاتِ الدائرةِ المتكرّرة.
     id: "miniapp/shared-network",
     root: "apps/miniapp/src/surfaces/shared/network",
     ext: ".tsx",
     recursive: true,
     files: [
+      "MobilityRoutinePanel.tsx",
       "MyWaslaCard.tsx",
       "NetworkResolve.tsx",
       "PersonTrustSheet.tsx",

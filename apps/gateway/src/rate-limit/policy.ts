@@ -1734,6 +1734,44 @@ export const ROUTE_POLICIES: readonly RoutePolicy[] = [
 
   {
     method: "GET",
+    path: "/v1/network/mobility",
+    file: "apps/gateway/src/routes/trust-network.ts",
+    exposure: "مُصادَقٌ بجلسةٍ",
+    limits: [
+      {
+        limit: 120,
+        windowSeconds: 3600,
+        keyDimension: "جلسةٌ موقَّعةٌ منّا",
+        wiredIn:
+          'apps/gateway/src/index.ts:limiterFor("GET", "/v1/network/mobility", "جلسةٌ موقَّعةٌ منّا")',
+        rationale:
+          "نظرةُ رحلاتِ الدائرةِ المتكرّرة (WR-66): تُقرأُ عندَ فتحِ «شبكتي» وبعدَ كلِّ أمر، ومئةٌ وعشرونَ في الساعةِ كقراءةِ «شبكتي» تسعُ صباحَ مدرسةٍ كاملًا وتمنعُ الاستطلاعَ الآليَّ لحالةِ رحلةٍ يشاهدُها السائل. والقراءةُ تُنشئُ يومَ الرياضِ الجاري كسولًا متساويَ القوّةِ فتكرارُها لا يزيدُ صفوفًا.",
+      },
+    ],
+    exemption: null,
+  },
+
+  {
+    method: "POST",
+    path: "/v1/network/mobility/commands",
+    file: "apps/gateway/src/routes/trust-network.ts",
+    exposure: "مُصادَقٌ بجلسةٍ",
+    limits: [
+      {
+        limit: 60,
+        windowSeconds: 3600,
+        keyDimension: "جلسةٌ موقَّعةٌ منّا",
+        wiredIn:
+          'apps/gateway/src/index.ts:limiterFor("POST", "/v1/network/mobility/commands", "جلسةٌ موقَّعةٌ منّا")',
+        rationale:
+          "كلُّ كتابةٍ في رحلاتِ الدائرة (توابعُ وجداولُ ومشاهدونَ وتأكيدُ اليومِ واعتذارُه ونيّةُ Move) أمرٌ واحد: ستّونَ في الساعةِ كأوامرِ الشبكةِ تسعُ إعدادَ جداولِ أسرةٍ في جلسةٍ وتمنعُ الإغراق. وحصصُ المالكِ (10 توابع، 10 جداول، 6 ركّاب، 5 مشاهدين) تُنفَّذُ في `mobility_command` بالقاعدةِ لأنَّ نافذةَ الحدِّ لا تتجاوزُ 3600 ثانية.",
+      },
+    ],
+    exemption: null,
+  },
+
+  {
+    method: "GET",
     path: "/v1/me/operating-city",
     file: "apps/gateway/src/routes/me-operating-city.ts",
     exposure: "مُصادَقٌ بجلسةٍ",
@@ -2424,9 +2462,12 @@ export const ROUTE_POLICIES: readonly RoutePolicy[] = [
  *   مُصادَقةٌ بجلسةٍ ومحدودةٌ بالمستخدمِ، والبطاقةُ بالعنوانِ أيضًا. وحصصُ الدوائرِ اليوميّةُ في القاعدة.
  * 204 → 205 و25 → 26 في 2026-11-30 (WR-65، ADR 0327): `GET /v1/network/circle-first` — العدُّ
  *   الحيُّ لسائقي الدائرةِ في الشاشة 06، مُصادَقٌ بجلسةٍ ومحدودٌ بالمستخدم.
+ * 205 → 207 و26 → 28 في 2026-12-01 (WR-66، ADR 0328): `GET /v1/network/mobility` و
+ *   `POST /v1/network/mobility/commands` — رحلاتُ الدائرةِ المتكرّرة، مُصادَقانِ بجلسةٍ ومحدودانِ
+ *   بالمستخدم، وحصصُ التوابعِ والجداولِ والركّابِ والمشاهدينَ في القاعدة.
  */
-export const ROUTE_POLICY_COUNT = 205;
-export const LIMITED_ROUTE_COUNT = 26;
+export const ROUTE_POLICY_COUNT = 207;
+export const LIMITED_ROUTE_COUNT = 28;
 /** 4 → 5 في 2026-10-18 (ADR 0287): `/internal/realtime/rider-trip-signal` بسرٍّ مشتركٍ كأختِه.
  *  5 → 6 في 2026-10-30: `/internal/realtime/chat-signal` بسرٍّ مشتركٍ كأختَيه. */
 export const EXEMPT_ROUTE_COUNT = 6;

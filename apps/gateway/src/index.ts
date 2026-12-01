@@ -110,6 +110,7 @@ import {
 } from "../../../packages/infrastructure/messaging/turn-credentials.ts";
 import { createNegotiationAppStore } from "../../../packages/infrastructure/negotiation/negotiation-app-store.ts";
 import { createCircleFirstStore } from "../../../packages/infrastructure/network/circle-first-adapters.ts";
+import { createMobilityStore } from "../../../packages/infrastructure/network/mobility-adapters.ts";
 import { createTrustNetworkStore } from "../../../packages/infrastructure/network/trust-network-adapters.ts";
 import { grammyTelegramSender } from "../../../packages/infrastructure/notification/telegram-api-sender.ts";
 import {
@@ -1097,8 +1098,12 @@ const trustNetwork =
           circlePerUser: limiterFor("GET", "/v1/network/circles/:circleId", "جلسةٌ موقَّعةٌ منّا"),
           commandsPerUser: limiterFor("POST", "/v1/network/commands", "جلسةٌ موقَّعةٌ منّا"),
           circleFirstPerUser: limiterFor("GET", "/v1/network/circle-first", "جلسةٌ موقَّعةٌ منّا"),
+          mobilityPerUser: limiterFor("GET", "/v1/network/mobility", "جلسةٌ موقَّعةٌ منّا"),
+          // biome-ignore format: حارسُ تغطيةِ المعدّلِ يطابقُ النداءَ حرفيًّا في سطرٍ واحد.
+          mobilityCommandsPerUser: limiterFor("POST", "/v1/network/mobility/commands", "جلسةٌ موقَّعةٌ منّا"),
         },
         circleFirst: circleFirstStore,
+        mobility: createMobilityStore(container.sql),
         log,
       };
 

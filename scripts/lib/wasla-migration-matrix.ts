@@ -424,6 +424,10 @@ export const WASLA_MIGRATION_MATRIX: readonly MatrixEntry[] = [
     executed: false,
   },
   { ...noMigration("location_archive_manifest") },
+  { ...noMigration("managed_dependents") },
+  { ...noMigration("mobility_routine_days") },
+  { ...noMigration("mobility_routine_passengers") },
+  { ...noMigration("mobility_routines") },
   { ...noMigration("move_event_outbox") },
   {
     table: "network_endorsements",
@@ -671,6 +675,7 @@ export const WASLA_MIGRATION_MATRIX: readonly MatrixEntry[] = [
     executed: false,
   },
   { ...noMigration("tracking_sessions") },
+  { ...noMigration("trip_status_viewers") },
   { ...noMigration("trip_tracking_tokens") },
   {
     table: "unsubscribed_claims",

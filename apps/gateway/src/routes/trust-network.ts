@@ -4,6 +4,8 @@
  *   - `POST /v1/network/people`            — بطاقةُ الثقةِ بطبقاتِها الثلاث (`{wasla_code}` أو `{qr_token}`).
  *   - `GET  /v1/network/circles/:circleId` — تفاصيلُ دائرةٍ لمالكِها أو لعضوٍ نشطٍ فيها.
  *   - `POST /v1/network/commands`          — كلُّ كتابةٍ: أمرٌ واحدٌ من قائمةٍ مغلقة.
+ *   - `GET  /v1/network/mobility`          — `WR-66` (ADR 0328): توابعي وجداولي وما أُشاهدُه اليوم.
+ *   - `POST /v1/network/mobility/commands` — `WR-66`: أوامرُ الجداولِ والأيّامِ ونيّةُ Wasla Move.
  * الحالة: منفّذ فعلياً — `WR-64`.
  * ينتمي إلى: apps/gateway/src/routes
  * يُستخدم من: `apps/gateway/src/server.ts`.
@@ -22,6 +24,12 @@ import {
   type CircleFirstStore,
   readCircleFirstAvailability,
 } from "../../../../packages/application/network/circle-first.ts";
+import {
+  type MobilityStore,
+  parseMobilityCommand,
+  readMobilityOverview,
+  runMobilityCommand,
+} from "../../../../packages/application/network/mobility-routine.ts";
 import {
   NETWORK_NOT_FOUND,
   parseNetworkCommand,
@@ -48,14 +56,21 @@ export interface TrustNetworkRouteDependencies {
     readonly commandsPerUser: RateLimiter;
     /** WR-65 — العدُّ الحيُّ لسائقي الدائرة (الشاشة 06). */
     readonly circleFirstPerUser?: RateLimiter;
+    /** WR-66 — نظرةُ التنقّلِ وأوامرُه (ADR 0328). */
+    readonly mobilityPerUser?: RateLimiter;
+    readonly mobilityCommandsPerUser?: RateLimiter;
   };
   /** WR-65 (ADR 0327) — غيابُه يُخفي الخيارَ بجوابٍ صادقٍ لا برقمٍ مُختلَق. */
   readonly circleFirst?: CircleFirstStore;
+  /** WR-66 (ADR 0328) — غيابُه يُغلِقُ المسارينِ بـ`503` لا بقائمةٍ فارغة. */
+  readonly mobility?: MobilityStore;
   readonly log?: (message: string, meta: Record<string, unknown>) => void;
 }
 
 /** أكبرُ جسمٍ مقبول — أطولُ أمرٍ دعوةٌ بملاحظةِ 140 محرفًا. */
 export const TRUST_NETWORK_MAX_BYTES = 1024;
+/** WR-66 — أطولُ أمرٍ إنشاءُ جدولٍ بستّةِ ركّابٍ وثلاثةِ أوصافٍ عربيّة (60 + 80 + 80 محرفًا). */
+export const MOBILITY_MAX_BYTES = 4096;
 
 const STATUS: Readonly<Record<string, 400 | 401 | 403 | 404 | 409 | 422 | 503>> = {
   SESSION_REQUIRED: 401,
@@ -79,6 +94,18 @@ const STATUS: Readonly<Record<string, 400 | 401 | 403 | 404 | 409 | 422 | 503>> 
   ALREADY_INVITED: 409,
   NOT_A_MEMBER: 409,
   ENDORSEMENT_NOT_FOUND: 409,
+  // WR-66 (ADR 0328)
+  ROUTINE_NOT_FOUND: 404,
+  DAY_NOT_FOUND: 404,
+  DEPENDENT_NOT_FOUND: 404,
+  ORDER_NOT_FOUND: 404,
+  DEPENDENT_LIMIT: 409,
+  ROUTINE_LIMIT: 409,
+  VIEWER_LIMIT: 409,
+  DRIVER_NOT_ELIGIBLE: 409,
+  PASSENGER_NOT_ELIGIBLE: 409,
+  DRIVER_OVERLAP: 409,
+  INVALID_TRANSITION: 409,
 };
 
 function rejected(c: Context, error: TrustNetworkPublicErrorCode | string) {
@@ -88,12 +115,13 @@ function rejected(c: Context, error: TrustNetworkPublicErrorCode | string) {
 
 async function jsonBody(
   c: Context,
+  maxBytes: number = TRUST_NETWORK_MAX_BYTES,
 ): Promise<{ ok: true; body: unknown } | { ok: false; res: Response }> {
   const declared = Number(c.req.header("content-length") ?? Number.NaN);
-  if (Number.isFinite(declared) && declared > TRUST_NETWORK_MAX_BYTES) {
+  if (Number.isFinite(declared) && declared > maxBytes) {
     return { ok: false, res: c.json({ ok: false, error: "PAYLOAD_TOO_LARGE" }, 413) };
   }
-  const raw = await readBounded(c.req.raw.body, TRUST_NETWORK_MAX_BYTES);
+  const raw = await readBounded(c.req.raw.body, maxBytes);
   if (raw === null)
     return { ok: false, res: c.json({ ok: false, error: "PAYLOAD_TOO_LARGE" }, 413) };
   try {
@@ -114,7 +142,9 @@ export function createTrustNetworkRoutes(deps: TrustNetworkRouteDependencies): H
       | "peoplePerUser"
       | "circlePerUser"
       | "commandsPerUser"
-      | "circleFirstPerUser",
+      | "circleFirstPerUser"
+      | "mobilityPerUser"
+      | "mobilityCommandsPerUser",
   ) => {
     const network = deps.network;
     if (network === undefined) {
@@ -188,6 +218,31 @@ export function createTrustNetworkRoutes(deps: TrustNetworkRouteDependencies): H
         : rejected(c, result.error);
     }
     return c.json({ ok: true, ...result.value });
+  });
+
+  /** WR-66 — نظرةُ التنقّل: تُنشئُ يومَ الرياضِ الجاري كسولًا وتُعيدُ ما يخصُّ السائلَ وحدَه. */
+  app.get("/v1/network/mobility", async (c) => {
+    const auth = await authorize(c, "mobilityPerUser");
+    if (!auth.ok) return auth.res;
+    if (deps.mobility === undefined) return rejected(c, "NETWORK_STORE_NOT_AVAILABLE");
+    const result = await readMobilityOverview(deps.mobility, auth.viewer.userId);
+    return result.ok ? c.json({ ok: true, ...result.value }) : rejected(c, result.error);
+  });
+
+  app.post("/v1/network/mobility/commands", async (c) => {
+    const auth = await authorize(c, "mobilityCommandsPerUser");
+    if (!auth.ok) return auth.res;
+    if (deps.mobility === undefined) return rejected(c, "NETWORK_STORE_NOT_AVAILABLE");
+    const parsed = await jsonBody(c, MOBILITY_MAX_BYTES);
+    if (!parsed.ok) return parsed.res;
+    const command = parseMobilityCommand(parsed.body);
+    if (command === null) return c.json({ ok: false, error: "INVALID_BODY" }, 400);
+    const result = await runMobilityCommand(deps.mobility, auth.viewer.userId, command);
+    if (!result.ok) {
+      deps.log?.("mobility.command_rejected", { command: command.command, reason: result.error });
+      return rejected(c, result.error);
+    }
+    return c.json(result.value);
   });
 
   app.post("/v1/network/commands", async (c) => {

@@ -388,6 +388,38 @@ export const WASLA_BOUNDARY_INVENTORY: readonly BoundaryEntry[] = [
    * ويُودَعُ في معاملةِ تغييرِ الحالةِ نفسِها فلا يُفصَلُ عن جدولِ المهمّةِ.
    */
   {
+    table: "managed_dependents",
+    concern: "التابعون المُدارون — اسمٌ أوّلٌ بلا حسابٍ يملكُه وليُّه (WR-66)",
+    owner: "MOVE",
+    disposition: "KEEP",
+    rationale:
+      "جدولُ التوصيلِ المتكرّرِ (WR-66، ADR 0328) مهمّةُ نقلٍ يملكُها MOVE: تُبنى على دوائرِ CORE (`circles`) وتُسلِّمُ يومَها إلى `orders` عند اعتذارِ السائق، ولا يستعملُها منتجٌ آخر؛ فتبقى ههنا (KEEP) وتقرأُ العضويّةَ من مالكِها.",
+  },
+  {
+    table: "mobility_routine_days",
+    concern: "أيّامُ الجدولِ وآلةُ حالتِها اليوميّة (WR-66)",
+    owner: "MOVE",
+    disposition: "KEEP",
+    rationale:
+      "جدولُ التوصيلِ المتكرّرِ (WR-66، ADR 0328) مهمّةُ نقلٍ يملكُها MOVE: تُبنى على دوائرِ CORE (`circles`) وتُسلِّمُ يومَها إلى `orders` عند اعتذارِ السائق، ولا يستعملُها منتجٌ آخر؛ فتبقى ههنا (KEEP) وتقرأُ العضويّةَ من مالكِها.",
+  },
+  {
+    table: "mobility_routine_passengers",
+    concern: "ركّابُ الجدولِ: عضوٌ أو تابع (WR-66)",
+    owner: "MOVE",
+    disposition: "KEEP",
+    rationale:
+      "جدولُ التوصيلِ المتكرّرِ (WR-66، ADR 0328) مهمّةُ نقلٍ يملكُها MOVE: تُبنى على دوائرِ CORE (`circles`) وتُسلِّمُ يومَها إلى `orders` عند اعتذارِ السائق، ولا يستعملُها منتجٌ آخر؛ فتبقى ههنا (KEEP) وتقرأُ العضويّةَ من مالكِها.",
+  },
+  {
+    table: "mobility_routines",
+    concern: "جداولُ التوصيلِ الأسبوعيّةِ في الدائرة (WR-66)",
+    owner: "MOVE",
+    disposition: "KEEP",
+    rationale:
+      "جدولُ التوصيلِ المتكرّرِ (WR-66، ADR 0328) مهمّةُ نقلٍ يملكُها MOVE: تُبنى على دوائرِ CORE (`circles`) وتُسلِّمُ يومَها إلى `orders` عند اعتذارِ السائق، ولا يستعملُها منتجٌ آخر؛ فتبقى ههنا (KEEP) وتقرأُ العضويّةَ من مالكِها.",
+  },
+  {
     table: "move_event_outbox",
     concern: "صندوقُ صادرِ أحداثِ `move.job.*`",
     owner: "MOVE",
@@ -762,6 +794,14 @@ export const WASLA_BOUNDARY_INVENTORY: readonly BoundaryEntry[] = [
     owner: "MOVE",
     disposition: "KEEP",
     rationale: "التتبّعُ وحالةُ التنفيذِ مملوكانِ لـMOVE.",
+  },
+  {
+    table: "trip_status_viewers",
+    concern: "مشاهدو حالةِ رحلةِ الجدولِ في نافذتِها (WR-66)",
+    owner: "MOVE",
+    disposition: "KEEP",
+    rationale:
+      "جدولُ التوصيلِ المتكرّرِ (WR-66، ADR 0328) مهمّةُ نقلٍ يملكُها MOVE: تُبنى على دوائرِ CORE (`circles`) وتُسلِّمُ يومَها إلى `orders` عند اعتذارِ السائق، ولا يستعملُها منتجٌ آخر؛ فتبقى ههنا (KEEP) وتقرأُ العضويّةَ من مالكِها.",
   },
   {
     table: "trip_tracking_tokens",

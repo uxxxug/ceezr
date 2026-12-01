@@ -382,6 +382,12 @@ export const TABLE_RETENTION: Readonly<Record<string, RetentionClass>> = {
   circle_members: RETENTION_CLASSES.lifecycleBound,
   network_endorsements: RETENTION_CLASSES.lifecycleBound,
   circle_consent_log: RETENTION_CLASSES.lifecycleBound,
+  /** `WR-66` (ADR 0328): رحلاتُ الدائرةِ المتكرّرة — تعيشُ بعمرِ الحسابِ وتُمحى في `erase_my_account`. */
+  managed_dependents: RETENTION_CLASSES.lifecycleBound,
+  mobility_routines: RETENTION_CLASSES.lifecycleBound,
+  mobility_routine_passengers: RETENTION_CLASSES.lifecycleBound,
+  mobility_routine_days: RETENTION_CLASSES.lifecycleBound,
+  trip_status_viewers: RETENTION_CLASSES.lifecycleBound,
   saved_places: RETENTION_CLASSES.lifecycleBound,
   user_consents: RETENTION_CLASSES.auditUnboundedUntilCompliance,
   user_notifications: RETENTION_CLASSES.pendingDecision,
