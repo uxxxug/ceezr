@@ -685,5 +685,8 @@
   "support_chat.command.drivers": "Inactive captains",
   "support_chat.command.riders": "Inactive customers",
   "support_chat.command.end": "End the current chat",
-  "support_chat.panel_sent": "🖥 Sent from the admin panel:\n“{text}”\n{status}\nReplies arrive here; you can continue by typing."
+  "support_chat.panel_sent": "🖥 Sent from the admin panel:\n“{text}”\n{status}\nReplies arrive here; you can continue by typing.",
+  "mobility.driver_apology_notice": "🔔 ڈرائیور نے آج کی «{label}» سواری سے معذرت کر لی ہے۔ آپ ابھی وصلہ ایپ میں «میرا نیٹ ورک» سے متبادل سواری منگوا سکتے ہیں۔",
+  "mobility.driver_apology_notice_unnamed": "🔔 ڈرائیور نے آج کی آپ کی باقاعدہ سواری سے معذرت کر لی ہے۔ آپ ابھی وصلہ ایپ میں «میرا نیٹ ورک» سے متبادل سواری منگوا سکتے ہیں۔",
+  "mobility.driver_apology_open_button": "متبادل منگوائیں"
 }

@@ -685,5 +685,8 @@
   "support_chat.command.drivers": "كباتن غير نشطين",
   "support_chat.command.riders": "عملاء غير نشطين",
   "support_chat.command.end": "إنهاء المحادثة الحالية",
-  "support_chat.panel_sent": "🖥 أُرسلت من لوحة الإدارة:\n«{text}»\n{status}\nالردود تصلك هنا، ويمكنك المتابعة بالكتابة مباشرة."
+  "support_chat.panel_sent": "🖥 أُرسلت من لوحة الإدارة:\n«{text}»\n{status}\nالردود تصلك هنا، ويمكنك المتابعة بالكتابة مباشرة.",
+  "mobility.driver_apology_notice": "🔔 اعتذر السائق عن رحلة «{label}» اليوم. يمكنك طلب رحلة بديلة الآن من «شبكتي» في تطبيق وصلة.",
+  "mobility.driver_apology_notice_unnamed": "🔔 اعتذر السائق عن رحلتك المتكررة اليوم. يمكنك طلب رحلة بديلة الآن من «شبكتي» في تطبيق وصلة.",
+  "mobility.driver_apology_open_button": "اطلب البديل"
 }

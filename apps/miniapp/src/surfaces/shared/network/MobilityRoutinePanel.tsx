@@ -2,8 +2,9 @@
  * الغرض: «رحلاتُ دائرتي المتكرّرة» في «شبكتي» — تأكيدُ الصباحِ للمالك، وتأكيدُ السائقِ واعتذارُه الطارئ،
  *   وبديلُ Wasla Move ليومٍ سُلِّم، وإيقافُ الجدولِ واستئنافُه وإنهاؤه، والتوابعُ المُدارون، وما أُشاهدُه
  *   اليومَ في نافذتِه — WR-66 (ADR 0328).
- * الحالة: منفّذ فعلياً (إنشاءُ الجدولِ من الواجهةِ باختيارِ الالتقاطِ والوجهةِ على الخريطةِ بندٌ مفتوح
- *   في `docs/trust-network/HANDOFF_STATE.md`؛ الأمرُ نفسُه جاهزٌ في الخادم).
+ * الحالة: منفّذ فعلياً. `WR-67` (ADR 0329): إنشاءُ الجدولِ من الواجهةِ (`RoutineCreateForm.tsx` بمنتقي
+ *   الخريطة)، و«اطلب الرحلة الآن» في بديلِ Wasla Move يُسلِّمُ الالتقاطَ والوجهةَ إلى شاشةِ الطلبِ معبّأتين
+ *   (`onRequestRide` — الراكبُ وحدَه؛ سطحُ السائقِ يبقى بالعرضِ النصّيّ).
  * ينتمي إلى: apps/miniapp/src/surfaces/shared/network (حزمةُ `wasla-network` المؤجَّلة)
  * يُستخدم من: شاشتَي «شبكتي» للراكبِ والسائق، بعدَ «شبكة الثقة».
  *
@@ -28,9 +29,17 @@ import {
   type MoveIntent,
 } from "./mobility-api.ts";
 import type { NetworkFailure } from "./network-api.ts";
+import { RoutineCreateForm } from "./RoutineCreateForm.tsx";
+import { TRUST_NETWORK_API, type TrustNetworkApi } from "./trust-network-api.ts";
 
 type Translate = ReturnType<typeof miniAppTranslator>;
 type Act = (command: MobilityCommand) => void;
+
+/**
+ * `WR-67` — «اطلب الرحلة الآن»: يومٌ سُلِّمَ إلى Wasla Move ونيّتُه من الخادم (`day.move_intent`).
+ * المركِّبُ يعبّئُ شاشةَ الطلبِ بها ثمَّ يربطُ الطلبَ باليومِ (`day.link_move_order`) بعدَ إنشائه.
+ */
+export type RequestRide = (dayId: string, intent: MoveIntent) => void;
 
 export const MOBILITY_REASON_MAX = 140;
 export const DEPENDENT_NAME_MAX = 40;
@@ -92,16 +101,21 @@ function ReasonForm({
   );
 }
 
-function MoveFallback({
+export function MoveFallback({
   dayId,
   api,
   t,
+  onRequestRide,
+  initial = null,
 }: {
   readonly dayId: string;
   readonly api: Pick<MobilityApi, "moveIntent">;
   readonly t: Translate;
+  readonly onRequestRide?: RequestRide | undefined;
+  /** للاختبار — نيّةٌ محمَّلةٌ سلفًا. */
+  readonly initial?: MoveIntent | null;
 }) {
-  const [intent, setIntent] = useState<MoveIntent | "loading" | "failed" | null>(null);
+  const [intent, setIntent] = useState<MoveIntent | "loading" | "failed" | null>(initial);
   const open = () => {
     setIntent("loading");
     void api.moveIntent(dayId).then((result) => setIntent(result.ok ? result.value : "failed"));
@@ -125,7 +139,18 @@ function MoveFallback({
         {t("network.mobility.move.route")} <bdi>{intent.pickup.label}</bdi> ←{" "}
         <bdi>{intent.dropoff.label}</bdi>
       </p>
-      <p className="wn__meta">{t("network.mobility.move.next")}</p>
+      {onRequestRide === undefined ? (
+        <p className="wn__meta">{t("network.mobility.move.next")}</p>
+      ) : (
+        <button
+          type="button"
+          className="wn__btn wn__btn--primary"
+          data-mobility-move-request=""
+          onClick={() => onRequestRide(dayId, intent)}
+        >
+          {t("network.mobility.move.request")}
+        </button>
+      )}
     </div>
   );
 }
@@ -137,6 +162,7 @@ function RoutineCard({
   api,
   language,
   t,
+  onRequestRide,
 }: {
   readonly routine: MobilityRoutine;
   readonly act: Act;
@@ -144,6 +170,7 @@ function RoutineCard({
   readonly api: Pick<MobilityApi, "moveIntent">;
   readonly language: MiniAppLanguage;
   readonly t: Translate;
+  readonly onRequestRide?: RequestRide | undefined;
 }) {
   const day = routine.today;
   const owner = routine.role === "owner";
@@ -220,7 +247,7 @@ function RoutineCard({
             ) : null}
           </div>
           {owner && state === "HANDED_OFF_TO_MOVE" ? (
-            <MoveFallback dayId={day.dayId} api={api} t={t} />
+            <MoveFallback dayId={day.dayId} api={api} t={t} onRequestRide={onRequestRide} />
           ) : null}
           {!owner && (state === "CHECKIN_OPEN" || state === "DRIVER_CONFIRMED") ? (
             <ReasonForm
@@ -280,17 +307,24 @@ export interface MobilityRoutinePanelProps {
   readonly language?: MiniAppLanguage;
   /** للاختبار — الافتراضُ العقدُ القائم. */
   readonly api?: MobilityApi;
+  /** `WR-67` — دوائري وأعضاؤها لنموذجِ الإنشاء. للاختبار — الافتراضُ العقدُ القائم. */
+  readonly trustApi?: Pick<TrustNetworkApi, "overview" | "circle">;
+  /** `WR-67` — تعبئةُ شاشةِ الطلب؛ غائبٌ (سطحُ السائق) ⇒ العرضُ النصّيُّ وحدَه. */
+  readonly onRequestRide?: RequestRide;
 }
 
 export function MobilityRoutinePanel({
   language = MINIAPP_DEFAULT_LANGUAGE,
   api = MOBILITY_API,
+  trustApi = TRUST_NETWORK_API,
+  onRequestRide,
 }: MobilityRoutinePanelProps) {
   const t = miniAppTranslator(language);
   const [state, setState] = useState<MobilityState>({ kind: "loading" });
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [name, setName] = useState("");
+  const [creating, setCreating] = useState(false);
   const mounted = useRef(true);
   const issued = useRef(0);
   useEffect(() => {
@@ -322,6 +356,10 @@ export function MobilityRoutinePanel({
       const key = mobilityMessageKey(outcome);
       setMessage(key === null ? null : t(key));
       if (outcome.kind === "done" && command.command === "dependent.add") setName("");
+      if (outcome.kind === "done" && command.command === "routine.create") {
+        setCreating(false);
+        setMessage(t("network.mobility.create.done"));
+      }
       load();
     });
   };
@@ -337,6 +375,10 @@ export function MobilityRoutinePanel({
       onRetry={load}
       api={api}
       language={language}
+      creating={creating}
+      setCreating={setCreating}
+      trustApi={trustApi}
+      {...(onRequestRide === undefined ? {} : { onRequestRide })}
     />
   );
 }
@@ -351,6 +393,11 @@ export interface MobilityViewProps {
   readonly onRetry: () => void;
   readonly api: Pick<MobilityApi, "moveIntent">;
   readonly language: MiniAppLanguage;
+  /** `WR-67` — نموذجُ الإنشاءِ مفتوح. */
+  readonly creating?: boolean;
+  readonly setCreating?: (open: boolean) => void;
+  readonly trustApi?: Pick<TrustNetworkApi, "overview" | "circle">;
+  readonly onRequestRide?: RequestRide;
 }
 
 /** الرسمُ وحدَه — يُختبَرُ بلا DOM (`renderToStaticMarkup`). */
@@ -364,6 +411,10 @@ export function MobilityView({
   onRetry,
   api,
   language,
+  creating = false,
+  setCreating,
+  trustApi = TRUST_NETWORK_API,
+  onRequestRide,
 }: MobilityViewProps) {
   const t = miniAppTranslator(language);
   const addDependent = (event: FormEvent) => {
@@ -430,9 +481,30 @@ export function MobilityView({
                     api={api}
                     language={language}
                     t={t}
+                    onRequestRide={onRequestRide}
                   />
                 ))}
               </ul>
+            )}
+            {creating ? (
+              <RoutineCreateForm
+                dependents={state.overview.dependents}
+                busy={busy}
+                onSubmit={act}
+                onCancel={() => setCreating?.(false)}
+                language={language}
+                trustApi={trustApi}
+              />
+            ) : setCreating === undefined ? null : (
+              <button
+                type="button"
+                className="wn__btn"
+                data-mobility-create-open=""
+                disabled={busy}
+                onClick={() => setCreating(true)}
+              >
+                {t("network.mobility.create.open")}
+              </button>
             )}
           </section>
           <section className="wn__group" data-mobility-group="dependents">
