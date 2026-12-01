@@ -146,3 +146,43 @@ export function createRoutingChatStore(
     touchPresence: (input) => route((store) => store.touchPresence(input)),
   };
 }
+
+/** `WR-72` (ADR 0334) — مكالمةٌ أنهاها الحظرُ في غرفةٍ مباشرة: معرّفاتٌ فقط، لبثِّ `call:state ended`. */
+export interface DirectBlockEndedCall {
+  readonly threadId: string;
+  readonly callId: string;
+}
+
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/**
+ * `WR-72` — يقرأُ `direct_chat_block_ended_calls` بعدَ أمرِ حظرٍ ناجح. المرفوضُ شكلُه يُسقَطُ، والعطبُ قائمةٌ فارغة:
+ * الحظرُ نفسُه نافذٌ في القاعدةِ ولا يتوقّفُ على هذا البثّ.
+ */
+export function createDirectBlockEndedCallsReader(
+  sql: Sql,
+): (userId: string) => Promise<readonly DirectBlockEndedCall[]> {
+  return async (userId) => {
+    if (!UUID_PATTERN.test(userId)) return [];
+    try {
+      const rows = await sql.unsafe<{ result: unknown }[]>(
+        "select direct_chat_block_ended_calls($1::uuid) as result",
+        [userId],
+      );
+      const list = rows[0]?.result;
+      if (!Array.isArray(list)) return [];
+      const calls: DirectBlockEndedCall[] = [];
+      for (const item of list) {
+        if (!isRecord(item)) continue;
+        const threadId = item.thread_id;
+        const callId = item.call_id;
+        if (typeof threadId !== "string" || !UUID_PATTERN.test(threadId)) continue;
+        if (typeof callId !== "string" || !UUID_PATTERN.test(callId)) continue;
+        calls.push({ threadId: threadId.toLowerCase(), callId: callId.toLowerCase() });
+      }
+      return calls;
+    } catch {
+      return [];
+    }
+  };
+}

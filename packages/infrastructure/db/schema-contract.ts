@@ -75,6 +75,7 @@ export const CONTRACT_FUNCTIONS: readonly string[] = [
   "delete_saved_place",
   "detect_ceiling_exceeded_orders",
   "detect_stalled_orders",
+  "direct_chat_block_ended_calls",
   "discard_order_chat_attachment",
   "driver_abort_ride",
   "driver_accept_offer",

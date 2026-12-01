@@ -92,6 +92,7 @@ import {
   createWaslaQrSignerProvider,
 } from "../../../packages/infrastructure/identity/wasla-card-adapters.ts";
 import {
+  createDirectBlockEndedCallsReader,
   createDirectChatStore,
   createRoutingChatStore,
 } from "../../../packages/infrastructure/messaging/direct-chat-store.ts";
@@ -1104,6 +1105,8 @@ const trustNetwork =
         },
         circleFirst: circleFirstStore,
         mobility: createMobilityStore(container.sql),
+        // WR-72 (ADR 0334): الحظرُ أنهى المكالمةَ المباشرةَ في القاعدة ⇒ يُغلقُها العميلانِ فورًا.
+        onBlocked: (userId: string) => void announceDirectBlockEndedCalls(userId),
         log,
       };
 
@@ -1560,6 +1563,13 @@ function relayCallState(signal: {
     call: { type: "state", call_id: signal.callId, state: signal.state },
   });
 }
+/** `WR-72` (ADR 0334) — بعدَ حظرٍ ناجح: `call:state ended` لكلِّ مكالمةٍ مباشرةٍ أنهاها الحظر، لا رسالةَ ولا «جديد». */
+const readDirectBlockEndedCalls = createDirectBlockEndedCallsReader(container.sql);
+async function announceDirectBlockEndedCalls(userId: string): Promise<void> {
+  for (const call of await readDirectBlockEndedCalls(userId)) {
+    relayCallState({ orderId: call.threadId, callId: call.callId, state: "ended" });
+  }
+}
 function relayChatChanged(orderId: string) {
   // سطرُ المكالمةِ رسالةٌ جديدةٌ في المحادثة: «جديدٌ» يكفي، والعميلُ يسترجعُ ما بعدَ آخرِ ما رأى.
   chatChannel?.publish({ orderId, lastSeq: Number.MAX_SAFE_INTEGER });
@@ -1638,6 +1648,8 @@ const directChat = (() => {
   if (orderChat === undefined) return undefined;
   const { media: _media, ...chatBase } = orderChat.chat;
   return {
+    // WR-72 (ADR 0334): الحجبُ على المنصّةِ قبلَ كلِّ `/v1/direct/*` — القارئُ نفسُه لـ`/v1/me` وشبكةِ الثقة.
+    ...(networkViewer === undefined ? {} : { directViewer: networkViewer }),
     chat: { ...chatBase, store: directChatStore },
     calls: { ...orderChat.calls, store: directCallStore },
     direct: {

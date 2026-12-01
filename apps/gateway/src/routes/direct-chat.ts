@@ -9,9 +9,17 @@
  * - الرسائلُ والمكالمةُ على `/v1/direct/:orderId/…` بمعالجاتِ محادثةِ الطلبِ نفسِها
  *   (`orderChatHandlers`) ومخزنٍ آخر. المعرِّفُ معرِّفُ العلاقةِ واسمُه في المسارِ كأخيه.
  * لا وسائطَ في المحادثةِ المباشرة: لا مسارَ رفعٍ ولا مرفقات.
+ *
+ * `WR-72` (ADR 0334): كلُّ `/v1/direct/*` يمرُّ أوّلًا بفحصِ الحسابِ المحجوبِ على المنصّة (`authorizeViewer`) —
+ * `403 ACCOUNT_BLOCKED` بجلسةٍ صالحة، و`503 PROFILE_NOT_AVAILABLE` إن تعذّرت قراءةُ الحساب (`fail-closed`).
+ * وبلا رمزٍ أو برمزٍ مرفوضٍ يُتركُ الجوابُ للمعالجِ كما كان (`401` قبلَ أيِّ نداءٍ للمخزن). ومحادثةُ الطلبِ لا تُمَسّ.
  */
 
 import { type Context, Hono } from "hono";
+import {
+  authorizeViewer,
+  type ResolveViewerDeps,
+} from "../../../../packages/application/identity/resolve-viewer.ts";
 import {
   type DirectChatDeps,
   type DirectChatPublicErrorCode,
@@ -31,6 +39,8 @@ import { readBounded } from "./telegram-webhook.ts";
 
 export interface DirectChatRouteDependencies extends OrderChatRouteDependencies {
   readonly direct?: DirectChatDeps;
+  /** `WR-72` — قارئُ الحسابِ لفحصِ الحجبِ على المنصّةِ قبلَ أيِّ مسارٍ مباشر. */
+  readonly directViewer?: ResolveViewerDeps;
 }
 
 const STATUS_BY_ERROR: Readonly<Record<DirectChatPublicErrorCode, 401 | 404 | 422 | 503>> = {
@@ -65,6 +75,21 @@ async function readJson(c: Context): Promise<unknown | "TOO_LARGE" | "INVALID"> 
 export function createDirectChatRoutes(deps: DirectChatRouteDependencies): Hono {
   const app = new Hono();
   const h = orderChatHandlers(deps);
+
+  // `WR-72` — الحجبُ على المنصّةِ قبلَ كلِّ مسارٍ مباشر؛ الجلسةُ الغائبةُ أو المرفوضةُ للمعالجِ نفسِه.
+  app.use("/v1/direct/*", async (c, next) => {
+    const viewer = deps.directViewer;
+    const accessToken = bearerTokenFrom(c.req.header("authorization"));
+    if (viewer === undefined || accessToken === undefined) return next();
+    const authorized = await authorizeViewer({ accessToken }, viewer);
+    if (authorized.ok) return next();
+    const code = authorized.error.publicCode;
+    if (code === "ACCOUNT_BLOCKED" || code === "PROFILE_NOT_AVAILABLE") {
+      c.header("Cache-Control", "no-store");
+      return c.json({ ok: false, error: code }, code === "ACCOUNT_BLOCKED" ? 403 : 503);
+    }
+    return next();
+  });
 
   app.post("/v1/direct/open", async (c) => {
     c.header("Cache-Control", "no-store");
