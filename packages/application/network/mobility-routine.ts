@@ -46,6 +46,8 @@ export const MOBILITY_COMMANDS = [
   "day.complete",
   "day.cancel",
   "day.link_move_order",
+  // `WR-69` (ADR 0331) — استردادُ الربطِ بعدَ إغلاقِ التطبيق: الخادمُ يعرفُ اليومَ المعلَّقَ ومرشَّحَه.
+  "day.recover_move_order",
 ] as const;
 export type MobilityCommandName = (typeof MOBILITY_COMMANDS)[number];
 
@@ -76,6 +78,9 @@ export const MOBILITY_REASONS = [
   "NOT_ELIGIBLE",
   "DRIVER_OVERLAP",
   "INVALID_TRANSITION",
+  // `WR-69` — لا طلبَ مرشَّحًا للاسترداد، وطلبٌ مربوطٌ بيومٍ آخر.
+  "NO_MOVE_ORDER",
+  "ORDER_ALREADY_LINKED",
 ] as const;
 export type MobilityReason = (typeof MOBILITY_REASONS)[number];
 
@@ -265,6 +270,9 @@ export function parseMobilityCommand(
       if (!exactKeys(input, ["command", "day_id", "order_id"]) || !isUuid(dayId)) return null;
       if (!isUuid(input.order_id)) return null;
       return { command: "day.link_move_order", args: { day_id: dayId, order_id: input.order_id } };
+    case "day.recover_move_order":
+      if (!exactKeys(input, ["command", "day_id"]) || !isUuid(dayId)) return null;
+      return { command: "day.recover_move_order", args: { day_id: dayId } };
     case "day.move_intent":
       if (!exactKeys(input, ["command", "day_id"]) || !isUuid(dayId)) return null;
       return { command: "day.move_intent", day_id: dayId };
@@ -283,7 +291,56 @@ export type MobilityCommandResponse =
       readonly dependent_id?: string;
       readonly pickup?: unknown;
       readonly dropoff?: unknown;
+      readonly outcome?: MoveLinkOutcome;
+      readonly order_id?: string;
+      readonly candidates?: readonly MoveOrderCandidate[];
     };
+
+/** `WR-69` — نتيجةُ الربطِ أو الاسترداد: رُبِطَ بطلبٍ معيّن، أو يلزمُ اختيارٌ صريحٌ بينَ مرشَّحين. */
+export type MoveLinkOutcome = "linked" | "choose";
+
+/** مرشَّحٌ للاختيار — طلبُ المالكِ نفسِه وحدَه (القاعدةُ تُرشِّحُ، وهذه الطبقةُ تتحقّقُ من الشكل). */
+export interface MoveOrderCandidate {
+  readonly order_id: string;
+  readonly created_at: string;
+  readonly status: string;
+  readonly dropoff_label: string | null;
+}
+
+const MAX_CANDIDATES = 5;
+
+function candidateOf(value: unknown): MoveOrderCandidate | null {
+  const row = record(value);
+  if (row === null || !isUuid(row.order_id)) return null;
+  if (typeof row.created_at !== "string" || typeof row.status !== "string") return null;
+  const label = row.dropoff_label;
+  if (label !== null && label !== undefined && typeof label !== "string") return null;
+  return {
+    order_id: row.order_id,
+    created_at: row.created_at,
+    status: row.status,
+    dropoff_label: typeof label === "string" ? label : null,
+  };
+}
+
+/**
+ * `WR-69` — نجاحُ الربطِ أو الاستردادِ بشكلٍ مغلق: `linked` بمعرّفٍ قانونيّ، أو `choose` بقائمةٍ من
+ * مرشَّحَينِ إلى خمسة. وما سوى ذلك عطلٌ لا نجاح (`Fail-Closed`) — لا يُعرَضُ اختيارٌ مُخمَّن.
+ */
+function linkOutcomeOf(row: Record<string, unknown>): MobilityCommandResponse | null {
+  if (row.outcome === "linked") {
+    return isUuid(row.order_id) ? { ok: true, outcome: "linked", order_id: row.order_id } : null;
+  }
+  if (row.outcome !== "choose" || !Array.isArray(row.candidates)) return null;
+  if (row.candidates.length < 2 || row.candidates.length > MAX_CANDIDATES) return null;
+  const candidates: MoveOrderCandidate[] = [];
+  for (const item of row.candidates) {
+    const candidate = candidateOf(item);
+    if (candidate === null) return null;
+    candidates.push(candidate);
+  }
+  return { ok: true, outcome: "choose", candidates };
+}
 
 function outcomeOf(
   value: unknown,
@@ -317,6 +374,17 @@ export async function runMobilityCommand(
   }
   const outcome = await store.command(viewerId, request.command, request.args);
   if (!outcome.ok) return err("NETWORK_STORE_NOT_AVAILABLE");
+  if (request.command === "day.link_move_order" || request.command === "day.recover_move_order") {
+    const row = record(outcome.value);
+    if (row?.ok === true) {
+      // نشرُ الشيفرةِ قبلَ الهجرة: الدالّةُ السابقةُ تردُّ `{ ok: true }` وحدَه للربطِ الصريح — شكلٌ معلومٌ
+      // يُقبَلُ كما كان. والاستردادُ أمرٌ جديدٌ لا شكلَ سابقًا له، فغيابُ `outcome` فيه عطل.
+      if (request.command === "day.link_move_order" && row.outcome === undefined)
+        return ok({ ok: true });
+      const linked = linkOutcomeOf(row);
+      return linked === null ? err("NETWORK_STORE_NOT_AVAILABLE") : ok(linked);
+    }
+  }
   return outcomeOf(outcome.value, ["routine_id", "dependent_id"]);
 }
 

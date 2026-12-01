@@ -32,6 +32,8 @@ export interface MobilityDay {
   readonly present: boolean | null;
   readonly reason: string | null;
   readonly windowStart: string;
+  /** `WR-69` — الخادمُ يقولُ إنَّ طلبَ البديلِ مربوطٌ بهذا اليوم؛ غيابُه أو غيرُ `true` ⇒ غيرُ مربوط. */
+  readonly moveOrderLinked: boolean;
 }
 export interface MobilityRoutine {
   readonly routineId: string;
@@ -94,6 +96,7 @@ export type MobilityCommand =
   | { readonly command: "dependent.add"; readonly first_name: string }
   | RoutineCreateCommand
   | { readonly command: "day.link_move_order"; readonly day_id: string; readonly order_id: string }
+  | { readonly command: "day.recover_move_order"; readonly day_id: string }
   | { readonly command: "dependent.remove"; readonly dependent_id: string }
   | {
       readonly command: "routine.pause" | "routine.resume" | "routine.end";
@@ -120,6 +123,9 @@ export const MOBILITY_REJECTIONS = [
   "ROUTINE_LIMIT",
   "DEPENDENT_NOT_FOUND",
   "ORDER_NOT_FOUND",
+  // `WR-69` (ADR 0331) — لا طلبَ بديلًا لاستردادِه، وطلبٌ مربوطٌ بيومٍ آخر.
+  "NO_MOVE_ORDER",
+  "ORDER_ALREADY_LINKED",
   "INVALID",
   "INVALID_BODY",
 ] as const;
@@ -152,6 +158,7 @@ function dayOf(value: unknown): MobilityDay | null | undefined {
     present: typeof present === "boolean" ? present : null,
     reason: text(raw.reason),
     windowStart,
+    moveOrderLinked: raw.move_order_linked === true,
   };
 }
 
@@ -319,14 +326,78 @@ export async function readMoveIntent(dayId: string): Promise<NetworkResult<MoveI
   }
 }
 
+/** `WR-69` — مرشَّحٌ لطلبِ البديلِ يختارُه المالكُ صراحةً: وقتُ إنشائه ووجهتُه، لا شيءَ سواهما. */
+export interface MoveOrderCandidate {
+  readonly orderId: string;
+  readonly createdAt: string;
+  readonly dropoffLabel: string | null;
+}
+
+/**
+ * `WR-69` (ADR 0331) — نتيجةُ الاسترداد: رُبِطَ (أو كانَ مربوطًا)، أو يلزمُ اختيارٌ صريح، أو رفضٌ
+ * نهائيٌّ من الخادم (`NO_MOVE_ORDER` …)، أو عطلٌ عابرٌ لا يمسُّ اليومَ المعلَّقَ في القاعدة.
+ */
+export type MoveRecovery =
+  | { readonly kind: "linked" }
+  | { readonly kind: "choose"; readonly candidates: readonly MoveOrderCandidate[] }
+  | { readonly kind: "rejected"; readonly reason: MobilityRejection }
+  | { readonly kind: "failed"; readonly failure: NetworkFailure };
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** يقرأُ ردَّ الاستردادِ بشكلٍ مغلق — `choose` بلا مرشَّحَينِ صالحَين على الأقلِّ تالفٌ لا اختيارٌ مُخمَّن. */
+export function parseMoveRecovery(body: unknown): MoveRecovery {
+  const raw = record(body);
+  if (raw?.ok !== true) return { kind: "failed", failure: "malformed" };
+  if (raw.outcome === "linked") return { kind: "linked" };
+  if (raw.outcome !== "choose" || !Array.isArray(raw.candidates))
+    return { kind: "failed", failure: "malformed" };
+  const candidates: MoveOrderCandidate[] = [];
+  for (const item of raw.candidates) {
+    const c = record(item);
+    const orderId = text(c?.order_id);
+    const createdAt = text(c?.created_at);
+    if (orderId === null || !UUID.test(orderId) || createdAt === null)
+      return { kind: "failed", failure: "malformed" };
+    candidates.push({ orderId, createdAt, dropoffLabel: text(c?.dropoff_label) });
+  }
+  return candidates.length < 2
+    ? { kind: "failed", failure: "malformed" }
+    : { kind: "choose", candidates };
+}
+
+/**
+ * `WR-69` — «اربط طلب البديل» بعدَ إعادةِ فتحِ التطبيق: الخادمُ يعرفُ اليومَ المعلَّقَ ومرشَّحَه، ولا
+ * يُنشئُ طلبًا أبدًا. والعميلُ لا يحفظُ شيئًا محلّيًّا (F1-04).
+ */
+export async function recoverMoveOrder(dayId: string): Promise<MoveRecovery> {
+  try {
+    return parseMoveRecovery(
+      await apiFetch<unknown>("/v1/network/mobility/commands", {
+        method: "POST",
+        body: { command: "day.recover_move_order", day_id: dayId },
+      }),
+    );
+  } catch (error) {
+    if (
+      error instanceof ApiError &&
+      (MOBILITY_REJECTIONS as readonly string[]).includes(error.code)
+    )
+      return { kind: "rejected", reason: error.code as MobilityRejection };
+    return { kind: "failed", failure: failureOf(error) };
+  }
+}
+
 export interface MobilityApi {
   readonly overview: typeof readMobilityOverview;
   readonly command: typeof runMobilityCommand;
   readonly moveIntent: typeof readMoveIntent;
+  readonly recover: typeof recoverMoveOrder;
 }
 
 export const MOBILITY_API: MobilityApi = {
   overview: readMobilityOverview,
   command: runMobilityCommand,
   moveIntent: readMoveIntent,
+  recover: recoverMoveOrder,
 };

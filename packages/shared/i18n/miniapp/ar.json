@@ -2619,5 +2619,12 @@
   "network.mobility.create.cancel": "إلغاء",
   "network.mobility.create.done": "أُنشئ الجدول.",
   "network.mobility.move.request": "اطلب الرحلة الآن",
-  "network.mobility.move.linked": "رُبط طلب البديل بهذا اليوم."
+  "network.mobility.move.linked": "رُبط طلب البديل بهذا اليوم.",
+  "network.mobility.move.pending": "لم يُربَط طلبُ البديلِ بهذا اليومِ بعد. إن كنتَ طلبتَ الرحلةَ فاربطها هنا.",
+  "network.mobility.move.recover": "اربط طلب البديل",
+  "network.mobility.move.choose": "لديك أكثرُ من طلبٍ بعدَ اعتذارِ السائق. اختر طلبَ هذا اليوم:",
+  "network.mobility.move.candidate": "طلب الساعة",
+  "network.mobility.move.chooseRejected": "تعذّر ربطُ هذا الطلب. حدِّث الصفحةَ وحاول مجددًا.",
+  "network.mobility.rejected.NO_MOVE_ORDER": "لا يوجد طلبُ بديلٍ بعدَ الاعتذارِ لربطه. اطلب الرحلةَ أولًا.",
+  "network.mobility.rejected.ORDER_ALREADY_LINKED": "هذا الطلبُ مربوطٌ بيومٍ آخر."
 }

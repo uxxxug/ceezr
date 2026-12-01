@@ -322,6 +322,92 @@ describe("POST /v1/network/mobility/commands — الأوامر", () => {
     expect(h.calls).toEqual([{ kind: `intent:${USER_ID}:${DAY_ID}` }]);
   });
 
+  it("WR-69 — الاستردادُ والربطُ: نجاحٌ بشكلٍ مغلق، والاختيارُ مرشَّحانِ إلى خمسة، وما سواهما عطلٌ (503)", async () => {
+    const ORDER = "66666666-6666-4666-8666-666666666666";
+    const OTHER = "77777777-7777-4777-8777-777777777777";
+    const recover = { command: "day.recover_move_order", day_id: DAY_ID };
+    const link = { command: "day.link_move_order", day_id: DAY_ID, order_id: ORDER };
+    const linked = harness({ outcome: { ok: true, outcome: "linked", order_id: ORDER } });
+    const res = await call(linked.app, "POST", COMMANDS, recover);
+    expect(res.status).toBe(200);
+    expect(res.json).toEqual({ ok: true, outcome: "linked", order_id: ORDER });
+    expect(linked.calls).toEqual([
+      { kind: `command:${USER_ID}`, command: "day.recover_move_order", args: { day_id: DAY_ID } },
+    ]);
+    expect((await call(linked.app, "POST", COMMANDS, link)).json).toEqual({
+      ok: true,
+      outcome: "linked",
+      order_id: ORDER,
+    });
+    const candidate = (id: string) => ({
+      order_id: id,
+      created_at: "2027-03-01T08:50:00Z",
+      status: "searching",
+      dropoff_label: null,
+    });
+    const choose = await call(
+      harness({
+        outcome: { ok: true, outcome: "choose", candidates: [candidate(ORDER), candidate(OTHER)] },
+      }).app,
+      "POST",
+      COMMANDS,
+      recover,
+    );
+    expect(choose.status).toBe(200);
+    expect(choose.json.outcome).toBe("choose");
+    expect(choose.json.candidates).toHaveLength(2);
+    // الدالّةُ السابقةُ (نشرُ الشيفرةِ قبلَ الهجرة) تردُّ `{ ok: true }` للربطِ وحدَه ⇒ يُقبَلُ كما كان.
+    expect(
+      (await call(harness({ outcome: { ok: true } }).app, "POST", COMMANDS, link)).json,
+    ).toEqual({
+      ok: true,
+    });
+    // شكلٌ لا يُقرأُ ⇒ عطلٌ لا نجاحٌ ولا اختيارٌ مُخمَّن.
+    for (const outcome of [
+      { ok: true },
+      { ok: true, outcome: "linked", order_id: "x" },
+      { ok: true, outcome: "choose", candidates: [candidate(ORDER)] },
+      {
+        ok: true,
+        outcome: "choose",
+        candidates: Array.from({ length: 6 }, () => candidate(ORDER)),
+      },
+      {
+        ok: true,
+        outcome: "choose",
+        candidates: [candidate(ORDER), { ...candidate(OTHER), order_id: 7 }],
+      },
+      { ok: true, outcome: "guess", order_id: ORDER },
+    ]) {
+      expect((await call(harness({ outcome }).app, "POST", COMMANDS, recover)).status).toBe(503);
+    }
+    for (const [reason, status] of [
+      ["NO_MOVE_ORDER", 409],
+      ["ORDER_ALREADY_LINKED", 409],
+      ["ORDER_NOT_FOUND", 404],
+      ["DAY_NOT_FOUND", 404],
+    ] as const) {
+      const r = await call(
+        harness({ outcome: { ok: false, reason } }).app,
+        "POST",
+        COMMANDS,
+        recover,
+      );
+      expect(r.status).toBe(status);
+      expect(r.json).toEqual({ ok: false, error: reason });
+    }
+    // مفاتيحُ مغلقة: لا `order_id` ولا مفتاحٌ زائدٌ في الاسترداد.
+    const strict = harness();
+    for (const body of [
+      { ...recover, order_id: ORDER },
+      { ...recover, day_id: "x" },
+      { command: "day.recover_move_order" },
+    ]) {
+      expect((await call(strict.app, "POST", COMMANDS, body)).status).toBe(400);
+    }
+    expect(strict.calls).toEqual([]);
+  });
+
   it("الحدُّ بأرقامِ السِجلِّ نفسِها: 60 في الساعة، والطلبُ 61 يُرَدُّ 429 بلا كتابة", async () => {
     const policy = limitOf("POST", COMMANDS, "جلسةٌ موقَّعةٌ منّا");
     expect(policy).toEqual({ limit: 60, windowSeconds: 3600 });
