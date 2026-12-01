@@ -142,6 +142,8 @@ export const TRAFFIC_PRIORITY_RANK: Readonly<Record<TrafficPriorityClass, number
  * - `admin_order_intervention` ← **خبرُ مآلٍ** (متوسّطٌ، `WR-42`): إخطارُ السائقِ
  *   بتدخّلٍ إداريٍّ قطعَ رحلتَه أو أنهاها. القرارُ مُتَّخَذٌ فعلًا ولا فعلَ يُنتظَرُ
  *   منه، فلا حمايةَ الحرجِ التي لدى حالةِ الرحلةِ النشطةِ؛ وليسَ بذاتهِ مؤقّتًا.
+ * - `mobility_driver_apology` ← **مرتفعٌ** (`WR-67`): السائقُ اعتذرَ عن يومٍ قريبٍ من رحلةٍ
+ *   متكرّرة، والمالكُ يحتاجُ بديلًا قبلَ النافذة. لا يسبقُ الاستغاثةَ ولا حالةَ رحلةٍ نشطة.
  */
 export const NOTIFICATION_KIND_PRIORITY: Readonly<Record<NotificationKind, TrafficPriorityClass>> =
   {
@@ -155,6 +157,7 @@ export const NOTIFICATION_KIND_PRIORITY: Readonly<Record<NotificationKind, Traff
     offer: "high",
     wider_circle_opened: "high",
     order_chat_message: "high",
+    mobility_driver_apology: "high",
     no_driver_found: "medium",
     dispute_resolution: "medium",
     subscription_notice: "medium",

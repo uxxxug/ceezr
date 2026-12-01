@@ -69,8 +69,31 @@ export interface MoveIntent {
   readonly dropoff: MovePlace;
 }
 
+/** `WR-67` (ADR 0329) — راكبٌ في جدولٍ جديد: أنا، أو تابعٌ أُديرُه، أو عضوٌ نشطٌ في الدائرةِ برمزِه. */
+export type RoutinePassenger =
+  | { readonly self: true }
+  | { readonly dependent_id: string }
+  | { readonly wasla_code: string };
+
+/** `WR-67` — جسمُ `routine.create` كما يقبلُه `routineCreate` في الخادمِ حرفًا (مفاتيحُ مغلقة). */
+export interface RoutineCreateCommand {
+  readonly command: "routine.create";
+  readonly circle_id: string;
+  readonly label: string;
+  readonly pickup: MovePlace;
+  readonly dropoff: MovePlace;
+  readonly weekdays: number;
+  readonly pickup_time: string;
+  readonly window_minutes: number;
+  readonly driver_self?: true;
+  readonly driver_code?: string;
+  readonly passengers: readonly RoutinePassenger[];
+}
+
 export type MobilityCommand =
   | { readonly command: "dependent.add"; readonly first_name: string }
+  | RoutineCreateCommand
+  | { readonly command: "day.link_move_order"; readonly day_id: string; readonly order_id: string }
   | { readonly command: "dependent.remove"; readonly dependent_id: string }
   | {
       readonly command: "routine.pause" | "routine.resume" | "routine.end";
@@ -91,6 +114,14 @@ export const MOBILITY_REJECTIONS = [
   "DAY_NOT_FOUND",
   "ROUTINE_NOT_FOUND",
   "DRIVER_NOT_ELIGIBLE",
+  // `WR-67` — رفوضُ إنشاءِ الجدولِ من الواجهة، وربطُ طلبِ البديل.
+  "PASSENGER_NOT_ELIGIBLE",
+  "CIRCLE_NOT_FOUND",
+  "ROUTINE_LIMIT",
+  "DEPENDENT_NOT_FOUND",
+  "ORDER_NOT_FOUND",
+  "INVALID",
+  "INVALID_BODY",
 ] as const;
 export type MobilityRejection = (typeof MOBILITY_REJECTIONS)[number];
 export type MobilityOutcome =

@@ -48,6 +48,7 @@ import type { DocumentExpiryWarningSender } from "../../../packages/application/
 import { archiveDueLocationPartitions } from "../../../packages/application/geo/archive-location-partitions.ts";
 import { ensureLocationPartitions } from "../../../packages/application/geo/ensure-location-partitions.ts";
 import { flushDriverLocationBacklog } from "../../../packages/application/geo/flush-driver-location-backlog.ts";
+import { createMobilityApologyNoticeHandler } from "../../../packages/application/network/deliver-mobility-apology-notice.ts";
 import { PortFailureError } from "../../../packages/application/ports/index.ts";
 import {
   createSafetyResolutionClosedHandler,
@@ -927,6 +928,19 @@ export function buildWorkerContainer(
     log: (event, meta) =>
       event === "driver_city_notice.final_failure" ? log.error(event, meta) : log.info(event, meta),
   });
+  /**
+   * `WR-67` (ADR 0329) — إخطارُ مالكِ الجدولِ باعتذارِ السائقِ الطارئ: ببوتِ المالك، مرتفعُ الرتبةِ
+   * تحتَ الاستغاثة، ويُطوى إن تصرّفَ المالكُ في اليومِ قبلَ الإرسال.
+   */
+  const mobilityApologyNoticeHandler = createMobilityApologyNoticeHandler({
+    riderSender: asIdentifyingSender(withTrafficPriority(riderTelegram, "mobility_driver_apology")),
+    driverSender: asIdentifyingSender(withTrafficPriority(telegram, "mobility_driver_apology")),
+    miniAppUrl: config.botSurfaceMode === "miniapp" ? config.miniAppUrl : null,
+    log: (event, meta) =>
+      event === "mobility_apology_notice.final_failure"
+        ? log.error(event, meta)
+        : log.info(event, meta),
+  });
   const notificationHandlers = {
     offer: createOfferNotificationHandler(
       offerPublisher,
@@ -971,6 +985,7 @@ export function buildWorkerContainer(
     order_chat_message: chatMessageNoticeHandler,
     driver_location_reminder: locationReminderHandler,
     driver_city_notice: driverCityNoticeHandler,
+    mobility_driver_apology: mobilityApologyNoticeHandler,
   };
 
   /**

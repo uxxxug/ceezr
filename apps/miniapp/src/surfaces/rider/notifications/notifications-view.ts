@@ -50,6 +50,7 @@ const KIND_KEYS: Readonly<Record<string, string>> = {
   driver_location_reminder: "rider.notifications.kind.driver_location_reminder",
   driver_city_notice: "rider.notifications.kind.driver_city_notice",
   admin_order_intervention: "rider.notifications.kind.admin_order_intervention",
+  mobility_driver_apology: "rider.notifications.kind.mobility_driver_apology",
 };
 
 export function kindKey(kind: string): string {

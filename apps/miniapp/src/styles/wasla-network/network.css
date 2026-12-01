@@ -163,6 +163,14 @@
   unicode-bidi: isolate;
 }
 
+/* WR-67 (ADR 0329): قاعدةُ `global.css` للحقولِ (`input:not([type="checkbox"]):not([type="radio"])`
+   تُلوِّنُ النصَّ بـ`--tg-text-color`) أرجحُ وزنًا (0,2,1) من `.wn__input` (0,2,0)، فيصيرُ نصُّ الحقلِ
+   فاتحًا على خلفيّةٍ بيضاءَ في سمةِ تيليجرامَ الداكنة. الحاويةُ نفسُها (`.wn`) ترفعُ الوزنَ إلى (0,3,0)
+   فيتبعُ لونُ الحبرِ خلفيّةَ الحقل في السمتَين، بلا مساسٍ بـ`global.css`. */
+[data-wasla-network].wn .wn__input {
+  color: var(--wn-color-neutral-ink-primary);
+}
+
 [data-wasla-network] .wn__preview {
   display: flex;
   flex-direction: column;

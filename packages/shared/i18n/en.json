@@ -685,5 +685,8 @@
   "support_chat.command.drivers": "Inactive captains",
   "support_chat.command.riders": "Inactive customers",
   "support_chat.command.end": "End the current chat",
-  "support_chat.panel_sent": "🖥 Sent from the admin panel:\n“{text}”\n{status}\nReplies arrive here; you can continue by typing."
+  "support_chat.panel_sent": "🖥 Sent from the admin panel:\n“{text}”\n{status}\nReplies arrive here; you can continue by typing.",
+  "mobility.driver_apology_notice": "🔔 Your driver can't make today's “{label}” trip. You can request a replacement ride now from “My network” in the WASLA app.",
+  "mobility.driver_apology_notice_unnamed": "🔔 Your driver can't make today's recurring trip. You can request a replacement ride now from “My network” in the WASLA app.",
+  "mobility.driver_apology_open_button": "Request a replacement"
 }

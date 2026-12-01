@@ -182,6 +182,11 @@ export interface SearchScreenProps {
    * في هذه الشاشةِ. فلا يُكسَرُ اختبارٌ قائمٌ ولا يُحذَفُ مسارٌ عملَ.
    */
   readonly onActiveRide?: (orderId: string) => void;
+  /**
+   * `WR-67` (ADR 0329) — يُبلَّغُ المركِّبُ بمعرّفِ الطلبِ الذي قبلَه الخادمُ (جديدًا أو مُعادًا)، ليربطَه
+   * بيومِ رحلةٍ متكرّرةٍ سُلِّمَ إلى Wasla Move. غائبٌ ⇒ لا شيءَ يتغيّر.
+   */
+  readonly onOrderCreated?: (orderId: string) => void;
   readonly initialLanguage?: MiniAppLanguage;
   /** تُحقَنُ في الاختبارِ كي تُقاسَ المدّةُ بلا انتظارٍ حقيقيٍّ. */
   readonly now?: () => number;
@@ -260,6 +265,7 @@ export function SearchScreen({
   showTitle = true,
   onOpenSos,
   onActiveRide,
+  onOrderCreated,
   initialLanguage = MINIAPP_DEFAULT_LANGUAGE,
   now = systemNowMs,
   tripSignals: injectedTripSignals,
@@ -269,6 +275,8 @@ export function SearchScreen({
     injectedTripSignals ?? (liveTripEvents ? PRODUCTION_TRIP_EVENTS.channel : undefined);
   const [language] = useState<MiniAppLanguage>(initialLanguage);
   const [state, setState] = useState<SearchState>({ kind: "creating" });
+  const orderCreated = useRef(onOrderCreated);
+  orderCreated.current = onOrderCreated;
   const [system, setSystem] = useState<SystemState>(null);
   const [busy, setBusy] = useState(false);
   /** تُمنَعُ قراءةٌ ثانيةٌ ما لم تنتهِ الأولى: ضغطتانِ سريعتانِ ليستا سؤالَينِ. */
@@ -348,6 +356,7 @@ export function SearchScreen({
             }
           : {}),
       });
+      orderCreated.current?.(response.orderId);
     } catch (thrown) {
       const screen = await screenFor(thrown);
       if (!mounted.current || ticket !== issued.current) return;

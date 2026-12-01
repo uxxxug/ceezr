@@ -159,11 +159,15 @@ describe("WR-66 — المفاتيحُ والحزمة", () => {
     for (const key of keys) expect(arabicPartitionOf(key)).toBe("wasla-network");
   });
   it("يُركَّبُ في شاشتَي «شبكتي» وحدَهما", () => {
-    for (const screen of [
-      "../../rider/network/NetworkRootScreen.tsx",
-      "../../driver/network/DriverNetworkScreen.tsx",
-    ])
-      expect(read(screen)).toContain("<MobilityRoutinePanel language={language} />");
+    // `WR-67` (ADR 0329): سطحُ الراكبِ يمرِّرُ معَ اللغةِ تعبئةَ شاشةِ الطلبِ (`onRequestRide`) وحدَها؛
+    // وسطحُ السائقِ يبقى بالعرضِ النصّيّ كما كان حرفًا.
+    expect(read("../../driver/network/DriverNetworkScreen.tsx")).toContain(
+      "<MobilityRoutinePanel language={language} />",
+    );
+    const rider = read("../../rider/network/NetworkRootScreen.tsx");
+    expect(rider).toMatch(
+      /<MobilityRoutinePanel\s+language=\{language\}\s+\{\.\.\.\(onRequestRide === undefined \? \{\} : \{ onRequestRide \}\)\}\s+\/>/,
+    );
     expect(readFileSync("apps/miniapp/src/main.tsx", "utf8")).not.toContain("Mobility");
   });
 });

@@ -56,6 +56,8 @@ export const NOTIFICATION_KINDS = [
   "driver_location_reminder",
   "driver_city_notice",
   "admin_order_intervention",
+  // `WR-67` (ADR 0329) — اعتذارُ سائقِ رحلةِ الدائرةِ المتكرّرةِ يُخطَرُ به المالك.
+  "mobility_driver_apology",
 ] as const;
 export type NotificationKind = (typeof NOTIFICATION_KINDS)[number];
 
@@ -98,6 +100,7 @@ export const SEEDED_NOTIFICATION_CHANNELS: Readonly<Record<NotificationKind, Not
     driver_location_reminder: "critical",
     driver_city_notice: "critical",
     admin_order_intervention: "critical",
+    mobility_driver_apology: "critical",
   };
 
 /**

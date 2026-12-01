@@ -141,7 +141,17 @@
  * وعناصرُ [B] لوحاتٌ داخلَ R12/R13/R15 على عقودِها القائمة، وكلٌّ منها يقولُ «غيرُ متاحٍ» عندَ 503.
  */
 
-import { lazy, type ReactNode, Suspense, useEffect, useMemo, useReducer, useState } from "react";
+import {
+  lazy,
+  type ReactNode,
+  Suspense,
+  useCallback,
+  useEffect,
+  useMemo,
+  useReducer,
+  useRef,
+  useState,
+} from "react";
 import {
   type MiniAppLanguage,
   miniAppTranslator,
@@ -154,6 +164,7 @@ import { currentScreenKey } from "../../shell/screen-stack.ts";
 import { Skeleton } from "../../system/Skeleton.tsx";
 import { GuidePolicyContext } from "../../system/ui/GuideArrow.tsx";
 import { closeApp } from "../../tg/index.ts";
+import type { MoveIntent } from "../shared/network/mobility-api.ts";
 import type { ConfirmedDestination } from "./destination/DestinationScreen.tsx";
 import { isDefaultRiderEntry, riderEntryState } from "./entry-view.ts";
 import type { FavoriteSeed } from "./favorites/FavoritesScreen.tsx";
@@ -362,6 +373,42 @@ function RiderRootScreens({
    * وهيَ **أعلى** الترتيبِ: ما دامَت رحلةٌ تُتابَعُ فلا تُرسَمُ شاشةُ إنشاءٍ فوقَها.
    */
   const [followed, setFollowed] = useState<string | null>(landing.followed);
+  /**
+   * `WR-67` (ADR 0329) — «اطلب الرحلة الآن» من بديلِ Wasla Move: الوجهةُ تُختارُ كأنَّ الراكبَ اختارَها
+   * (فتُصادَقُ في شاشةِ الوجهةِ كأيِّ نقطة)، والالتقاطُ يُعبَّأُ في شاشةِ الأسعارِ قابلًا للتغيير. واليومُ
+   * يُحفَظُ معلَّقًا حتّى يُنشأَ الطلبُ فيُربَطُ به (`day.link_move_order` — الخادمُ يفحصُ الملكيّةَ
+   * والحالةَ والزمن)، ويسقطُ إن تُرِكَ التدفّق.
+   */
+  const pendingMoveDay = useRef<string | null>(null);
+  const requestMoveRide = useCallback(
+    (dayId: string, intent: MoveIntent) => {
+      pendingMoveDay.current = dayId;
+      flowHandlers.onDestinationChosen({
+        label: intent.dropoff.label,
+        lat: intent.dropoff.lat,
+        lng: intent.dropoff.lng,
+        service: "transport",
+      });
+      setRidePickup({
+        label: intent.pickup.label,
+        lat: intent.pickup.lat,
+        lng: intent.pickup.lng,
+        cityCode: null,
+      });
+    },
+    [flowHandlers],
+  );
+  const linkMoveOrder = useCallback((orderId: string) => {
+    const dayId = pendingMoveDay.current;
+    if (dayId === null) return;
+    pendingMoveDay.current = null;
+    void import("../shared/network/mobility-api.ts").then((m) =>
+      m.MOBILITY_API.command({ command: "day.link_move_order", day_id: dayId, order_id: orderId }),
+    );
+  }, []);
+  useEffect(() => {
+    if (flow.chosen === null && intent === null) pendingMoveDay.current = null;
+  }, [flow.chosen, intent]);
   /**
    * الرحلةُ **المنتهيةُ** التي يُقرأُ ملخَّصُها (`F2-07`) — معرّفٌ لا حالةٌ. ولا
    * يُدمَجُ معَ `followed`: تلكَ تجري وتُسألُ، وهذه مضَت وتُقرأُ مرّةً وتُقيَّمُ.
@@ -831,6 +878,7 @@ function RiderRootScreens({
             showTitle={false}
             onOpenSos={onOpenSos}
             onActiveRide={(orderId) => setFollowed(orderId)}
+            onOrderCreated={linkMoveOrder}
             onBack={leaveSearch}
             liveTripEvents
           />
@@ -966,6 +1014,7 @@ function RiderRootScreens({
               onOpenFavorite={(threadId) =>
                 setFavorites({ threadId, seed: null, openChat: false, direct: true })
               }
+              onRequestRide={requestMoveRide}
             />
           </Deferred>
         );

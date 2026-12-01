@@ -18,7 +18,10 @@ import {
   miniAppTranslator,
 } from "../../../../../../packages/shared/i18n/miniapp/core.ts";
 import { Skeleton } from "../../../system/Skeleton.tsx";
-import { MobilityRoutinePanel } from "../../shared/network/MobilityRoutinePanel.tsx";
+import {
+  MobilityRoutinePanel,
+  type RequestRide,
+} from "../../shared/network/MobilityRoutinePanel.tsx";
 import { MyWaslaCard } from "../../shared/network/MyWaslaCard.tsx";
 import { TrustNetworkPanel } from "../../shared/network/TrustNetworkPanel.tsx";
 
@@ -32,19 +35,25 @@ export interface NetworkRootScreenProps {
   readonly waslaCode?: string | null;
   /** فتحُ غرفةِ سائقٍ مفضّلٍ — تدفّقٌ يملكُه `RiderRoot`. */
   readonly onOpenFavorite: (threadId: string) => void;
+  /** `WR-67` — «اطلب الرحلة الآن» من بديلِ Wasla Move: تعبئةُ شاشةِ الطلبِ يملكُها `RiderRoot`. */
+  readonly onRequestRide?: RequestRide;
 }
 
 export function NetworkRootScreen({
   language = MINIAPP_DEFAULT_LANGUAGE,
   waslaCode = null,
   onOpenFavorite,
+  onRequestRide,
 }: NetworkRootScreenProps) {
   const t = miniAppTranslator(language);
   return (
     <section data-wasla-network="" className="wn" aria-label={t("network.region")}>
       <MyWaslaCard language={language} waslaCode={waslaCode} />
       <TrustNetworkPanel language={language} />
-      <MobilityRoutinePanel language={language} />
+      <MobilityRoutinePanel
+        language={language}
+        {...(onRequestRide === undefined ? {} : { onRequestRide })}
+      />
       <section className="wn__section" aria-label={t("network.favorites.title")}>
         <h2 className="wn__title">{t("network.favorites.title")}</h2>
         <Suspense fallback={<Skeleton />}>

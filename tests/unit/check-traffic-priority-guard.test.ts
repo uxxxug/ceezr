@@ -38,6 +38,7 @@ function fixtureMigrations(): SqlMigration[] {
     ["offer", 2],
     ["wider_circle_opened", 2],
     ["order_chat_message", 2],
+    ["mobility_driver_apology", 2],
     ["no_driver_found", 3],
     ["dispute_resolution", 3],
     ["subscription_notice", 3],
