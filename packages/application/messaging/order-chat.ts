@@ -698,7 +698,12 @@ export async function canJoinOrderChat(
 export async function orderChatMembership(
   deps: Pick<OrderChatDeps, "store">,
   input: { readonly telegramUserId: string; readonly orderId: unknown },
-): Promise<{ readonly orderId: string; readonly role: OrderChatRole } | null> {
+): Promise<{
+  readonly orderId: string;
+  readonly role: OrderChatRole;
+  /** `WR-72` — غرفةٌ مباشرة (`/v1/direct/*`): القناةُ تُعيدُ الحكمَ قبلَ كلِّ ترحيلٍ منها. */
+  readonly direct: boolean;
+} | null> {
   const orderId = readUuid(input.orderId);
   if (orderId === null) return null;
   const result = await deps.store.list({
@@ -707,7 +712,9 @@ export async function orderChatMembership(
     afterSeq: Number.MAX_SAFE_INTEGER,
     limit: 1,
   });
-  return result.ok ? { orderId, role: result.value.myRole } : null;
+  return result.ok
+    ? { orderId, role: result.value.myRole, direct: result.value.direct !== undefined }
+    : null;
 }
 
 /** `WR-34` — أدواتُ الحكمِ نفسِها لمسارِ الوسائط (`order-chat-media.ts`)، لا نسخةٌ منها. */

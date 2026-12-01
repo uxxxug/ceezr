@@ -417,6 +417,16 @@ export interface OrderChatProps {
   readonly headStatus?: string;
   readonly closedText?: string;
   readonly onSnapshot?: (snapshot: ChatSnapshot) => void;
+  /**
+   * `WR-72` (ADR 0334) — الغرفةُ المباشرة: «غيرُ موجودة» بعدَ أن كانت (حظرٌ في أيِّ اتّجاه) تُخفي البطاقةَ كلَّها
+   * كغرفةٍ لم توجَد قطّ — بلا نصٍّ يُسمّي سببًا ولا رسائلَ قديمةٍ على الشاشة. محادثةُ الطلبِ لا تمرّره.
+   */
+  readonly goneWhenNotFound?: boolean;
+  /**
+   * `WR-72` (ADR 0334) — يُنادى مرّةً حينَ تختفي الغرفةُ المباشرة (`goneWhenNotFound`): ليُسقِطَ الحاويَ ما عرضَه
+   * من اسمٍ وإعداداتٍ فيصيرَ كغرفةٍ لم توجَد قطّ.
+   */
+  readonly onGone?: () => void;
 }
 
 const MESSAGE_MAX = 1000;
@@ -425,6 +435,19 @@ const VOICE_MIN_MS = 1000;
 const NEAR_BOTTOM_PX = 96;
 const TEXTAREA_MAX_PX = 128;
 /** `WR-53` — نبضُ الحضورِ (الخادمُ يُبقيه 45 ثانية) و«يكتب…» (إرسالٌ وعرض). */
+/**
+ * `WR-72` (ADR 0334) — متى تختفي البطاقةُ كلُّها: لا غرفةَ لهذا الطلبِ (`not_found` قبلَ أيِّ لقطة)، أو غرفةٌ مباشرةٌ
+ * صارت «غيرَ موجودة» بعدَ أن فُتحت. ولا تُفرِّقُ بينَ السببين: لا نصَّ ولا رسائلَ قديمةً تكشفُ حظرًا.
+ */
+export function chatHidden(
+  failure: ChatFailure | null,
+  hasSnapshot: boolean,
+  goneWhenNotFound: boolean,
+): boolean {
+  if (failure !== "not_found") return false;
+  return !hasSnapshot || goneWhenNotFound;
+}
+
 export const PRESENCE_BEAT_MS = 25_000;
 export const TYPING_SEND_MS = 2_500;
 export const TYPING_SHOW_MS = 4_500;
@@ -823,6 +846,8 @@ export function OrderChat({
   headStatus,
   closedText,
   onSnapshot,
+  goneWhenNotFound = false,
+  onGone,
 }: OrderChatProps) {
   const baseId = useId();
   const [open, setOpen] = useState(initiallyOpen);
@@ -842,6 +867,12 @@ export function OrderChat({
   // `WR-55` — الحاضنةُ تقرأُ حالَ العلاقةِ من اللقطةِ نفسِها (لا قراءةٌ ثانيةٌ للخادم).
   const onSnapshotRef = useRef(onSnapshot);
   onSnapshotRef.current = onSnapshot;
+  const onGoneRef = useRef(onGone);
+  onGoneRef.current = onGone;
+  const gone = goneWhenNotFound && chatHidden(failure, snapshot !== null, true);
+  useEffect(() => {
+    if (gone) onGoneRef.current?.();
+  }, [gone]);
   useEffect(() => {
     if (snapshot !== null) onSnapshotRef.current?.(snapshot);
   }, [snapshot]);
@@ -1777,7 +1808,8 @@ export function OrderChat({
   }, []);
 
   // لا غرفةَ لهذا الطلب (لم يُسنَدْ بعدُ أو انقضت النافذة): لا بطاقةَ ألبتّة.
-  if (failure === "not_found" && snapshot === null) return null;
+  // `WR-72` — والمباشرةُ تختفي كذلك وإن كانت مفتوحة: الجوابُ نفسُه لغرفةٍ لا وجودَ لها.
+  if (chatHidden(failure, snapshot !== null, goneWhenNotFound)) return null;
 
   const unread = snapshot?.unread ?? 0;
   const panelId = `${baseId}-panel`;

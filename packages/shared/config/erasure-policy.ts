@@ -481,22 +481,27 @@ export const TABLE_ERASURE: Readonly<Record<string, ErasureRule>> = {
   /**
    * `WR-55` (ADR 0317): علاقةُ راكبٍ بسائقٍ جمعَهما طلب — المفضّلةُ وإعداداتُ المراسلة. تُمحى كلُّها
    * في `erase_my_account` لأيِّ الطرفين (`20261120150300`)، ومعَها رسائلُها ومكالماتُها بالتتابع.
+   * `WR-72` (ADR 0334): قسمُ التصديرِ `directMessages` (`export_my_data` في `20261208120000`) — دورُ صاحبِ
+   * الطلبِ وإعداداتُه هو، لا إعداداتُ الطرفِ الآخرِ ولا هويّتُه. كان `orderMessages` ولا يحملُها ذلك القسم.
    */
   direct_threads: {
     disposition: D.erase,
     subjects: [S.rider, S.driver],
     linkedBy: "direct_threads.rider_user_id",
     basis: null,
-    exportSection: "orderMessages",
+    exportSection: "directMessages",
     deferredTo: null,
   },
-  /** `WR-55`: رسائلُ المحادثةِ المباشرة — تُمحى رسائلُ المحذوفِ، والعلاقةُ نفسُها تُمحى فيتبعُها الباقي. */
+  /**
+   * `WR-55`: رسائلُ المحادثةِ المباشرة — تُمحى رسائلُ المحذوفِ، والعلاقةُ نفسُها تُمحى فيتبعُها الباقي.
+   * `WR-72` (ADR 0334): تُصدَّرُ رسائلُ صاحبِ الطلبِ وحدَه غيرُ المحذوفةِ في `directMessages`.
+   */
   direct_messages: {
     disposition: D.erase,
     subjects: [S.rider, S.driver],
     linkedBy: "direct_messages.sender_user_id",
     basis: null,
-    exportSection: "orderMessages",
+    exportSection: "directMessages",
     deferredTo: null,
   },
   /** `WR-55`: سجلُّ مكالمةِ المحادثةِ المباشرة — حالةٌ وتوقيتاتٌ بلا صوت (كـ`order_calls`). */
@@ -505,7 +510,7 @@ export const TABLE_ERASURE: Readonly<Record<string, ErasureRule>> = {
     subjects: [S.rider, S.driver],
     linkedBy: "direct_calls.caller_user_id",
     basis: null,
-    exportSection: "orderMessages",
+    exportSection: "directMessages",
     deferredTo: null,
   },
   order_chat_attachments: {

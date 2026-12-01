@@ -65,6 +65,11 @@ export interface TrustNetworkRouteDependencies {
   /** WR-66 (ADR 0328) — غيابُه يُغلِقُ المسارينِ بـ`503` لا بقائمةٍ فارغة. */
   readonly mobility?: MobilityStore;
   readonly log?: (message: string, meta: Record<string, unknown>) => void;
+  /**
+   * `WR-72` (ADR 0334) — بعدَ حظرٍ ناجح: القاعدةُ أنهَت المكالمةَ في معاملتِه، والبوّابةُ تُبلِّغُ العميلينِ
+   * (`call:state ended`). بلا انتظارٍ ولا أثرٍ في الردّ: عطبُه لا يُفسِدُ الحظر.
+   */
+  readonly onBlocked?: (userId: string) => void;
 }
 
 /** أكبرُ جسمٍ مقبول — أطولُ أمرٍ دعوةٌ بملاحظةِ 140 محرفًا. */
@@ -263,6 +268,13 @@ export function createTrustNetworkRoutes(deps: TrustNetworkRouteDependencies): H
         reason: result.error,
       });
       return rejected(c, result.error);
+    }
+    if (command.command === "relationship.set" && command.state === "blocked") {
+      try {
+        deps.onBlocked?.(auth.viewer.userId);
+      } catch {
+        deps.log?.("trust_network.on_blocked_failed", {});
+      }
     }
     return c.json(result.value);
   });

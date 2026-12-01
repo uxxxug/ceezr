@@ -76,6 +76,10 @@ export function DirectThreadPanel({
 }: DirectThreadPanelProps) {
   const [busy, setBusy] = useState<DirectSetting | null>(null);
   const [failed, setFailed] = useState(false);
+  // `WR-72` (ADR 0334) — غرفةٌ صارت «غيرَ موجودة»: تُعرَضُ كما تُعرَضُ غرفةٌ لم توجَد قطّ
+  // (بلا اسمٍ ولا تقييمٍ ولا شارةٍ ولا إعدادات) — لا شيءَ يُميّزُ الحظرَ عن الغياب.
+  const [gone, setGone] = useState(false);
+  const markGone = useCallback(() => setGone(true), []);
   const mounted = useRef(true);
   const onStateRef = useRef(onState);
   onStateRef.current = onState;
@@ -111,9 +115,12 @@ export function DirectThreadPanel({
     [busy, save, threadId],
   );
 
-  const initial = initialOf(name);
-  const lock = state === null ? null : lockText(state);
-  const rows = state === null ? [] : settings(state);
+  const shownName = gone ? null : name;
+  const shownMeta = gone ? null : meta;
+  const shownState = gone ? null : state;
+  const initial = initialOf(shownName);
+  const lock = shownState === null ? null : lockText(shownState);
+  const rows = shownState === null ? [] : settings(shownState);
 
   return (
     <section className="dc">
@@ -122,10 +129,10 @@ export function DirectThreadPanel({
           {initial ?? <Glyph name="account" className="dc__avatar-icon" />}
         </span>
         <span className="dc__card-text">
-          <span className="dc__name">{name ?? unnamed}</span>
-          {meta === null ? null : <span className="dc__meta">{meta}</span>}
+          <span className="dc__name">{shownName ?? unnamed}</span>
+          {shownMeta === null ? null : <span className="dc__meta">{shownMeta}</span>}
         </span>
-        {favorite ? (
+        {favorite && !gone ? (
           <span className="dc__badge">
             <Glyph name="heart" className="dc__badge-icon" />
             {favoriteBadge}
@@ -145,11 +152,13 @@ export function DirectThreadPanel({
           api={api}
           callApi={callApi}
           labels={chatLabels}
-          statusText={headStatus(state)}
-          headStatus={headStatus(state)}
+          statusText={headStatus(shownState)}
+          headStatus={headStatus(shownState)}
           {...(lock === null ? {} : { closedText: lock })}
           initiallyOpen={initiallyOpen}
           onSnapshot={onSnapshot}
+          goneWhenNotFound
+          onGone={markGone}
         />
       </div>
 
@@ -175,7 +184,7 @@ export function DirectThreadPanel({
         </div>
       )}
 
-      {footer}
+      {gone ? null : footer}
     </section>
   );
 }
