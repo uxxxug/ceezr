@@ -158,6 +158,30 @@ export function createChatChannel(deps: ChatChannelDeps): ChatChannel {
    * `WR-72` — مقابسُ أُخرِجَت من غرفةٍ مباشرةٍ وفي يدِها مكالمةٌ لم يبلغْها `ended`: وحدَه يُسلَّمُ إليها بعدَ الإخراج.
    */
   const lostCalls = new Map<string, Set<IoSocket>>();
+  /**
+   * `WR-72` — سجلُّ هذه النسخةِ لمقابسِ الغرفِ المباشرةِ التي تستضيفُها. المقبسُ المباشرُ **لا ينضمُّ** إلى غرفةِ
+   * Socket.IO، فلا يبلغُه بثٌّ جماعيٌّ (`io.to(room)`) ولو رُكِّبَ محوِّلٌ موزَّع؛ ولا يُسلَّمُ إليه شيءٌ إلّا من هنا،
+   * مقبسًا مقبسًا بعدَ سؤالِ العضويّة. والنسخُ الأخرى تُبلَّغُ بالإشارةِ بينَ النسخ (`peer-signal.ts`) فتفعلُ مثلَ ذلك
+   * بمقابسِها هي.
+   */
+  const directMembers = new Map<string, Set<IoSocket>>();
+  function addDirectMember(socket: IoSocket, orderId: string): void {
+    const sockets = directMembers.get(orderId) ?? new Set<IoSocket>();
+    sockets.add(socket);
+    directMembers.set(orderId, sockets);
+  }
+  function dropDirectMember(socket: IoSocket, orderId: string): void {
+    const sockets = directMembers.get(orderId);
+    if (sockets === undefined) return;
+    sockets.delete(socket);
+    if (sockets.size === 0) directMembers.delete(orderId);
+  }
+  function dropLostCall(socket: IoSocket, orderId: string): void {
+    const sockets = lostCalls.get(orderId);
+    if (sockets === undefined) return;
+    sockets.delete(socket);
+    if (sockets.size === 0) lostCalls.delete(orderId);
+  }
 
   function start(): void {
     handler = (socket: IoSocket) => {
@@ -191,12 +215,18 @@ export function createChatChannel(deps: ChatChannelDeps): ChatChannel {
         }
         const orderId = membership.orderId;
         rolesOf(socket).set(orderId, membership.role);
-        if (membership.direct) directOf(socket).add(orderId);
-        else directOf(socket).delete(orderId);
         (socket.data as Record<string, unknown>).telegramUserId = session.telegramUserId;
         callsOf(socket).delete(orderId);
-        lostCalls.get(orderId)?.delete(socket);
-        await socket.join(chatRoomOf(orderId));
+        dropLostCall(socket, orderId);
+        if (membership.direct) {
+          // `WR-72` — المباشرةُ في سجلِّ النسخةِ وحدَه، لا في غرفةِ Socket.IO.
+          directOf(socket).add(orderId);
+          addDirectMember(socket, orderId);
+        } else {
+          directOf(socket).delete(orderId);
+          dropDirectMember(socket, orderId);
+          await socket.join(chatRoomOf(orderId));
+        }
         deps.log?.("order_chat.socket_joined", { order_id: orderId });
         socket.emit("chat:joined", { orderId });
       });
@@ -210,8 +240,9 @@ export function createChatChannel(deps: ChatChannelDeps): ChatChannel {
           }
           rolesOf(socket).delete(orderId);
           directOf(socket).delete(orderId);
+          dropDirectMember(socket, orderId);
           callsOf(socket).delete(orderId);
-          lostCalls.get(orderId)?.delete(socket);
+          dropLostCall(socket, orderId);
           await socket.leave(chatRoomOf(payload.orderId));
         }
       });
@@ -238,7 +269,10 @@ export function createChatChannel(deps: ChatChannelDeps): ChatChannel {
         lastTypingAt = now;
         const event: OrderCallEvent = { type: "typing", orderId, fromRole: role };
         relayWhenMember(socket, orderId, () => {
-          socket.to(chatRoomOf(orderId)).emit("chat:typing", { orderId, from_role: role });
+          relayFrom(socket, orderId, directOf(socket).has(orderId), "chat:typing", {
+            orderId,
+            from_role: role,
+          });
           deps.onCallRelayed?.(event);
         });
       });
@@ -248,7 +282,11 @@ export function createChatChannel(deps: ChatChannelDeps): ChatChannel {
           const role = rolesOf(socket).get(orderId);
           if (state.active && role !== undefined) void setPresence(socket, orderId, role, false);
         }
-        for (const orderId of callsOf(socket).keys()) lostCalls.get(orderId)?.delete(socket);
+        // `WR-72` — لا يبقى للمقبسِ المنقطعِ أثرٌ في سجلّاتِ النسخة.
+        for (const orderId of directOf(socket)) dropDirectMember(socket, orderId);
+        for (const orderId of callsOf(socket).keys()) dropLostCall(socket, orderId);
+        directOf(socket).clear();
+        callsOf(socket).clear();
       });
 
       // `WR-52` — ترحيلُ إشارةِ WebRTC إلى الطرفِ الآخرِ في الغرفة.
@@ -284,7 +322,13 @@ export function createChatChannel(deps: ChatChannelDeps): ChatChannel {
         };
         // إلى الغرفةِ عدا المرسِل، ثمَّ إلى النسخِ الأخرى.
         relayWhenMember(socket, signal.orderId, () => {
-          socket.to(chatRoomOf(signal.orderId)).emit("call:signal", wireCallSignal(event));
+          relayFrom(
+            socket,
+            signal.orderId,
+            directOf(socket).has(signal.orderId),
+            "call:signal",
+            wireCallSignal(event),
+          );
           deps.onCallRelayed?.(event);
         });
       });
@@ -297,13 +341,13 @@ export function createChatChannel(deps: ChatChannelDeps): ChatChannel {
     rolesOf(socket).delete(orderId);
     presenceOf(socket).delete(orderId);
     directOf(socket).delete(orderId);
+    dropDirectMember(socket, orderId);
     // مكالماتُه الباقيةُ تبقى له ليبلغَه `ended` وحدَه بعدَ الإخراج.
     if (callsOf(socket).has(orderId)) {
       const sockets = lostCalls.get(orderId) ?? new Set<IoSocket>();
       sockets.add(socket);
       lostCalls.set(orderId, sockets);
     }
-    void socket.leave(chatRoomOf(orderId));
     deps.log?.("order_chat.socket_evicted", { order_id: orderId });
   }
 
@@ -381,7 +425,7 @@ export function createChatChannel(deps: ChatChannelDeps): ChatChannel {
     if (!accepted) return;
     if (!changed) return;
     const event: OrderCallEvent = { type: "presence", orderId, fromRole: role, active };
-    socket.to(chatRoomOf(orderId)).emit("chat:presence", { orderId, from_role: role, active });
+    relayFrom(socket, orderId, direct, "chat:presence", { orderId, from_role: role, active });
     deps.onCallRelayed?.(event);
   }
 
@@ -393,28 +437,29 @@ export function createChatChannel(deps: ChatChannelDeps): ChatChannel {
   }
 
   /**
-   * `WR-72` — بثٌّ من الخادم (`relayChatChanged`/`onPosted`/النسخُ الأخرى) إلى غرفة: غرفةُ الطلبِ دفعةً واحدةً كما
-   * كانت؛ والغرفةُ المباشرةُ مقبسًا مقبسًا بعدَ سؤالِ الحكم، فالمحظورُ المنضمُّ قبلَ الحظرِ لا يرى «جديدًا» ولا
-   * «يكتب…» ولا إشارةً ولا حضورًا، ويُخرَجُ بصمت. و`call:state` كذلك، إلّا `ended` لمكالمةٍ كانَ المقبسُ طرفًا
-   * فيها (`onLost`): يصلُه وحدَه قبلَ الإخراج (ADR 0334، القرار 7).
+   * `WR-72` — بثٌّ من الخادم (`relayChatChanged`/`onPosted`/`relayCallState`/النسخُ الأخرى) إلى غرفة، بلا سؤالٍ عن
+   * خريطةِ الغرفِ المحلّيّة: غرفةُ الطلبِ دفعةً واحدةً كما كانت (`io.to(room)`؛ والمقبسُ المباشرُ ليسَ فيها)، والغرفةُ
+   * المباشرةُ من سجلِّ هذه النسخةِ مقبسًا مقبسًا بعدَ سؤالِ الحكم. فالمحظورُ لا يرى «جديدًا» ولا «يكتب…» ولا إشارةً
+   * ولا حضورًا ولا حالةَ مكالمة، ويُخرَجُ بصمت؛ إلّا `ended` لمكالمةٍ كانَ طرفًا فيها (`onLost`، ADR 0334 القرار 7).
    */
   function broadcast(
     orderId: string,
     emit: (target: { emit: IoSocket["emit"] }, socket?: IoSocket) => void,
     onLost?: (socket: IoSocket) => void,
   ): void {
-    const room = chatRoomOf(orderId);
-    const ids = deps.io.sockets?.adapter?.rooms?.get(room);
-    const local: IoSocket[] = [];
-    for (const id of ids ?? []) {
-      const socket = deps.io.sockets.sockets.get(id);
-      if (socket !== undefined) local.push(socket);
-    }
-    if (!local.some((socket) => directOf(socket).has(orderId))) {
-      emit(deps.io.to(room));
-      return;
-    }
-    for (const socket of local) {
+    emit(deps.io.to(chatRoomOf(orderId)));
+    deliverDirect(orderId, emit, onLost);
+  }
+
+  /** `WR-72` — إلى مقابسِ هذه النسخةِ في الغرفةِ المباشرة (عدا `except`)، كلٌّ بعدَ سؤالِ حكمِه وبترتيبِه. */
+  function deliverDirect(
+    orderId: string,
+    emit: (target: { emit: IoSocket["emit"] }, socket?: IoSocket) => void,
+    onLost?: (socket: IoSocket) => void,
+    except?: IoSocket,
+  ): void {
+    for (const socket of [...(directMembers.get(orderId) ?? [])]) {
+      if (socket === except) continue;
       relayWhenMember(
         socket,
         orderId,
@@ -422,6 +467,21 @@ export function createChatChannel(deps: ChatChannelDeps): ChatChannel {
         onLost === undefined ? undefined : () => onLost(socket),
       );
     }
+  }
+
+  /** ترحيلٌ من مقبسٍ إلى الطرفِ الآخرِ على هذه النسخة: غرفةُ الطلبِ كما كانت، والمباشرةُ بسؤالِ كلِّ مستقبِل. */
+  function relayFrom(
+    socket: IoSocket,
+    orderId: string,
+    direct: boolean,
+    name: string,
+    payload: unknown,
+  ): void {
+    if (direct) {
+      deliverDirect(orderId, (target) => target.emit(name, payload), undefined, socket);
+      return;
+    }
+    socket.to(chatRoomOf(orderId)).emit(name, payload);
   }
 
   /** `WR-72` — الاستثناءُ الوحيدُ لمقبسٍ سقطَ حكمُه: `ended` لمكالمةٍ بلغَته حالتُها وهو عضو، مرّةً واحدة. */
@@ -434,8 +494,7 @@ export function createChatChannel(deps: ChatChannelDeps): ChatChannel {
   ): void {
     if (state !== "ended" || callsOf(socket).get(orderId)?.has(callId) !== true) return;
     noteCall(socket, orderId, callId, state);
-    if (!callsOf(socket).has(orderId)) lostCalls.get(orderId)?.delete(socket);
-    if (lostCalls.get(orderId)?.size === 0) lostCalls.delete(orderId);
+    if (!callsOf(socket).has(orderId)) dropLostCall(socket, orderId);
     socket.emit("call:state", wire);
   }
 
@@ -462,7 +521,7 @@ export function createChatChannel(deps: ChatChannelDeps): ChatChannel {
       if (event.state === "ended") {
         for (const socket of [...(lostCalls.get(event.orderId) ?? [])]) {
           if (socket.disconnected) {
-            lostCalls.get(event.orderId)?.delete(socket);
+            dropLostCall(socket, event.orderId);
             continue;
           }
           endLostCall(socket, event.orderId, event.callId, event.state, wire);
