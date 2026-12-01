@@ -402,9 +402,17 @@ function RiderRootScreens({
     const dayId = pendingMoveDay.current;
     if (dayId === null) return;
     pendingMoveDay.current = null;
-    void import("../shared/network/mobility-api.ts").then((m) =>
-      m.MOBILITY_API.command({ command: "day.link_move_order", day_id: dayId, order_id: orderId }),
-    );
+    // `WR-68` (ADR 0330): إعادةٌ محدودةٌ عندَ العطلِ العابرِ لا «أطلِقْ وانسَ»، والخادمُ متساوي القوّة.
+    // وتعذُّرُ تحميلِ الجزءِ أو نفادُ الإعاداتِ لا يمسُّ الطلبَ (ADR 0329) ولا يُرمى خطأً غيرَ مُعالَج.
+    void import("../shared/network/mobility-api.ts")
+      .then((m) =>
+        m.linkMoveOrderReliably(m.MOBILITY_API.command, {
+          command: "day.link_move_order",
+          day_id: dayId,
+          order_id: orderId,
+        }),
+      )
+      .catch(() => undefined);
   }, []);
   useEffect(() => {
     if (flow.chosen === null && intent === null) pendingMoveDay.current = null;
