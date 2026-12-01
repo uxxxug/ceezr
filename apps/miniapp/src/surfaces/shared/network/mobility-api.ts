@@ -268,6 +268,43 @@ export async function runMobilityCommand(command: MobilityCommand): Promise<Mobi
   }
 }
 
+/**
+ * `WR-68` (ADR 0330) — مهلُ إعادةِ ربطِ طلبِ البديلِ باليومِ بعدَ عطلٍ عابر (شبكةٌ، 5xx، 429، ردٌّ تالف):
+ * ثلاثُ إعاداتٍ ثمَّ توقُّف. والإعادةُ آمنةٌ لأنَّ الخادمَ يقبلُ الطلبَ نفسَه مرّةً ثانيةً بلا كتابة.
+ */
+export const MOVE_LINK_RETRY_DELAYS_MS = [1_000, 3_000, 9_000] as const;
+
+/** نتيجةُ الربط: تمَّ، أو رفضَه الخادمُ رفضًا نهائيًّا (لا إعادة)، أو نفدَت الإعادات. */
+export type MoveLinkResult = "linked" | "rejected" | "gave_up";
+
+type LinkMoveOrderCommand = Extract<MobilityCommand, { readonly command: "day.link_move_order" }>;
+
+/**
+ * `WR-68` — ربطُ طلبِ Move الجديدِ باليومِ بلا «أطلِقْ وانسَ». الطلبُ نفسُه لا يُمَسُّ في أيِّ فرع
+ * (ADR 0329): الفشلُ يتركُ اليومَ `HANDED_OFF_TO_MOVE` غيرَ مربوطٍ، والمالكُ يُكمِلُه كما كان.
+ * والرفضُ النهائيُّ (`INVALID_TRANSITION` · `ORDER_NOT_FOUND` · `DAY_NOT_FOUND` …) لا يُعادُ، لأنَّ
+ * الخادمَ حَكَمَ ولن يتغيّرَ حكمُه بالتكرار.
+ */
+export async function linkMoveOrderReliably(
+  run: (command: MobilityCommand) => Promise<MobilityOutcome>,
+  command: LinkMoveOrderCommand,
+  wait: (ms: number) => Promise<void> = (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+): Promise<MoveLinkResult> {
+  for (let attempt = 0; ; attempt += 1) {
+    let outcome: MobilityOutcome;
+    try {
+      outcome = await run(command);
+    } catch {
+      outcome = { kind: "failed", failure: "failed" };
+    }
+    if (outcome.kind === "done") return "linked";
+    if (outcome.kind === "rejected") return "rejected";
+    const delay = MOVE_LINK_RETRY_DELAYS_MS[attempt];
+    if (delay === undefined) return "gave_up";
+    await wait(delay);
+  }
+}
+
 export async function readMoveIntent(dayId: string): Promise<NetworkResult<MoveIntent>> {
   try {
     const parsed = parseMoveIntent(

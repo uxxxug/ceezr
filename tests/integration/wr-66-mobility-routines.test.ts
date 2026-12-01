@@ -138,6 +138,8 @@ async function cleanup(): Promise<void> {
   });
   await sql`delete from trip_status_viewers where city_id = ${cityId}`;
   await sql`delete from mobility_routine_days where city_id = ${cityId}`;
+  // `WR-68` — طلباتُ بديلِ Move المبذورةُ في اختبارِ الربط (بعدَ الأيّامِ لأنَّ `move_order_id` يشيرُ إليها).
+  await sql`delete from orders where city_id = ${cityId}`;
   await sql`delete from mobility_routine_passengers where city_id = ${cityId}`;
   await sql`delete from mobility_routines where city_id = ${cityId}`;
   await sql`delete from managed_dependents where city_id = ${cityId}`;
@@ -162,6 +164,29 @@ async function addMember(who: Who) {
     values (${circleId}, ${ids[who]}, ${cityId}, 'active', now())
     on conflict (circle_id, member_user_id) do update set status = 'active', joined_at = now(), expires_at = null
   `;
+}
+
+/** `WR-68` — طلبُ نقلٍ قائمٌ لراكبٍ — بذرٌ لا يمرُّ بالمنتج (الربطُ هو المقيس). */
+async function insertOrder(who: Who): Promise<string> {
+  const [rider] = await sql<{ id: string }[]>`
+    insert into riders (city_id, user_id) values (${cityId}, ${ids[who]})
+    on conflict (user_id) do update set user_id = excluded.user_id returning id
+  `;
+  const [order] = await sql<{ id: string }[]>`
+    insert into orders (city_id, rider_id, service, status, pickup, broadcast_round, searching_since)
+    values (${cityId}, ${rider?.id ?? null}, 'transport', 'searching',
+            'SRID=4326;POINT(39.2 21.5)'::geography, 0, now())
+    returning id
+  `;
+  if (order === undefined) throw new Error("تعذّرَ بذرُ الطلب");
+  return order.id;
+}
+
+async function linkedOrder(dayId: string): Promise<string | null> {
+  const [row] = await sql<{ move_order_id: string | null }[]>`
+    select move_order_id from mobility_routine_days where id = ${dayId}
+  `;
+  return row?.move_order_id ?? null;
 }
 
 /** يُنهي كلَّ جدولٍ قائمٍ للمالك لتبدأَ الحالةُ التاليةُ نظيفةً — بذرٌ لا يمرُّ بالمنتج. */
@@ -414,6 +439,74 @@ describeIf("رحلاتُ الدائرةِ المتكرّرة على قاعدةٍ
     const expired = await seedToday(routineId, -90);
     await overview("amal");
     expect((await dayState(expired))?.state).toBe("SKIPPED");
+  });
+
+  it("ربطُ طلبِ البديل (WR-68): متساوي القوّةِ عندَ الإعادة، لا يُستبدَلُ ولا يُسرَق، وطلبانِ متزامنانِ يُثبِّتُ القفلُ أحدَهما", async () => {
+    await endAllRoutines();
+    const routineId = await createRoutine();
+    const dayId = await seedToday(routineId, 60);
+    expect(await run("khalid", "day.apologize", { day_id: dayId, reason: "عطلٌ طارئ" })).toEqual({
+      ok: true,
+    });
+    const amalOrder1 = await insertOrder("amal");
+    const amalOrder2 = await insertOrder("amal");
+    const badrOrder = await insertOrder("badr");
+
+    // طلبُ غيرِ المالكِ لا يُربَط، والغريبُ لا يجدُ اليوم (No Block Oracle)، والمعرّفُ التالفُ «لا طلب».
+    expect(
+      await run("amal", "day.link_move_order", { day_id: dayId, order_id: badrOrder }),
+    ).toEqual({
+      error: "ORDER_NOT_FOUND",
+    });
+    expect(
+      await run("badr", "day.link_move_order", { day_id: dayId, order_id: badrOrder }),
+    ).toEqual({
+      error: "DAY_NOT_FOUND",
+    });
+    expect(await run("amal", "day.link_move_order", { day_id: dayId, order_id: "x" })).toEqual({
+      error: "ORDER_NOT_FOUND",
+    });
+
+    // سباق: طلبانِ مختلفانِ في آنٍ واحد ⇒ قفلُ الصفِّ يُثبِّتُ واحدًا، والآخرُ انتقالٌ ممنوع.
+    const raced = await Promise.all([
+      run("amal", "day.link_move_order", { day_id: dayId, order_id: amalOrder1 }),
+      run("amal", "day.link_move_order", { day_id: dayId, order_id: amalOrder2 }),
+    ]);
+    expect(raced.filter((r) => "ok" in r && r.ok === true)).toHaveLength(1);
+    expect(raced.filter((r) => "error" in r && r.error === "INVALID_TRANSITION")).toHaveLength(1);
+    const linked = (await linkedOrder(dayId)) ?? "";
+    expect([amalOrder1, amalOrder2]).toContain(linked);
+    const other = linked === amalOrder1 ? amalOrder2 : amalOrder1;
+
+    // إعادةُ الطلبِ نفسِه بعدَ ضياعِ الردِّ نجاحٌ بلا كتابة؛ وطلبٌ آخرُ لا يستبدلُه.
+    const [before] = await sql<{ updated_at: Date }[]>`
+      select updated_at from mobility_routine_days where id = ${dayId}
+    `;
+    expect(await run("amal", "day.link_move_order", { day_id: dayId, order_id: linked })).toEqual({
+      ok: true,
+    });
+    const [after] = await sql<{ updated_at: Date }[]>`
+      select updated_at from mobility_routine_days where id = ${dayId}
+    `;
+    expect(after?.updated_at.getTime()).toBe(before?.updated_at.getTime());
+    expect(await run("amal", "day.link_move_order", { day_id: dayId, order_id: other })).toEqual({
+      error: "INVALID_TRANSITION",
+    });
+    expect(await linkedOrder(dayId)).toBe(linked);
+
+    // بعدَ الإكمالِ تبقى الإعادةُ نفسُها صادقة، والربطُ ثابت.
+    expect(await run("amal", "day.complete", { day_id: dayId })).toEqual({ ok: true });
+    expect(await run("amal", "day.link_move_order", { day_id: dayId, order_id: linked })).toEqual({
+      ok: true,
+    });
+    expect(await run("badr", "day.link_move_order", { day_id: dayId, order_id: linked })).toEqual({
+      error: "DAY_NOT_FOUND",
+    });
+    expect(await linkedOrder(dayId)).toBe(linked);
+    expect((await dayState(dayId))?.state).toBe("COMPLETED");
+    // الطلباتُ المبذورةُ «تبحث»، فتُزالُ كي لا تحجبَ محوَ الحسابِ في الحالةِ التالية (`ACTIVE_ORDER`).
+    await sql`delete from orders where id in (${amalOrder1}, ${amalOrder2}, ${badrOrder})`;
+    expect(await linkedOrder(dayId)).toBeNull();
   });
 
   it("No Block Oracle: الغريبُ لا يجدُ اليومَ ولا الجدول، ولا يراه في نظرتِه", async () => {

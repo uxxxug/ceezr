@@ -1688,6 +1688,17 @@ export const ROLLBACK_DECLARATIONS: readonly RollbackDeclaration[] = [
     documentedIn: null,
   },
   {
+    migration: "20261205120000_wr_68_mobility_link_idempotent.sql",
+    change: "revoke_function:mobility_command(3)",
+    why: "WR-68 — الهجرةُ تُعيدُ تعريفَ `mobility_command` بـ`create or replace` منسوخةً حرفًا عن `20261203120000` (WR-66) ولا يتغيّرُ إلّا فرعُ `day.link_move_order`: إعادةُ الطلبِ نفسِه على يومٍ مربوطٍ به تردُّ `ok` بلا كتابةٍ بدلَ `INVALID_TRANSITION`. والسحبُ بعدَه إعادةُ قفلِ السطحِ كما كان: ممنوحةٌ لـ`service_role` وحدها قبلُ وبعد، و`create or replace` لا تُسقِطُ منحًا قائمًا. والعودةُ بالقاعدةِ وحدَها: إعادةُ نصِّ الدالّةِ من `20261203120000` ترجعُ السلوكَ السابقَ بلا فقدِ بيانات. ولا نشرَ مقرون: العميلُ السابقُ لا يُعيدُ فلا يرى الفرقَ، والعميلُ الجديدُ على الدالّةِ السابقةِ يرى `INVALID_TRANSITION` رفضًا نهائيًّا فيتوقّفُ والطلبُ سليم.",
+    breaksPreviousRelease: false,
+    rollbackPath: "code-only",
+    coupledDeploy: false,
+    owner: "منفّذ المستودع",
+    criticalPath: "دورةُ الرحلةِ والإسناد",
+    documentedIn: null,
+  },
+  {
     migration: "20261109040500_wr_44_fuzzy_search_destinations.sql",
     change: "revoke_function:search_destinations(3)",
     why: "WR-44 — الهجرةُ تُعيدُ تعريفَ `search_destinations(bigint, text, integer)` بـ`create or replace` **بالتوقيعِ والأعمدةِ نفسِها** (`source, ref_id, label_ar, label_en, kind, lat, lng, match_rank`) لتُضيفَ مطابقةً متسامحةً (`loose_key` بلا «ال» ولا همزةٍ، والمضغوطَ بلا مسافاتٍ، وتشابهَ الكلماتِ `pg_trgm` للأخطاءِ الإملائيّةِ) ورتبتَينِ أعلى من ٢. والسحبُ بعدَه نسخٌ حرفيٌّ لسحبِ `20260913170000` نفسِه، لا تضييقٌ: `create or replace` لا تُسقِطُ منحاً قائماً (منحُ دورِ التطبيقِ في الإنتاجِ باقٍ)، و`public/anon/authenticated` كانت مسحوبةً قبلَه. والعودةُ بالقاعدةِ وحدَها: إعادةُ نصِّ الدالّةِ من `20261003000400` تُعيدُ مطابقةَ الجزءِ الحرفيّةَ؛ والشيفرةُ لا تقرأُ إلّا `match_rank` رقماً وأيُّ رتبةٍ فوقَ ٠ عندَها «غيرُ قويّةٍ»، فالنسختانِ من الشيفرةِ تقرأانِ المردَّ نفسَه. والأعمدةُ والفهارسُ الجديدةُ إضافيّةٌ تبقى بلا ضررٍ.",
