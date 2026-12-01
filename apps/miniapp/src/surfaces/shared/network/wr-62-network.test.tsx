@@ -321,11 +321,17 @@ describe("WR-62 — `503 WASLA_QR_UNAVAILABLE`: المعرّفُ النصّيُ�
         role: "rider",
         status: "active",
         languageCode: "ar",
-        network: { waslaCode: MY_CODE, activeSurface: "rider", capabilities: ["rider"] },
+        context: { surface: "rider", capabilities: ["rider"], waslaCode: MY_CODE },
       }),
     ).toBe(MY_CODE);
     expect(
-      surfaceWaslaCode({ kind: "viewer", role: "rider", status: "active", languageCode: "ar" }),
+      surfaceWaslaCode({
+        kind: "viewer",
+        role: "rider",
+        status: "active",
+        languageCode: "ar",
+        context: { surface: "rider", capabilities: ["rider"], waslaCode: null },
+      }),
     ).toBeNull();
     expect(surfaceWaslaCode({ kind: "unavailable" })).toBeNull();
   });

@@ -100,7 +100,7 @@ const SURFACE_LOADERS: SurfaceLoaders<SurfaceModule> = {
  * وما سواه `null`. دالّةٌ صافيةٌ تُختبَرُ بلا DOM.
  */
 export function surfaceWaslaCode(view: ViewerView): string | null {
-  return view.kind === "viewer" ? (view.network?.waslaCode ?? null) : null;
+  return view.kind === "viewer" ? view.context.waslaCode : null;
 }
 
 type RouterState =

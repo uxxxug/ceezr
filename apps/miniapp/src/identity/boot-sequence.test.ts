@@ -17,7 +17,21 @@ import { fetchViewer } from "./viewer.ts";
 
 const HOUR_MS = 3_600_000;
 const ORIGINAL_FETCH = globalThis.fetch;
-const VIEWER = { ok: true, role: "rider", status: "active", languageCode: "ar" };
+/** `WR-71` (ADR 0333): جسمُ `/v1/me` الكاملُ كما تُخرِجُه البوابة — السطحُ متّسقٌ مع الدور. */
+function viewerAs(role: "rider" | "driver" | "admin") {
+  return {
+    ok: true,
+    role,
+    status: "active",
+    languageCode: "ar",
+    identity_id: null,
+    wasla_code: null,
+    active_surface: role,
+    capabilities: role === "admin" ? [] : [role],
+    capability_contract: 1,
+  };
+}
+const VIEWER = viewerAs("rider");
 const CONSENTS = { ok: true, documents: [], onboarding: { complete: true } };
 
 let calls: { path: string; auth: string | null }[] = [];
@@ -106,7 +120,7 @@ describe("تسلسلُ طلباتِ الإقلاع (ADR 0259)", () => {
     (globalThis as { __waslahPreboot?: unknown }).__waslahPreboot = {
       session: Promise.reject(new Error("preboot:401")),
       // ما قد يبقى من تقديمٍ فاشلٍ لا يُستهلَكُ تحتَ رمزٍ آخر.
-      viewer: Promise.resolve({ ...VIEWER, role: "admin" }),
+      viewer: Promise.resolve(viewerAs("admin")),
       consents: Promise.resolve(CONSENTS),
       accessToken: "",
     };
@@ -126,7 +140,7 @@ describe("تسلسلُ طلباتِ الإقلاع (ADR 0259)", () => {
     // `index.html` يكتبُ `accessToken` عندَ نجاحِ الطلبِ — منتهياً كانَ أو لا.
     (globalThis as { __waslahPreboot?: unknown }).__waslahPreboot = {
       session: Promise.resolve({ ok: true, accessToken: "stale", expiresAtMs: Date.now() - 1 }),
-      viewer: Promise.resolve({ ...VIEWER, role: "admin" }),
+      viewer: Promise.resolve(viewerAs("admin")),
       consents: Promise.resolve(CONSENTS),
       accessToken: "stale",
     };
@@ -148,7 +162,7 @@ describe("تسلسلُ طلباتِ الإقلاع (ADR 0259)", () => {
       session: new Promise((r) => {
         release = r;
       }),
-      viewer: Promise.resolve({ ...VIEWER, role: "admin" }),
+      viewer: Promise.resolve(viewerAs("admin")),
       consents: Promise.resolve(CONSENTS),
       accessToken: "older",
     };
@@ -175,7 +189,7 @@ describe("تسلسلُ طلباتِ الإقلاع (ADR 0259)", () => {
         expiresAtMs: Date.now() + HOUR_MS,
         refreshToken: "chain-B",
       }),
-      viewer: Promise.resolve({ ...VIEWER, role: "driver" }),
+      viewer: Promise.resolve(viewerAs("driver")),
       consents: Promise.resolve(CONSENTS),
       accessToken: "token-B",
     };

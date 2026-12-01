@@ -85,6 +85,8 @@ export function bearerTokenFrom(header: string | undefined): string | undefined 
  * (`role` · `status` · `languageCode`)؛ والجديدةُ بأسماءِ `snake_case` تُضافُ ولا تُبدِّل:
  *   `identity_id` = `users.id` في المرحلة 0 · `wasla_code` المرجعُ الخارجيُّ الثابت ·
  *   `active_surface` من الدورِ لا من البوت · `capabilities` من الصفوف.
+ * `WR-71` (ADR 0333): `capability_contract` نسخةُ العقدِ (1) — حقلٌ مُضافٌ لا مُبدِّل؛ وجسرُ
+ * التطبيقِ المصغَّرِ يرفضُ رفضًا مغلقًا جسمًا بلا نسخةٍ يعرفُها.
  */
 export function mePayloadFrom(view: ResolveViewerOutput) {
   return {
@@ -96,6 +98,7 @@ export function mePayloadFrom(view: ResolveViewerOutput) {
     wasla_code: view.waslaCode,
     active_surface: view.activeSurface,
     capabilities: view.capabilities,
+    capability_contract: view.capabilityContract,
   };
 }
 

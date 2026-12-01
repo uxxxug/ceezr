@@ -106,6 +106,7 @@ describe("تحديد الدور: القبول", () => {
       waslaCode: null,
       activeSurface: "rider",
       capabilities: [],
+      capabilityContract: 1,
     });
     // المعرّفُ المستعملُ في القراءةِ هو المستخرَجُ من الرمزِ الموقَّعِ لا مُدخَلٌ.
     expect(h.reader.calls).toEqual([TELEGRAM_ID]);
@@ -141,6 +142,7 @@ describe("تحديد الدور: القبول", () => {
       // `WR-60`: لا سطحَ لـ`support` بعدُ — `null` لا سطحٌ مُختلَق.
       activeSurface: null,
       capabilities: [],
+      capabilityContract: 1,
     });
   });
 
@@ -156,6 +158,7 @@ describe("تحديد الدور: القبول", () => {
       waslaCode: null,
       activeSurface: null,
       capabilities: [],
+      capabilityContract: 1,
     });
   });
 
@@ -168,6 +171,7 @@ describe("تحديد الدور: القبول", () => {
     expect(Object.keys(result.value).sort()).toEqual([
       "activeSurface",
       "capabilities",
+      "capabilityContract",
       "identityId",
       "languageCode",
       "role",

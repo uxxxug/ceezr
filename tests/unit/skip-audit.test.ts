@@ -1087,7 +1087,9 @@ describe("السجلُّ الحقيقيُّ — أرقامٌ مقيسةٌ مُث
     // ملفُّ `wr-67-mobility-apology-notice.test.ts`.
     // زيادةٌ (WR-70 · تدقيقُ أمنِ شبكةِ الثقة · 2026-12-01 · حزمةُ `wr-70-trust-network-security-audit-20261201`): 240 —
     // ملفُّ `wr-70-trust-network-security-audit.test.ts`.
-    expect(SKIP_REGISTRY).toHaveLength(240);
+    // زيادةٌ (WR-71 · جسرُ القدراتِ · 2026-12-01 · حزمةُ `wr-71-capability-bridge-20261201`): 241 —
+    // ملفُّ `wr-71-capability-bridge.test.ts`.
+    expect(SKIP_REGISTRY).toHaveLength(241);
     // زيادةٌ (WR-39 · المحوُ الفوريُّ للوسائطِ · 2026-11-04): 227 —
     // `wr-39-erasure-media-purge.test.ts` (ستُّ حالاتٍ على PostgreSQL حقيقيٍّ
     // في وظيفةِ التكاملِ).
@@ -1132,7 +1134,8 @@ describe("السجلُّ الحقيقيُّ — أرقامٌ مقيسةٌ مُث
     // (تسعٌ أصليّة واثنتا عشرةَ لحظرِ الأطرافِ والمشاهدِ في الاتّجاهين وسحبِ المنحِ عندَ الانتهاء).
     // زيادةٌ (WR-67 · 2026-12-01): 1939 — حالاتُ `wr-67-mobility-apology-notice.test.ts` السبع.
     // زيادةٌ (WR-70 · 2026-12-01): 1950 — حالاتُ `wr-70-trust-network-security-audit.test.ts` الإحدى عشرة.
-    expect(SKIP_REGISTRY.reduce((sum, entry) => sum + entry.skipped, 0)).toBe(1950);
+    // زيادةٌ (WR-71 · 2026-12-01): 1957 — حالاتُ `wr-71-capability-bridge.test.ts` السبع.
+    expect(SKIP_REGISTRY.reduce((sum, entry) => sum + entry.skipped, 0)).toBe(1957);
     // زيادةٌ (WR-42 · التدخّلُ الإداريُّ · 2026-11-04): 1834 — حالاتُ
     // `wr-42-admin-order-intervention.test.ts` الثماني، ثمَّ 1836 بعدَ ملاحظتَي
     // المراجعةِ: حالتا `NULL` و`scheduled`.

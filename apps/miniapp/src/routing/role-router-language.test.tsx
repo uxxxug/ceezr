@@ -35,6 +35,7 @@ describe("PD-030: ربطُ لغةِ الحسابِ بالإقلاع", () => {
       role: "rider",
       status: "active",
       languageCode: "ur",
+      context: { surface: "rider", capabilities: ["rider"], waslaCode: null },
     };
     expect(viewer.languageCode).toBe("ur");
   });

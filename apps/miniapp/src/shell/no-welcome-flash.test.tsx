@@ -48,6 +48,7 @@ describe("لا وميضَ ترحيبٍ بينَ الإقلاعِ والتوجي�
       role: "rider",
       status: "active",
       languageCode: "ar",
+      context: { surface: "rider", capabilities: ["rider"], waslaCode: null },
     } as const;
     expect(routeForViewer(viewer)).toEqual({ surface: "rider" });
     expect(routeForViewer(viewer)).toEqual(routeForViewer(viewer));
