@@ -2619,5 +2619,12 @@
   "network.mobility.create.cancel": "منسوخ",
   "network.mobility.create.done": "شیڈول بن گیا۔",
   "network.mobility.move.request": "ابھی سواری منگوائیں",
-  "network.mobility.move.linked": "متبادل آرڈر اس دن سے جوڑ دیا گیا۔"
+  "network.mobility.move.linked": "متبادل آرڈر اس دن سے جوڑ دیا گیا۔",
+  "network.mobility.move.pending": "متبادل آرڈر ابھی اس دن سے منسلک نہیں ہوا۔ اگر آپ نے سواری منگوا لی ہے تو اسے یہاں منسلک کریں۔",
+  "network.mobility.move.recover": "متبادل آرڈر منسلک کریں",
+  "network.mobility.move.choose": "ڈرائیور کی معذرت کے بعد آپ کے ایک سے زیادہ آرڈر ہیں۔ اس دن کا آرڈر چنیں:",
+  "network.mobility.move.candidate": "آرڈر کا وقت",
+  "network.mobility.move.chooseRejected": "یہ آرڈر منسلک نہیں ہو سکا۔ صفحہ تازہ کر کے دوبارہ کوشش کریں۔",
+  "network.mobility.rejected.NO_MOVE_ORDER": "معذرت کے بعد منسلک کرنے کے لیے کوئی متبادل آرڈر نہیں۔ پہلے سواری منگوائیں۔",
+  "network.mobility.rejected.ORDER_ALREADY_LINKED": "یہ آرڈر پہلے ہی کسی اور دن سے منسلک ہے۔"
 }

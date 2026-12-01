@@ -106,6 +106,9 @@ const STATUS: Readonly<Record<string, 400 | 401 | 403 | 404 | 409 | 422 | 503>> 
   PASSENGER_NOT_ELIGIBLE: 409,
   DRIVER_OVERLAP: 409,
   INVALID_TRANSITION: 409,
+  // WR-69 (ADR 0331)
+  NO_MOVE_ORDER: 409,
+  ORDER_ALREADY_LINKED: 409,
 };
 
 function rejected(c: Context, error: TrustNetworkPublicErrorCode | string) {

@@ -2619,5 +2619,12 @@
   "network.mobility.create.cancel": "Cancel",
   "network.mobility.create.done": "Schedule created.",
   "network.mobility.move.request": "Request the ride now",
-  "network.mobility.move.linked": "The replacement order is linked to this day."
+  "network.mobility.move.linked": "The replacement order is linked to this day.",
+  "network.mobility.move.pending": "The replacement order isn't linked to this day yet. If you already requested the ride, link it here.",
+  "network.mobility.move.recover": "Link the replacement order",
+  "network.mobility.move.choose": "You have more than one order since the driver apologized. Choose this day's order:",
+  "network.mobility.move.candidate": "Order at",
+  "network.mobility.move.chooseRejected": "We couldn't link this order. Refresh and try again.",
+  "network.mobility.rejected.NO_MOVE_ORDER": "There's no replacement order since the apology to link. Request the ride first.",
+  "network.mobility.rejected.ORDER_ALREADY_LINKED": "This order is already linked to another day."
 }

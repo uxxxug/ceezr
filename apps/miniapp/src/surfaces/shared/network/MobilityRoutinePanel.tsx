@@ -20,6 +20,7 @@ import {
   miniAppTranslator,
 } from "../../../../../../packages/shared/i18n/miniapp/core.ts";
 import {
+  linkMoveOrderReliably,
   MOBILITY_API,
   type MobilityApi,
   type MobilityCommand,
@@ -27,6 +28,7 @@ import {
   type MobilityOverview,
   type MobilityRoutine,
   type MoveIntent,
+  type MoveOrderCandidate,
 } from "./mobility-api.ts";
 import type { NetworkFailure } from "./network-api.ts";
 import { RoutineCreateForm } from "./RoutineCreateForm.tsx";
@@ -155,6 +157,159 @@ export function MoveFallback({
   );
 }
 
+/** `WR-69` — ما يلزمُ الاستردادَ من العقد؛ غائبٌ (اختبارُ رسمٍ قديم) ⇒ لا يُعرَضُ الاسترداد. */
+export type RecoveryApi = Pick<MobilityApi, "recover" | "command">;
+
+export type RecoveryState =
+  | { readonly kind: "idle" }
+  | { readonly kind: "busy" }
+  | { readonly kind: "choose"; readonly candidates: readonly MoveOrderCandidate[] }
+  | { readonly kind: "message"; readonly key: string };
+
+const failedKey = (failure: NetworkFailure): string =>
+  failure === "rate_limited" ? "network.mobility.failed.rate" : "network.mobility.failed.generic";
+
+/**
+ * `WR-69` — خطوةُ الاستردادِ الصرفة (تُختبَرُ بلا DOM): `linked` ⇒ يُعادُ القراءة؛ `choose` ⇒ القائمةُ كما
+ * قالَها الخادم؛ رفضٌ ⇒ رسالتُه؛ عطلٌ أو استثناءٌ ⇒ رسالةُ عطلٍ والسياقُ في القاعدةِ لم يُمَسّ.
+ */
+export async function recoveryStep(
+  api: Pick<RecoveryApi, "recover">,
+  dayId: string,
+): Promise<RecoveryState | "linked"> {
+  try {
+    const result = await api.recover(dayId);
+    if (result.kind === "linked") return "linked";
+    if (result.kind === "choose") return { kind: "choose", candidates: result.candidates };
+    if (result.kind === "rejected")
+      return { kind: "message", key: `network.mobility.rejected.${result.reason}` };
+    return { kind: "message", key: failedKey(result.failure) };
+  } catch {
+    return { kind: "message", key: "network.mobility.failed.generic" };
+  }
+}
+
+/** `WR-69` — ربطُ ما اختارَه المالكُ صراحةً، بالإعادةِ المحدودةِ نفسِها (`WR-68`). */
+export async function chooseStep(
+  api: Pick<RecoveryApi, "command">,
+  dayId: string,
+  orderId: string,
+  wait?: (ms: number) => Promise<void>,
+): Promise<RecoveryState | "linked"> {
+  try {
+    const result = await linkMoveOrderReliably(
+      api.command,
+      { command: "day.link_move_order", day_id: dayId, order_id: orderId },
+      wait,
+    );
+    if (result === "linked") return "linked";
+    return {
+      kind: "message",
+      key:
+        result === "rejected"
+          ? "network.mobility.move.chooseRejected"
+          : "network.mobility.failed.generic",
+    };
+  } catch {
+    return { kind: "message", key: "network.mobility.failed.generic" };
+  }
+}
+
+/**
+ * `WR-69` (ADR 0331) — «اربط طلب البديل»: اليومُ المعلَّقُ (`HANDED_OFF_TO_MOVE` بلا طلبٍ مربوط) يعرفُه
+ * الخادم، فيعودُ هذا الزرُّ بعدَ إغلاقِ التطبيقِ وإعادةِ فتحه بلا أيِّ تخزينٍ محلّيّ (F1-04). مرشَّحٌ
+ * واحدٌ يربطُه الخادم؛ أكثرُ من واحدٍ ⇒ اختيارٌ صريحٌ هنا لا تخمين؛ لا شيء ⇒ رسالةٌ صريحة. والسياقُ لا
+ * يسقطُ إلّا حينَ يقولُ الخادمُ إنَّ اليومَ مربوط (`onLinked` يُعيدُ القراءة) — العطلُ يُبقيه كما هو.
+ */
+export function MoveLinkRecovery({
+  dayId,
+  api,
+  language,
+  t,
+  onLinked,
+  initial = { kind: "idle" },
+}: {
+  readonly dayId: string;
+  readonly api: RecoveryApi;
+  readonly language: MiniAppLanguage;
+  readonly t: Translate;
+  readonly onLinked: () => void;
+  /** للاختبار — حالةٌ محمَّلةٌ سلفًا. */
+  readonly initial?: RecoveryState;
+}) {
+  const [state, setState] = useState<RecoveryState>(initial);
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
+  const settle = (next: RecoveryState | "linked") => {
+    if (!mounted.current) return;
+    if (next === "linked") {
+      setState({ kind: "message", key: "network.mobility.move.linked" });
+      onLinked();
+      return;
+    }
+    setState(next);
+  };
+  const recover = () => {
+    setState({ kind: "busy" });
+    void recoveryStep(api, dayId).then(settle);
+  };
+  const choose = (orderId: string) => {
+    setState({ kind: "busy" });
+    void chooseStep(api, dayId, orderId).then(settle);
+  };
+  const busy = state.kind === "busy";
+  return (
+    <div className="wn__notice" data-mobility-recovery={dayId}>
+      <p className="wn__hint">{t("network.mobility.move.pending")}</p>
+      {state.kind === "message" ? (
+        <p className="wn__meta" data-mobility-recovery-message={state.key}>
+          {t(state.key)}
+        </p>
+      ) : null}
+      {state.kind === "choose" ? (
+        <>
+          <p className="wn__meta">{t("network.mobility.move.choose")}</p>
+          <ul className="wn__list" data-mobility-recovery-choices="">
+            {state.candidates.map((c) => (
+              <li key={c.orderId} className="wn__row">
+                <button
+                  type="button"
+                  className="wn__btn"
+                  data-mobility-recovery-choice={c.orderId}
+                  onClick={() => choose(c.orderId)}
+                >
+                  {t("network.mobility.move.candidate")} <bdi>{timeOf(c.createdAt, language)}</bdi>
+                  {c.dropoffLabel === null ? null : (
+                    <>
+                      {" · "}
+                      <bdi>{c.dropoffLabel}</bdi>
+                    </>
+                  )}
+                </button>
+              </li>
+            ))}
+          </ul>
+        </>
+      ) : (
+        <button
+          type="button"
+          className="wn__btn"
+          data-mobility-recovery-run=""
+          disabled={busy}
+          onClick={recover}
+        >
+          {t("network.mobility.move.recover")}
+        </button>
+      )}
+    </div>
+  );
+}
+
 function RoutineCard({
   routine,
   act,
@@ -163,6 +318,8 @@ function RoutineCard({
   language,
   t,
   onRequestRide,
+  recoveryApi,
+  onLinked,
 }: {
   readonly routine: MobilityRoutine;
   readonly act: Act;
@@ -171,6 +328,8 @@ function RoutineCard({
   readonly language: MiniAppLanguage;
   readonly t: Translate;
   readonly onRequestRide?: RequestRide | undefined;
+  readonly recoveryApi?: RecoveryApi | undefined;
+  readonly onLinked?: (() => void) | undefined;
 }) {
   const day = routine.today;
   const owner = routine.role === "owner";
@@ -248,6 +407,24 @@ function RoutineCard({
           </div>
           {owner && state === "HANDED_OFF_TO_MOVE" ? (
             <MoveFallback dayId={day.dayId} api={api} t={t} onRequestRide={onRequestRide} />
+          ) : null}
+          {owner && state === "HANDED_OFF_TO_MOVE" && day.moveOrderLinked ? (
+            <p className="wn__meta" data-mobility-move-linked="">
+              {t("network.mobility.move.linked")}
+            </p>
+          ) : null}
+          {owner &&
+          state === "HANDED_OFF_TO_MOVE" &&
+          !day.moveOrderLinked &&
+          recoveryApi !== undefined ? (
+            <MoveLinkRecovery
+              key={day.dayId}
+              dayId={day.dayId}
+              api={recoveryApi}
+              language={language}
+              t={t}
+              onLinked={onLinked ?? (() => {})}
+            />
           ) : null}
           {!owner && (state === "CHECKIN_OPEN" || state === "DRIVER_CONFIRMED") ? (
             <ReasonForm
@@ -378,6 +555,8 @@ export function MobilityRoutinePanel({
       creating={creating}
       setCreating={setCreating}
       trustApi={trustApi}
+      recoveryApi={api}
+      onLinked={load}
       {...(onRequestRide === undefined ? {} : { onRequestRide })}
     />
   );
@@ -398,6 +577,9 @@ export interface MobilityViewProps {
   readonly setCreating?: (open: boolean) => void;
   readonly trustApi?: Pick<TrustNetworkApi, "overview" | "circle">;
   readonly onRequestRide?: RequestRide;
+  /** `WR-69` — استردادُ ربطِ طلبِ البديل؛ غائبٌ ⇒ لا يُعرَضُ زرُّه. */
+  readonly recoveryApi?: RecoveryApi;
+  readonly onLinked?: () => void;
 }
 
 /** الرسمُ وحدَه — يُختبَرُ بلا DOM (`renderToStaticMarkup`). */
@@ -415,6 +597,8 @@ export function MobilityView({
   setCreating,
   trustApi = TRUST_NETWORK_API,
   onRequestRide,
+  recoveryApi,
+  onLinked,
 }: MobilityViewProps) {
   const t = miniAppTranslator(language);
   const addDependent = (event: FormEvent) => {
@@ -482,6 +666,8 @@ export function MobilityView({
                     language={language}
                     t={t}
                     onRequestRide={onRequestRide}
+                    recoveryApi={recoveryApi}
+                    onLinked={onLinked}
                   />
                 ))}
               </ul>

@@ -1699,6 +1699,17 @@ export const ROLLBACK_DECLARATIONS: readonly RollbackDeclaration[] = [
     documentedIn: null,
   },
   {
+    migration: "20261206120000_wr_69_mobility_link_recovery.sql",
+    change: "revoke_function:mobility_command(3)",
+    why: "WR-69 — الهجرةُ تُعيدُ تعريفَ `mobility_command` بـ`create or replace` منسوخةً حرفًا عن `20261205120000` (WR-68) ولا يتغيّرُ إلّا فرعُ الربط: أمرٌ جديدٌ `day.recover_move_order` (استردادٌ بلا تخمينٍ ولا إنشاءِ طلب)، ورفضُ طلبٍ مربوطٍ بيومٍ آخرَ أو ملغًى أو فاشل، وردُّ النجاحِ يحملُ `outcome` و`order_id`. والسحبُ بعدَه إعادةُ قفلِ السطحِ كما كان: ممنوحةٌ لـ`service_role` وحدها قبلُ وبعد، و`create or replace` لا تُسقِطُ منحًا قائمًا. والعودةُ بالقاعدةِ وحدَها: إعادةُ نصِّ الدالّةِ من `20261205120000` ترجعُ السلوكَ السابقَ بلا فقدِ بيانات، والفهرسُ الفريدُ `20261206120100` يبقى بلا ضرر (أو يُسقَطُ `concurrently`). ولا نشرَ مقرون: الشيفرةُ الجديدةُ تقبلُ ردَّ الربطِ السابقَ `{ ok: true }` كما هو، وأمرُ الاستردادِ على الدالّةِ السابقةِ يلقى `INVALID` فيعرضُه العميلُ عطلًا ويبقى اليومُ معلَّقًا في القاعدة.",
+    breaksPreviousRelease: false,
+    rollbackPath: "code-only",
+    coupledDeploy: false,
+    owner: "منفّذ المستودع",
+    criticalPath: "دورةُ الرحلةِ والإسناد",
+    documentedIn: null,
+  },
+  {
     migration: "20261109040500_wr_44_fuzzy_search_destinations.sql",
     change: "revoke_function:search_destinations(3)",
     why: "WR-44 — الهجرةُ تُعيدُ تعريفَ `search_destinations(bigint, text, integer)` بـ`create or replace` **بالتوقيعِ والأعمدةِ نفسِها** (`source, ref_id, label_ar, label_en, kind, lat, lng, match_rank`) لتُضيفَ مطابقةً متسامحةً (`loose_key` بلا «ال» ولا همزةٍ، والمضغوطَ بلا مسافاتٍ، وتشابهَ الكلماتِ `pg_trgm` للأخطاءِ الإملائيّةِ) ورتبتَينِ أعلى من ٢. والسحبُ بعدَه نسخٌ حرفيٌّ لسحبِ `20260913170000` نفسِه، لا تضييقٌ: `create or replace` لا تُسقِطُ منحاً قائماً (منحُ دورِ التطبيقِ في الإنتاجِ باقٍ)، و`public/anon/authenticated` كانت مسحوبةً قبلَه. والعودةُ بالقاعدةِ وحدَها: إعادةُ نصِّ الدالّةِ من `20261003000400` تُعيدُ مطابقةَ الجزءِ الحرفيّةَ؛ والشيفرةُ لا تقرأُ إلّا `match_rank` رقماً وأيُّ رتبةٍ فوقَ ٠ عندَها «غيرُ قويّةٍ»، فالنسختانِ من الشيفرةِ تقرأانِ المردَّ نفسَه. والأعمدةُ والفهارسُ الجديدةُ إضافيّةٌ تبقى بلا ضررٍ.",

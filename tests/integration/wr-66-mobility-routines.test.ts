@@ -167,14 +167,14 @@ async function addMember(who: Who) {
 }
 
 /** `WR-68` — طلبُ نقلٍ قائمٌ لراكبٍ — بذرٌ لا يمرُّ بالمنتج (الربطُ هو المقيس). */
-async function insertOrder(who: Who): Promise<string> {
+async function insertOrder(who: Who, status = "searching"): Promise<string> {
   const [rider] = await sql<{ id: string }[]>`
     insert into riders (city_id, user_id) values (${cityId}, ${ids[who]})
     on conflict (user_id) do update set user_id = excluded.user_id returning id
   `;
   const [order] = await sql<{ id: string }[]>`
     insert into orders (city_id, rider_id, service, status, pickup, broadcast_round, searching_since)
-    values (${cityId}, ${rider?.id ?? null}, 'transport', 'searching',
+    values (${cityId}, ${rider?.id ?? null}, 'transport', ${status}::order_status,
             'SRID=4326;POINT(39.2 21.5)'::geography, 0, now())
     returning id
   `;
@@ -484,6 +484,8 @@ describeIf("رحلاتُ الدائرةِ المتكرّرة على قاعدةٍ
     `;
     expect(await run("amal", "day.link_move_order", { day_id: dayId, order_id: linked })).toEqual({
       ok: true,
+      outcome: "linked",
+      order_id: linked,
     });
     const [after] = await sql<{ updated_at: Date }[]>`
       select updated_at from mobility_routine_days where id = ${dayId}
@@ -498,6 +500,8 @@ describeIf("رحلاتُ الدائرةِ المتكرّرة على قاعدةٍ
     expect(await run("amal", "day.complete", { day_id: dayId })).toEqual({ ok: true });
     expect(await run("amal", "day.link_move_order", { day_id: dayId, order_id: linked })).toEqual({
       ok: true,
+      outcome: "linked",
+      order_id: linked,
     });
     expect(await run("badr", "day.link_move_order", { day_id: dayId, order_id: linked })).toEqual({
       error: "DAY_NOT_FOUND",
@@ -507,6 +511,158 @@ describeIf("رحلاتُ الدائرةِ المتكرّرة على قاعدةٍ
     // الطلباتُ المبذورةُ «تبحث»، فتُزالُ كي لا تحجبَ محوَ الحسابِ في الحالةِ التالية (`ACTIVE_ORDER`).
     await sql`delete from orders where id in (${amalOrder1}, ${amalOrder2}, ${badrOrder})`;
     expect(await linkedOrder(dayId)).toBeNull();
+  });
+
+  it("استردادُ ربطِ طلبِ البديل (WR-69): بعدَ إغلاقِ التطبيقِ من القاعدةِ وحدَها، بلا تخمينٍ ولا نقلٍ ولا إنشاءِ طلب", async () => {
+    await endAllRoutines();
+    const ordersCount = async () => {
+      const [row] = await sql<
+        { n: number }[]
+      >`select count(*)::int as n from orders where city_id = ${cityId}`;
+      return row?.n ?? -1;
+    };
+    const updatedAt = async (dayId: string) => {
+      const [row] = await sql<{ updated_at: Date }[]>`
+        select updated_at from mobility_routine_days where id = ${dayId}
+      `;
+      return row?.updated_at.getTime();
+    };
+    const todayOf = async (routineId: string) => {
+      const routine = (await overview("amal")).routines.find((r) => r.routine_id === routineId);
+      return routine?.today as { state: string; move_order_linked: boolean } | undefined;
+    };
+    const handedOff = async (pickupTime: string) => {
+      const routineId = await createRoutine({ pickup_time: pickupTime });
+      const dayId = await seedToday(routineId, 60);
+      expect(await run("khalid", "day.apologize", { day_id: dayId, reason: "عطلٌ طارئ" })).toEqual({
+        ok: true,
+      });
+      return { routineId, dayId };
+    };
+
+    // ١) أُنشئَ الطلبُ ثمَّ أُغلِقَ التطبيقُ قبلَ الربط: لا شيءَ في الواجهة — القاعدةُ وحدَها تعرفُ السياق.
+    const first = await handedOff("06:45");
+    const order1 = await insertOrder("amal");
+    const foreign = await insertOrder("badr");
+    const cancelled = await insertOrder("amal", "cancelled");
+    expect(await todayOf(first.routineId)).toMatchObject({
+      state: "HANDED_OFF_TO_MOVE",
+      move_order_linked: false,
+    });
+    // الغريبُ لا يجدُ اليومَ (No Block Oracle)، والسائقُ ليسَ مالكَه.
+    expect(await run("badr", "day.recover_move_order", { day_id: first.dayId })).toEqual({
+      error: "DAY_NOT_FOUND",
+    });
+    expect(await run("khalid", "day.recover_move_order", { day_id: first.dayId })).toEqual({
+      error: "DAY_NOT_FOUND",
+    });
+    // ٧) الاستردادُ لا يُنشئُ طلبًا أبدًا، وطلبُ غيري والملغى ليسا مرشَّحَين — مرشَّحٌ واحدٌ فيُربَط.
+    const countBefore = await ordersCount();
+    expect(await run("amal", "day.recover_move_order", { day_id: first.dayId })).toEqual({
+      ok: true,
+      outcome: "linked",
+      order_id: order1,
+    });
+    expect(await ordersCount()).toBe(countBefore);
+    expect(await linkedOrder(first.dayId)).toBe(order1);
+    expect(await todayOf(first.routineId)).toMatchObject({ move_order_linked: true });
+
+    // ٢) تساوي الأثر: الاستردادُ والربطُ الصريحُ يعيدانِ الطلبَ نفسَه بلا كتابة.
+    const stamp = await updatedAt(first.dayId);
+    expect(await run("amal", "day.recover_move_order", { day_id: first.dayId })).toEqual({
+      ok: true,
+      outcome: "linked",
+      order_id: order1,
+    });
+    expect(
+      await run("amal", "day.link_move_order", { day_id: first.dayId, order_id: order1 }),
+    ).toEqual({ ok: true, outcome: "linked", order_id: order1 });
+    expect(await updatedAt(first.dayId)).toBe(stamp);
+    expect(await ordersCount()).toBe(countBefore);
+
+    // ٣) طلبُ مستخدمٍ آخرَ مرفوضٌ كالمعدوم (ضدَّ IDOR)، والملغى كذلك.
+    const second = await handedOff("19:00");
+    expect(
+      await run("amal", "day.link_move_order", { day_id: second.dayId, order_id: foreign }),
+    ).toEqual({ error: "ORDER_NOT_FOUND" });
+    expect(
+      await run("amal", "day.link_move_order", { day_id: second.dayId, order_id: cancelled }),
+    ).toEqual({ error: "ORDER_NOT_FOUND" });
+
+    // ٤) طلبٌ مربوطٌ بيومٍ آخرَ لا يُنقَلُ ولا يُكرَّر، ولا يُرشَّحُ للاسترداد.
+    expect(
+      await run("amal", "day.link_move_order", { day_id: second.dayId, order_id: order1 }),
+    ).toEqual({ error: "ORDER_ALREADY_LINKED" });
+    expect(await run("amal", "day.recover_move_order", { day_id: second.dayId })).toEqual({
+      error: "NO_MOVE_ORDER",
+    });
+    expect(await linkedOrder(first.dayId)).toBe(order1);
+    expect(await linkedOrder(second.dayId)).toBeNull();
+    // والفهرسُ الفريدُ حاجزٌ أخيرٌ حتّى لكتابةٍ تتجاوزُ الدالّة.
+    let violated = "";
+    try {
+      await sql`update mobility_routine_days set move_order_id = ${order1} where id = ${second.dayId}`;
+    } catch (error) {
+      violated = String((error as { code?: string }).code ?? "");
+    }
+    expect(violated).toBe("23505");
+    // يومانِ يتسابقانِ على طلبٍ واحد ⇒ يُثبَّتُ لأحدِهما، والآخرُ `ORDER_ALREADY_LINKED`.
+    const third = await handedOff("21:00");
+    const contested = await insertOrder("amal");
+    const raced = await Promise.all([
+      run("amal", "day.link_move_order", { day_id: second.dayId, order_id: contested }),
+      run("amal", "day.link_move_order", { day_id: third.dayId, order_id: contested }),
+    ]);
+    expect(raced.filter((r) => "ok" in r && r.ok === true)).toHaveLength(1);
+    expect(raced.filter((r) => "error" in r && r.error === "ORDER_ALREADY_LINKED")).toHaveLength(1);
+    const loser = (await linkedOrder(second.dayId)) === contested ? third.dayId : second.dayId;
+    expect(await linkedOrder(loser)).toBeNull();
+
+    // ٥) أكثرُ من مرشَّح ⇒ اختيارٌ صريحٌ ولا ربطَ مُخمَّن، ثمَّ يربطُ المالكُ ما اختارَه.
+    const optionA = await insertOrder("amal");
+    const optionB = await insertOrder("amal");
+    const choose = await run("amal", "day.recover_move_order", { day_id: loser });
+    expect(choose).toMatchObject({ ok: true, outcome: "choose" });
+    const candidates = (choose as unknown as { candidates: { order_id: string }[] }).candidates;
+    expect(candidates.map((c) => c.order_id).sort()).toEqual([optionA, optionB].sort());
+    expect(await linkedOrder(loser)).toBeNull();
+
+    // ٦) عطلُ الاتّصالِ أثناءَ الربط: لا كتابة، والسياقُ المعلَّقُ باقٍ، ثمَّ تنجحُ المحاولةُ التالية.
+    const broken = {
+      ...store(),
+      command: async () => ({
+        ok: false as const,
+        error: { code: "MOBILITY_STORE_FAILED" as const },
+      }),
+    };
+    const failed = await runMobilityCommand(broken, ids.amal, {
+      command: "day.link_move_order",
+      args: { day_id: loser, order_id: optionB },
+    });
+    expect(failed.ok ? failed.value : failed.error).toBe("NETWORK_STORE_NOT_AVAILABLE");
+    expect(await linkedOrder(loser)).toBeNull();
+    const pending = (await overview("amal")).routines
+      .map((r) => r.today as { day_id: string; move_order_linked: boolean } | null)
+      .find((d) => d?.day_id === loser);
+    expect(pending?.move_order_linked).toBe(false);
+    const countBeforeRetry = await ordersCount();
+    expect(await run("amal", "day.link_move_order", { day_id: loser, order_id: optionB })).toEqual({
+      ok: true,
+      outcome: "linked",
+      order_id: optionB,
+    });
+    expect(await linkedOrder(loser)).toBe(optionB);
+    expect(await ordersCount()).toBe(countBeforeRetry);
+
+    // يومٌ لم يُسلَّمْ إلى Move لا استردادَ فيه.
+    await endAllRoutines();
+    const fresh = await createRoutine({ pickup_time: "06:45" });
+    const open = await seedToday(fresh, 60);
+    expect(await run("amal", "day.recover_move_order", { day_id: open })).toEqual({
+      error: "INVALID_TRANSITION",
+    });
+
+    await sql`delete from orders where city_id = ${cityId}`;
   });
 
   it("No Block Oracle: الغريبُ لا يجدُ اليومَ ولا الجدول، ولا يراه في نظرتِه", async () => {
