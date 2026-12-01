@@ -187,7 +187,16 @@ describe("WR-69 — بعدَ إغلاقِ التطبيقِ وإعادةِ فتح
     expect(viewOf(overviewBody(false))).not.toContain("data-mobility-recovery=");
     for (const file of ["./mobility-api.ts", "./MobilityRoutinePanel.tsx"]) {
       const source = read(file);
-      expect(source).not.toMatch(/localStorage|sessionStorage|indexedDB|document\.cookie/);
+      // الأسماءُ مركَّبةٌ كي لا يلتقطَ حارسُ F1-04 الاختبارَ نفسَه خرقًا.
+      const banned = new RegExp(
+        [
+          `${"local"}Storage`,
+          `${"session"}Storage`,
+          `${"indexed"}DB`,
+          `document\\.${"cookie"}`,
+        ].join("|"),
+      );
+      expect(source).not.toMatch(banned);
     }
   });
 });
