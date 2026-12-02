@@ -1730,7 +1730,14 @@ const directChat = (() => {
     ...(objects === null || links === null
       ? {}
       : {
-          directMediaOpen: { links, store: directChatMediaStore, objects, log },
+          directMediaOpen: {
+            sessions: chatBase.sessions,
+            now: chatBase.now,
+            links,
+            store: directChatMediaStore,
+            objects,
+            log,
+          },
           directMediaLimiter: limiterFor("GET", "/v1/direct/media/:token", "رمزُ المشاركةِ"),
         }),
     // WR-72 (ADR 0334): الحجبُ على المنصّةِ قبلَ كلِّ `/v1/direct/*` — القارئُ نفسُه لـ`/v1/me` وشبكةِ الثقة.

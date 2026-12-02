@@ -11,9 +11,11 @@
  * `WR-73` (ADR 0335): وسائطُ المحادثةِ المباشرة — صورةٌ وصوتٌ ومقطعٌ ≤30 ث، لا مستندات:
  * - `POST /v1/direct/:orderId/chat/media?kind=&client_message_id=&duration_ms=` — جسمٌ ثنائيٌّ يُفحَصُ
  *   ويُنظَّفُ في الخادم ثمّ يُخزَّنُ في الدلوِ المنفصل `direct-chat-media`.
- * - `GET /v1/direct/:orderId/chat/attachments/:attachmentId` — رابطٌ قصيرٌ (120 ث) مقيَّدٌ بالقارئ.
- * - `GET /v1/direct/media/:token` — فتحُ الرابط: يُعادُ التفويضُ (الطرفُ والحظرُ والانتهاءُ وحذفُ
- *   الرسالة) ثمّ تُقرأُ البايتاتُ عبرَ البوّابة بـ`no-store`. كلُّ رفضٍ `404 ATTACHMENT_NOT_FOUND`.
+ * - `GET /v1/direct/:orderId/chat/attachments/:attachmentId` — رابطٌ قصيرٌ (120 ث) صادرٌ للطرفِ الطالب.
+ * - `GET /v1/direct/media/:token` — فتحُ الرابط **بجلسةِ الطرفِ نفسِه** (`Authorization: Bearer`؛
+ *   بلا جلسةٍ ⇒ `401`، فالرابطُ وحدَه لا يفتحُ شيئًا): يُعادُ التفويضُ (الطرفُ والحظرُ والانتهاءُ وحذفُ
+ *   الرسالة) ثمّ تُقرأُ البايتاتُ عبرَ البوّابة بـ`no-store`. كلُّ رفضٍ بعدَ الجلسةِ `404 ATTACHMENT_NOT_FOUND`.
+ *   الواجهةُ تجلبُ البايتاتِ بالترويسةِ ثمّ تعرضُها من نسخةٍ محلّيّة (`blob:`) — لا كوكيز (`F1-04`).
  *
  * `WR-72` (ADR 0334): كلُّ `/v1/direct/*` يمرُّ أوّلًا بفحصِ الحسابِ المحجوبِ على المنصّة (`authorizeViewer`) —
  * `403 ACCOUNT_BLOCKED` بجلسةٍ صالحة، و`503 PROFILE_NOT_AVAILABLE` إن تعذّرت قراءةُ الحساب (`fail-closed`).
@@ -225,11 +227,15 @@ export function createDirectChatRoutes(deps: DirectChatRouteDependencies): Hono 
     const result = await openDirectChatMediaLink(open, {
       token,
       range: c.req.header("range") ?? null,
+      accessToken: bearerTokenFrom(c.req.header("authorization")),
     });
     if (!result.ok) {
-      return result.error === "ATTACHMENT_NOT_FOUND"
-        ? c.json({ ok: false, error: "ATTACHMENT_NOT_FOUND" }, 404)
-        : c.json({ ok: false, error: "MEDIA_STORE_UNAVAILABLE" }, 503);
+      const code = result.error;
+      if (code === "ATTACHMENT_NOT_FOUND") return c.json({ ok: false, error: code }, 404);
+      if (code === "SESSION_REQUIRED" || code === "SESSION_INVALID" || code === "SESSION_EXPIRED") {
+        return c.json({ ok: false, error: code }, 401);
+      }
+      return c.json({ ok: false, error: code }, 503);
     }
     const headers = new Headers(MEDIA_HEADERS);
     headers.set("Content-Type", result.value.mimeType);

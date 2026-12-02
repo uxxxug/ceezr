@@ -163,8 +163,8 @@ const PROBES: readonly Probe[] = [
       }),
   },
   {
-    // `WR-73` · ADR 0335: رابطُ قراءةِ وسيطِ المحادثةِ المباشرة — رمزٌ سليمُ الشكلِ لا يُتحقَّقُ
-    // توقيعُه فيُرَدُّ 404 دونَ الحدِّ و429 فوقَه؛ والحاصرُ قبلَ التحقّقِ والقاعدةِ والتخزين.
+    // `WR-73` · ADR 0335: رابطُ قراءةِ وسيطِ المحادثةِ المباشرة — طلبٌ بلا جلسةٍ يُرَدُّ 401 دونَ
+    // الحدِّ و429 فوقَه؛ والحاصرُ قبلَ الجلسةِ والتحقّقِ والقاعدةِ والتخزين.
     name: "GET /v1/direct/media/:token",
     app: directMediaGate(createMemoryRateLimiter(LIMIT)),
     request: () => get(`/v1/direct/media/${DIRECT_MEDIA_TOKEN}`),
@@ -199,6 +199,8 @@ function directMediaGate(limiter?: RateLimiter): Hono {
   return createDirectChatRoutes({
     chat: {} as never,
     directMediaOpen: {
+      sessions: {} as never,
+      now: () => new Date(),
       links: { verify: () => null },
       store: {} as never,
       objects: {} as never,

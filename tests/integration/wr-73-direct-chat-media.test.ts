@@ -156,6 +156,7 @@ type Json = Record<string, unknown>;
 
 const sessions = {
   read: async (token: string) => {
+    if (token.startsWith("expired-")) return err({ code: "SESSION_REJECTED", reason: "EXPIRED" });
     const tg = token.startsWith("tok-") ? token.slice(4) : null;
     return tg === null
       ? err({ code: "SESSION_REJECTED", reason: "BAD_SIGNATURE" })
@@ -240,9 +241,24 @@ async function linkFor(who: Who, thread: string, attachmentId: string) {
   };
 }
 
-/** فتحُ الرابطِ كما يفعلُ `<img src>`: بلا ترويسةِ جلسة. */
-async function openLink(url: string, range?: string) {
-  const response = await app.request(url, range === undefined ? {} : { headers: { range } });
+/**
+ * فتحُ الرابطِ كما تفعلُ الواجهةُ (الخيار «أ»): بجلسةِ الطرفِ الذي صدرَ له (افتراضًا `fahd`)،
+ * أو بترويسةٍ صريحة (`authorization`)، أو بلا جلسةٍ (`as: null`) كمَن نسخَ الرابطَ وحدَه.
+ */
+async function openLink(
+  url: string,
+  options: {
+    readonly range?: string;
+    readonly as?: Who | null;
+    readonly authorization?: string;
+  } = {},
+) {
+  const headers: Record<string, string> = {};
+  if (options.range !== undefined) headers.range = options.range;
+  if (options.authorization !== undefined) headers.authorization = options.authorization;
+  else if (options.as !== null)
+    headers.authorization = `Bearer tok-${String(TG[options.as ?? "fahd"])}`;
+  const response = await app.request(url, { headers });
   const bytes = new Uint8Array(await response.arrayBuffer());
   return { status: response.status, headers: response.headers, bytes };
 }
@@ -321,6 +337,8 @@ async function reset() {
   app = createDirectChatRoutes({
     chat: chatDeps(),
     directMediaOpen: {
+      sessions,
+      now: () => new Date(),
       links,
       store: createOrderChatMediaStore(sql, DIRECT_CHAT_MEDIA_FUNCTIONS),
       objects: mediaObjects,
@@ -539,7 +557,7 @@ describeIf("WR-73 — وسائطُ المحادثةِ المباشرة على ق
 
     // الفيديو يُقرأُ بنطاقٍ (`Range`) دونَ تحميلِه كلِّه.
     const link = await linkFor("fahd", thread, String(videoAttachment.id));
-    const partial = await openLink(String(link.body.url), "bytes=0-99");
+    const partial = await openLink(String(link.body.url), { range: "bytes=0-99" });
     expect(partial.status).toBe(206);
     expect(partial.bytes.length).toBe(100);
     expect(partial.headers.get("content-range")).toMatch(/^bytes 0-99\/\d+$/);
@@ -689,21 +707,64 @@ describeIf("WR-73 — وسائطُ المحادثةِ المباشرة على ق
     expect(anonymous.status).toBe(401);
   });
 
-  it("حدٌّ معلَن: الرابطُ قدرةٌ لحاملِها — يفتحُه طلبٌ بلا جلسةٍ ولا هويّة في صلاحيّتِه، وتبطلُه إعادةُ التفويضِ بالحظر", async () => {
+  it("ربطُ الجلسة (الخيار «أ»): الرابطُ وحدَه لا يفتح — بلا جلسةٍ 401، وجلسةُ غيرِ صاحبِه 404، والحظرُ والانتهاءُ يغلبانِ الجلسة", async () => {
     await reset();
     const thread = await startedThread();
     const sent = await upload("reem", thread, "image", fixture("photo-gps.jpg"));
     const attachmentId = String(((sent.body.message as Json).attachment as Json).id);
     const link = await linkFor("fahd", thread, attachmentId);
     const url = String(link.body.url);
-    // «طرفٌ ثالث» نسخَ الرابط: طلبٌ بلا ترويسةِ تفويضٍ أصلًا — البوّابةُ لا تعرفُ مَن يفتح.
-    const copied = await app.request(url, { headers: { "x-forwarded-for": "203.0.113.9" } });
-    expect(copied.status).toBe(200);
-    expect(copied.headers.get("cache-control")).toContain("no-store");
-    await copied.arrayBuffer();
-    // ما يُبطِلُه: حظرٌ بينَ الطرفَين (إعادةُ التفويضِ للطرفِ المكتوبِ في الرابط عندَ كلِّ فتح).
+    const reads = () => storageRequests.filter((r) => r.startsWith("GET ")).length;
+    const before = reads();
+
+    // مَن نسخَ الرابطَ وحدَه: لا ترويسة، أو ترويسةٌ تالفة، أو جلسةٌ منتهية ⇒ 401 بلا قراءةٍ من المخزن.
+    const copied = await openLink(url, { as: null });
+    expect(copied.status).toBe(401);
+    expect(JSON.parse(Buffer.from(copied.bytes).toString("utf8"))).toEqual({
+      ok: false,
+      error: "SESSION_REQUIRED",
+    });
+    expect((await openLink(url, { authorization: "Bearer forged" })).status).toBe(401);
+    const stale = await openLink(url, { authorization: `Bearer expired-${String(TG.fahd)}` });
+    expect(stale.status).toBe(401);
+    expect(JSON.parse(Buffer.from(stale.bytes).toString("utf8")).error).toBe("SESSION_EXPIRED");
+    expect((await openLink(url, { authorization: `Basic tok-${String(TG.fahd)}` })).status).toBe(
+      401,
+    );
+
+    // جلسةٌ صالحةٌ لغيرِ مَن صدرَ له الرابط — حتّى الطرفُ الآخرُ في الغرفةِ نفسِها — ردٌّ واحدٌ 404.
+    const ghost = await openLink("/v1/direct/media/not-a-token", { as: "zaid" });
+    for (const other of ["zaid", "reem", "lina"] as const) {
+      const r = await openLink(url, { as: other });
+      expect({ other, status: r.status }).toEqual({ other, status: 404 });
+      expect(Buffer.from(r.bytes).equals(Buffer.from(ghost.bytes))).toBe(true);
+    }
+    expect(reads()).toBe(before);
+
+    // صاحبُه بجلستِه يفتحُه.
+    const own = await openLink(url);
+    expect(own.status).toBe(200);
+    expect(own.headers.get("cache-control")).toContain("no-store");
+    expect(reads()).toBe(before + 1);
+
+    // الحظرُ يُفحَصُ عندَ كلِّ طلبٍ ولو بالجلسةِ الصحيحة.
     await block("reem", "fahd");
     expect((await openLink(url)).status).toBe(404);
+    expect(reads()).toBe(before + 1);
+    await unblock("reem", "fahd");
+    expect((await openLink(url)).status).toBe(200);
+
+    // انتهاءُ الرابط: موقَّعٌ صحيحًا لصاحبِ الجلسة لكنَّ عمرَه انقضى ⇒ 404.
+    const expired = createDirectChatMediaLinks({
+      secret: LINK_SECRET,
+      now: () => Date.now() - 200_000,
+    }).issue({
+      objectPath: `direct/${thread}/${attachmentId}`,
+      readerTelegramUserId: String(TG.fahd),
+      ttlSeconds: 120,
+    });
+    expect(expired).not.toBeNull();
+    expect((await openLink(expired?.url ?? "")).status).toBe(404);
   });
 
   it("الرابطُ يحملُ طرفَه وملفَّه وتوقيعَه: التزويرُ وتبديلُ الطرفِ والشكلُ الخاطئُ ردٌّ واحد", async () => {
@@ -773,8 +834,11 @@ describeIf("WR-73 — وسائطُ المحادثةِ المباشرة على ق
         const up = await upload(who, thread, "image", fixture("photo-gps.jpg"));
         expect(up.status).toBe(404);
       }
-      for (const url of [String(oldLink.body.url), String(riderLink.body.url)]) {
-        const reopened = await openLink(url);
+      for (const [url, as] of [
+        [String(oldLink.body.url), "fahd"],
+        [String(riderLink.body.url), "reem"],
+      ] as const) {
+        const reopened = await openLink(url, { as });
         expect(reopened.status).toBe(404);
         expect(reopened.bytes.length).toBeLessThan(100);
       }
