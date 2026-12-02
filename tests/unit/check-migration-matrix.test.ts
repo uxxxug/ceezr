@@ -125,10 +125,12 @@ describe("مصفوفةُ الهجرةِ — الحالةُ الحاضرةُ في
   // ثمَّ من 99 إلى **104** بجداولِ رحلاتِ الدائرةِ المتكرّرةِ الخمسةِ (`WR-66` · ADR 0328 · 2026-12-01):
   // `managed_dependents` و`mobility_routines` و`mobility_routine_passengers` و`mobility_routine_days`
   // و`trip_status_viewers`، باقيةٌ في MOVE (KEEP) بلا هجرة لأنَّها مهمّةُ نقل.
+  // ثمَّ من 104 إلى **105** بجدولِ `direct_chat_attachments` (`WR-73` · ADR 0335 · 2026-12-02)، `NONE`
+  // في الموجةِ ٠ لأنَّ مرفقَ المحادثةِ المباشرةِ امتدادُ `direct_messages` الباقي في MOVE.
   // والأرقامُ السابقةُ محفوظةٌ لا ممحوّةٌ (`ح-8`).
   it("تغطّي كلَّ جدولٍ في جردِ الحدودِ بلا زيادةٍ", () => {
-    expect(WASLA_MIGRATION_MATRIX.length).toBe(104);
-    expect(new Set(WASLA_MIGRATION_MATRIX.map((e) => e.table)).size).toBe(104);
+    expect(WASLA_MIGRATION_MATRIX.length).toBe(105);
+    expect(new Set(WASLA_MIGRATION_MATRIX.map((e) => e.table)).size).toBe(105);
   });
 
   it("لا مُدخلَ يدّعي تنفيذاً اليومَ — ولا خطّةَ عمودٍ", () => {

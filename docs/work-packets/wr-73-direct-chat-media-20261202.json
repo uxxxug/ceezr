@@ -49,7 +49,10 @@
     "tests/integration/wr-72-direct-chat-block.test.ts",
     "tests/integration/wr-73-direct-chat-media.test.ts",
     "tests/unit/skip-audit.test.ts",
-    "tests/unit/wr-73-direct-chat-media.test.ts"
+    "tests/unit/wr-73-direct-chat-media.test.ts",
+    "tests/unit/wr-55-direct-chat.test.ts",
+    "tests/unit/rate-limit-enforced.test.ts",
+    "tests/unit/check-migration-matrix.test.ts"
   ],
   "state": ["docs/SYSTEM_STATE.md"],
   "roadmap": ["ROADMAP.md"],

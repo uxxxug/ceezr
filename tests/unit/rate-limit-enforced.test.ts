@@ -37,6 +37,7 @@ import {
 import { ROUTE_POLICIES } from "../../apps/gateway/src/rate-limit/policy.ts";
 import { createAdminUiRoutes } from "../../apps/gateway/src/routes/admin-ui.ts";
 import { createCoreEventIntakeRoutes } from "../../apps/gateway/src/routes/core-event-intake.ts";
+import { createDirectChatRoutes } from "../../apps/gateway/src/routes/direct-chat.ts";
 import { createMapTileRoutes } from "../../apps/gateway/src/routes/map-tiles.ts";
 import { createPaymentWebhookRoutes } from "../../apps/gateway/src/routes/payment-webhook.ts";
 import { createPolicyRoutes } from "../../apps/gateway/src/routes/policy.ts";
@@ -161,6 +162,13 @@ const PROBES: readonly Probe[] = [
         body: new FormData(),
       }),
   },
+  {
+    // `WR-73` · ADR 0335: رابطُ قراءةِ وسيطِ المحادثةِ المباشرة — رمزٌ سليمُ الشكلِ لا يُتحقَّقُ
+    // توقيعُه فيُرَدُّ 404 دونَ الحدِّ و429 فوقَه؛ والحاصرُ قبلَ التحقّقِ والقاعدةِ والتخزين.
+    name: "GET /v1/direct/media/:token",
+    app: directMediaGate(createMemoryRateLimiter(LIMIT)),
+    request: () => get(`/v1/direct/media/${DIRECT_MEDIA_TOKEN}`),
+  },
 ];
 
 /**
@@ -181,6 +189,22 @@ function adminGate(limits: {
     }),
   );
   return app;
+}
+
+/** `WR-73`: رمزٌ بشكلِ الرابطِ (حمولةٌ ثمَّ نقطةٌ ثمَّ 43 حرفًا) لا يحملُ توقيعًا صحيحًا. */
+const DIRECT_MEDIA_TOKEN = `${"A".repeat(32)}.${"B".repeat(43)}`;
+
+/** `WR-73`: موجِّهُ المحادثةِ المباشرةِ بفاتحِ وسائطَ يرفضُ كلَّ رمزٍ — الحدُّ هوَ المقيس. */
+function directMediaGate(limiter?: RateLimiter): Hono {
+  return createDirectChatRoutes({
+    chat: {} as never,
+    directMediaOpen: {
+      links: { verify: () => null },
+      store: {} as never,
+      objects: {} as never,
+    } as never,
+    ...(limiter === undefined ? {} : { directMediaLimiter: limiter }),
+  } as never);
 }
 
 /** `WR-45`: موجِّهُ الإحالةِ بتبعيّاتٍ فارغةٍ — الحاصرُ قبلَ كلِّ عملٍ. */
@@ -318,6 +342,8 @@ function unlimitedFor(
     case "GET /v1/partner/cities":
     case "POST /v1/partner/campaign-event":
       return referralGate({});
+    case "GET /v1/direct/media/:token":
+      return directMediaGate();
     default:
       return null;
   }
