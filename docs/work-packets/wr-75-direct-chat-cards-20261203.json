@@ -20,6 +20,8 @@
     "apps/miniapp/src/surfaces/direct/DirectThreadPanel.tsx",
     "apps/miniapp/src/surfaces/direct/direct-cards-api.ts",
     "apps/miniapp/src/surfaces/direct/direct-cards-labels.ts",
+    "apps/miniapp/src/surfaces/direct/wr-75-direct-cards-behavior.test.tsx",
+    "apps/miniapp/src/surfaces/direct/wr-75-direct-cards.test.tsx",
     "apps/miniapp/src/surfaces/driver/DriverRoot.tsx",
     "apps/miniapp/src/surfaces/driver/clients/ClientsScreen.tsx",
     "apps/miniapp/src/surfaces/rider/RiderRoot.tsx",
@@ -35,7 +37,10 @@
     "scripts/lib/rollback-registry.ts",
     "scripts/lib/skip-registry.ts",
     "supabase/migrations/20261209120000_wr_75_direct_chat_cards.sql",
-    "tests/unit/skip-audit.test.ts"
+    "tests/integration/wr-75-direct-chat-cards-multi-instance.test.ts",
+    "tests/integration/wr-75-direct-chat-cards.test.ts",
+    "tests/unit/skip-audit.test.ts",
+    "tests/unit/wr-75-direct-chat-cards.test.ts"
   ],
   "state": [
     "docs/SYSTEM_STATE.md"
