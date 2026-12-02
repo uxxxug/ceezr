@@ -414,11 +414,15 @@ describe("WR-73 — الصوت: المدّةُ من المحتوى كذلك", ()
 });
 
 describe("WR-73 — حدودُ نطاقِ الإصلاح", () => {
-  it("خارجَ النطاق: محادثةُ الطلبِ لم تُمَسّ — ما زالت تقبلُ التصريحَ حينَ لا تعلنُ الحاويةُ مدّة (ثغرةٌ مماثلةٌ مُبلَّغٌ عنها تنتظرُ قرارًا)", () => {
+  it("محادثةُ الطلب (WR-74 · ADR 0336): التصريحُ لا يدخلُ الحكم — المدّةُ من الحاويةِ وحدَها", () => {
     const bytes = mp4({ fragments: [{ samples: 5, duration: 1000 }] });
     expect(inspectChatMedia({ kind: "video", bytes, declaredDurationMs: 5_000 })).toMatchObject({
       ok: true,
-      durationSource: "declared",
+      durationSource: "container",
     });
+    const unmeasurable = mp4({ fragments: [{ samples: 5, duration: 1000 }] }).slice(0, 120);
+    expect(
+      inspectChatMedia({ kind: "video", bytes: unmeasurable, declaredDurationMs: 5_000 }).ok,
+    ).toBe(false);
   });
 });
