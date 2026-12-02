@@ -1,11 +1,12 @@
 /**
  * الغرض: `WR-73` (ADR 0335) — وسائطُ المحادثةِ المباشرة بلا قاعدة:
  *   ١. الحدودُ الأضيق: فيديو فوقَ 30 ثانية يُرفَضُ هنا ويُقبَلُ في محادثةِ الطلب، والمستندُ ليسَ نوعًا.
- *   ٢. رابطُ القراءة: مقيَّدٌ بالقارئِ والمسارِ والتوقيعِ والعمر، وسقفُه 300 ثانية.
+ *   ٢. رابطُ القراءة: موقَّعٌ يحملُ مسارَه والطرفَ الذي صدرَ له، وسقفُ عمرِه 120 ثانية في الشيفرة.
+ *      قدرةُ وصولٍ لحاملِها (bearer) — لا يثبتُ هويّةَ الفاتح؛ انظر ADR 0335.
  *   ٣. عزلُ الدلو: لا يُقبَلُ دلوُ محادثةِ الطلبِ ولا دلوُ وثائقِ السائق.
  *   ٤. مخزنُ الكائنات: 404 عندَ الحذفِ نجاح، والمسارُ خارجَ `direct/` مرفوض.
  *   ٥. المكنسة: فشلُ ملفٍّ لا يُتِمُّه ولا يوقفُ غيرَه.
- *   ٦. محوُ الحساب: الدمجُ يوجِّهُ الحذفَ والإتمامَ إلى المخزنِ الذي التقطَ الدفعة.
+ *   ٦. محوُ الحساب: الدمجُ يوجِّهُ الحذفَ والإتمامَ بوسمِ كلِّ عنصرٍ إلى المخزنِ الذي التقطَه، بلا حالةٍ مشتركة.
  *   ٧. السجلّات: الاستبقاءُ ذاتيٌّ للمرفقاتِ وحدَها، والنصوصُ والمكالماتُ معلّقةُ القرار.
  *   ٨. سلامةُ القيادة: لا تشغيلَ تلقائيّ، وبوابةُ السائقِ في المحادثةِ المباشرة.
  * الحالة: منفّذ فعلياً.
@@ -103,15 +104,15 @@ describe("WR-73 — رابطُ القراءةِ المقيَّد", () => {
     });
   });
 
-  it("سقفُ العمر 300 ثانية مهما طُلِب، وبعدَ الانتهاءِ لا يُقبَل", () => {
+  it("سقفُ العمر 120 ثانية مهما طُلِب، وبعدَ الانتهاءِ لا يُقبَل", () => {
     const issued = links.issue({
       objectPath: PATH,
       readerTelegramUserId: "42",
       ttlSeconds: 86_400,
     });
-    expect(issued?.expiresAtEpochMs).toBe(clock + 300_000);
+    expect(issued?.expiresAtEpochMs).toBe(clock + 120_000);
     const token = tokenOf(issued?.url ?? "");
-    clock += 300_001;
+    clock += 120_001;
     expect(links.verify(token)).toBeNull();
   });
 
@@ -239,11 +240,70 @@ describe("WR-73 — المكنسةُ والمحو", () => {
     });
     const purge = combineErasureChatMediaPurge([part("order", 0), part("direct", 2)]);
     const items = await purge.claim("u", 10);
-    expect(items.map((i) => i.id)).toEqual(["direct0", "direct1"]);
-    expect((await purge.remove(["direct/p0", "direct/p1"])).ok).toBe(true);
-    await purge.complete("u", ["direct0", "direct1"]);
+    expect(items.map((i) => i.id)).toEqual(["1|direct0", "1|direct1"]);
+    expect((await purge.remove(items.map((i) => i.objectPath))).ok).toBe(true);
+    await purge.complete(
+      "u",
+      items.map((i) => i.id),
+    );
+    // مسارٌ بلا وسم، أو دفعةٌ تخلطُ مخزنَين، أو رقمٌ خارجَ المدى: لا حذفَ ولا إتمام.
     expect(await purge.remove(["order/p0"])).toEqual(err("BATCH_MISMATCH"));
+    expect(await purge.remove(["0|order/p0", "1|direct/p0"])).toEqual(err("BATCH_MISMATCH"));
+    expect(await purge.remove(["7|direct/p0"])).toEqual(err("BATCH_MISMATCH"));
+    await expect(purge.complete("u", ["0|a", "1|b"])).rejects.toThrow("BATCH_MISMATCH");
     expect(log).toEqual(["direct:remove:direct/p0,direct/p1", "direct:complete:direct0,direct1"]);
+  });
+
+  it("محوانِ متزامنانِ بلا حالةٍ مشتركة: كلٌّ يحذفُ ملفّاتِ صاحبِه ويُتِمُّ دفعتَه وحدَها", async () => {
+    // تشابكٌ حتميّ: (أ) يلتقطُ، ثمّ (ب) يلتقطُ، ثمّ (أ) يحذفُ ويُتِمّ، ثمّ (ب) — كانَ هذا يُفشِلُ
+    // (أ) بـBATCH_MISMATCH حينَ كانت «آخرُ دفعة» حالةً مشتركة.
+    const log: string[] = [];
+    const owned: Record<string, Record<string, string[]>> = {
+      order: { A: ["order/A1"], B: [] },
+      direct: { A: ["direct/A1"], B: ["direct/B1", "direct/B2"] },
+    };
+    const part = (name: string): ErasureChatMediaPurgeDeps => ({
+      claim: async (userId) =>
+        (owned[name]?.[userId] ?? []).map((path) => ({ id: `${path}#id`, objectPath: path })),
+      remove: async (paths) => {
+        log.push(`${name}:remove:${paths.join(",")}`);
+        return ok(undefined);
+      },
+      complete: async (userId, ids) => {
+        log.push(`${name}:complete:${userId}:${ids.join(",")}`);
+        const list = owned[name]?.[userId] ?? [];
+        owned[name] = { ...owned[name], [userId]: list.filter((p) => !ids.includes(`${p}#id`)) };
+      },
+    });
+    const purge = combineErasureChatMediaPurge([part("order"), part("direct")]);
+    const a = await purge.claim("A", 10);
+    const b = await purge.claim("B", 10);
+    expect((await purge.remove(a.map((i) => i.objectPath))).ok).toBe(true);
+    await purge.complete(
+      "A",
+      a.map((i) => i.id),
+    );
+    expect((await purge.remove(b.map((i) => i.objectPath))).ok).toBe(true);
+    await purge.complete(
+      "B",
+      b.map((i) => i.id),
+    );
+    expect(log).toEqual([
+      "order:remove:order/A1",
+      "order:complete:A:order/A1#id",
+      "direct:remove:direct/B1,direct/B2",
+      "direct:complete:B:direct/B1#id,direct/B2#id",
+    ]);
+    // ثمّ الجولةُ التالية لـ(أ): مخزنُ المباشرة.
+    const a2 = await purge.claim("A", 10);
+    expect((await purge.remove(a2.map((i) => i.objectPath))).ok).toBe(true);
+    await purge.complete(
+      "A",
+      a2.map((i) => i.id),
+    );
+    expect(log.slice(4)).toEqual(["direct:remove:direct/A1", "direct:complete:A:direct/A1#id"]);
+    expect(await purge.claim("A", 10)).toEqual([]);
+    expect(await purge.claim("B", 10)).toEqual([]);
   });
 });
 

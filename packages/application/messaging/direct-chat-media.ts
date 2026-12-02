@@ -3,8 +3,10 @@
  *   ١. `DIRECT_CHAT_MEDIA_POLICY`: سياسةُ الغرفةِ المباشرة لمسارِ الرفعِ المشترك
  *      (`postOrderChatMedia`): الحدودُ الأضيقُ (فيديو ≤30 ث و20 MiB) وفحصُها وعمرُ الرابط.
  *   ٢. `openDirectChatMediaLink`: فتحُ رابطِ القراءة — يتحقّقُ من توقيعِه وعمرِه، ثمّ **يُعيدُ
- *      التفويضَ في القاعدة** (الطرفُ والحظرُ والانتهاءُ وحذفُ الرسالة) قبلَ أن يقرأَ بايتاً من
- *      المخزن. كلُّ رفضٍ ردٌّ واحدٌ `ATTACHMENT_NOT_FOUND`.
+ *      التفويضَ في القاعدة** للطرفِ المكتوبِ في الرابط (العضويّةُ والحظرُ والانتهاءُ وحذفُ الرسالة)
+ *      قبلَ أن يقرأَ بايتاً من المخزن. كلُّ رفضٍ ردٌّ واحدٌ `ATTACHMENT_NOT_FOUND`.
+ *      **ليسَ تحقّقًا من هويّةِ الفاتح**: الرابطُ قدرةُ وصولٍ لحاملِه في صلاحيّتِه (≤ 120 ث) —
+ *      انظر ADR 0335 «حدٌّ معلَن».
  * الحالة: منفّذ فعلياً.
  * ينتمي إلى: packages/application/messaging
  * يُستخدم من: `apps/gateway/src/index.ts` · `apps/gateway/src/routes/direct-chat.ts`.
@@ -83,7 +85,8 @@ export async function openDirectChatMediaLink(
     deps.log?.("direct_chat.media_link_refused", { why: "token" });
     return err("ATTACHMENT_NOT_FOUND");
   }
-  // الرابطُ ليسَ إذناً بذاته: يُعادُ الحكمُ الآنَ كما لو طُلِبَ رابطٌ جديد.
+  // الرابطُ ليسَ إذناً بذاته: يُعادُ الحكمُ الآنَ للطرفِ المكتوبِ فيه كما لو طُلِبَ رابطٌ جديد.
+  // (هويّةُ الفاتحِ نفسِه غيرُ معروفة — قدرةٌ لحاملِها في صلاحيّتِها.)
   const authorized = await deps.store.authorizeRead({
     telegramUserId: claims.readerTelegramUserId,
     orderId: claims.threadId,

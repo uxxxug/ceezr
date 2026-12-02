@@ -114,6 +114,22 @@ describe("WR-73 — منفذُ المحادثةِ المباشرةِ وقدرة�
     expect(snapshot.media.videoMaxMs).toBe(30_000);
     expect(snapshot.media.videoMaxBytes).toBe(20 * 1024 * 1024);
   });
+
+  it("المسجِّلُ الآليُّ يتوقّفُ قبلَ الحدِّ بهامشٍ في المباشرةِ وحدَها، والحدُّ المعروضُ لا يتغيّر", () => {
+    const panel = read("./DirectThreadPanel.tsx");
+    const chat = read("../chat/OrderChat.tsx");
+    const camera = read("../chat/ChatCamera.tsx");
+    expect(panel).toContain("const DIRECT_RECORDING_HEADROOM_MS = 750;");
+    expect(panel).toContain("recordingHeadroomMs={DIRECT_RECORDING_HEADROOM_MS}");
+    // محادثةُ الطلب: الافتراضيُّ صفر ⇒ سلوكُها كما كان.
+    expect(chat).toContain("recordingHeadroomMs = 0,");
+    expect(chat).toContain(
+      "(snapshotRef.current?.media.voiceMaxMs || 120_000) - recordingHeadroomMs",
+    );
+    expect(chat).toContain("videoMaxMs={snapshot?.media.videoMaxMs ?? 0}");
+    expect(camera).toContain("recordMaxMs = videoMaxMs,");
+    expect(camera).toContain("maxMs: recordMaxMs,");
+  });
 });
 
 describe("WR-73 — المرفقُ المنتهي عنصرٌ نائب", () => {

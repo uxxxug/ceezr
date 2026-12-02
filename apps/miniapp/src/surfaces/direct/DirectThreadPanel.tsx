@@ -22,6 +22,12 @@ import { DirectSwitch } from "./DirectSwitch.tsx";
 import { type DirectSetting, setDirectSetting } from "./direct-api.ts";
 import { initialOf } from "./direct-view.ts";
 
+/**
+ * `WR-73` (ADR 0335) — الخادمُ يقيسُ مدّةَ الصوتِ والفيديو من المحتوى بلا هامش (فيديو ≤ 30 ث)،
+ * فيتوقّفُ المسجِّلُ الآليُّ قبلَ الحدِّ بثلاثةِ أرباعِ ثانية كي لا يُرفَضَ تسجيلٌ صحيحٌ بفارقِ مؤقِّت.
+ */
+const DIRECT_RECORDING_HEADROOM_MS = 750;
+
 export interface DirectSettingRow {
   readonly setting: DirectSetting;
   readonly label: string;
@@ -160,6 +166,7 @@ export function DirectThreadPanel({
           onSnapshot={onSnapshot}
           goneWhenNotFound
           onGone={markGone}
+          recordingHeadroomMs={DIRECT_RECORDING_HEADROOM_MS}
         />
       </div>
 

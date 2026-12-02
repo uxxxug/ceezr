@@ -1,7 +1,8 @@
 /**
  * الغرض: `WR-73` (ADR 0335) — وسائطُ المحادثةِ المباشرة (صورٌ وصوتٌ وفيديو ≤ 30 ثانية) على **قاعدةٍ حقيقيّة**:
  *   رفعٌ عبرَ مسارِ البوّابة ← فحصُ النوعِ من المحتوى وتنظيفُ EXIF/GPS/XMP ← حجزٌ في `direct_chat_attachments`
- *   ← كتابةٌ في دلوٍ خاصٍّ منفصل ← رسالةٌ مربوطة ← رابطٌ قصيرٌ من البوّابةِ مقيَّدٌ بالقارئ ← فتحٌ يُعيدُ التفويض.
+ *   ← كتابةٌ في دلوٍ خاصٍّ منفصل ← رسالةٌ مربوطة ← رابطٌ قصيرٌ من البوّابة (قدرةٌ لحاملِها ≤ 120 ث، يحملُ
+ *   الطرفَ الذي صدرَ له) ← فتحٌ يُعيدُ تفويضَ ذلك الطرف — ولا يعرفُ هويّةَ الفاتح (حدٌّ معلَنٌ مُختبَر).
  *   ومعَه: غيرُ الطرف، والحجبُ (قبلَ الرفعِ وأثناءَه وبعدَ إصدارِ الرابط)، والحدود، وانتهاءُ الثلاثينَ يومًا
  *   بلا تمديدٍ بالفتح، والحذفُ الفعليُّ وإعادةُ المحاولةِ بعدَ فشلِه، وحذفُ الرسالة، ومحوُ الحساب.
  * الحالة: اختبار تكامل فعلي — يتطلّبُ `TEST_DATABASE_URL`.
@@ -37,11 +38,13 @@ import {
 } from "../../packages/infrastructure/messaging/order-chat-store.ts";
 import {
   combineErasureChatMediaPurge,
+  createErasureChatMediaPurgeSqlStore,
   createErasureDirectChatMediaPurgeSqlStore,
 } from "../../packages/infrastructure/privacy/erasure-media-purge-store.ts";
 import { HttpDirectChatMediaObjectStore } from "../../packages/infrastructure/storage/direct-chat-media-object-store.ts";
 import type { CityId } from "../../packages/shared/kernel/index.ts";
 import { err, ok } from "../../packages/shared/result/index.ts";
+import { mp4, oggOpus, webm } from "../helpers/synthetic-media.ts";
 import {
   type ActiveCityHandle,
   ensureActiveCity,
@@ -58,6 +61,7 @@ const TG = {
   lina: 991_730_002, // راكبةٌ ثانيةٌ لفهد (غرفةٌ أخرى)
   zaid: 991_730_003, // غريبٌ لا غرفةَ له
   fahd: 991_730_004, // السائق
+  sara: 991_730_005, // راكبةٌ ثالثةٌ لفهد — للمحوِ المتزامنِ معَ لينا
 } as const;
 type Who = keyof typeof TG;
 const PICKUP = "SRID=4326;POINT(39.1728 21.5433)";
@@ -146,6 +150,7 @@ const riderRow = {} as Partial<Record<Who, string>>;
 let driverId = "";
 let orderReem = "";
 let orderLina = "";
+let orderSara = "";
 const orders: string[] = [];
 type Json = Record<string, unknown>;
 
@@ -324,8 +329,8 @@ async function reset() {
 }
 
 /** غرفةٌ بدأتها الراكبةُ برسالة — فصارت قابلةً للكتابةِ للطرفين. */
-async function startedThread(who: "reem" | "lina" = "reem"): Promise<string> {
-  const order = who === "reem" ? orderReem : orderLina;
+async function startedThread(who: "reem" | "lina" | "sara" = "reem"): Promise<string> {
+  const order = who === "reem" ? orderReem : who === "lina" ? orderLina : orderSara;
   const opened = await q(
     "select rider_direct_thread($1::bigint, $2::uuid, null, 'favorite') as r",
     [TG[who], order],
@@ -402,7 +407,7 @@ beforeAll(async () => {
     { user_id: string }[]
   >`select user_id from drivers where id = ${driverId}::uuid`;
   ids.fahd = u?.user_id ?? "";
-  for (const who of ["reem", "lina", "zaid"] as Who[]) {
+  for (const who of ["reem", "lina", "zaid", "sara"] as Who[]) {
     const [row] = await sql<{ id: string }[]>`
       insert into users (city_id, role, telegram_id, full_name, language_code)
       values (${cityId}::uuid, 'rider', ${TG[who]}, ${`${who} الراكبة`}, 'ar')
@@ -421,6 +426,7 @@ beforeAll(async () => {
   await reset();
   orderReem = await insertOrder("reem");
   orderLina = await insertOrder("lina");
+  orderSara = await insertOrder("sara");
 });
 
 afterAll(async () => {
@@ -429,6 +435,7 @@ afterAll(async () => {
   const everyone = Object.values(ids);
   await sql`delete from notification_outbox where recipient_user_id = any(${everyone}::uuid[])`;
   if (orders.length > 0) {
+    await sql`delete from order_chat_attachments where order_id = any(${orders}::uuid[])`;
     await sql`delete from notification_outbox where order_id = any(${orders}::uuid[])`;
     await sql`delete from orders where id = any(${orders}::uuid[])`;
   }
@@ -564,6 +571,51 @@ describeIf("WR-73 — وسائطُ المحادثةِ المباشرة على ق
     expect(objectsOf(thread)).toHaveLength(0);
   });
 
+  it("المدّةُ من المحتوى لا من التصريح: MP4 مجزّأٌ وWebM بلا Duration فوقَ 30 ث، والعميلُ يصرّحُ بـ30 ث ⇒ 422 بلا أثر", async () => {
+    await reset();
+    const thread = await startedThread();
+    const fragmented = mp4({
+      fragments: Array.from({ length: 40 }, () => ({ samples: 1, duration: 1000 })),
+    });
+    const noDuration = webm({
+      clusters: Array.from({ length: 9 }, (_, i) => ({ at: i * 5000, blocks: [0, 2500] })),
+    });
+    const unmeasurable = mp4({ fragments: [{ samples: 5, duration: 1000 }], durationIn: "none" });
+    for (const [bytes, contentType] of [
+      [fragmented, "video/mp4"],
+      [noDuration, "video/webm"],
+      [unmeasurable, "video/mp4"],
+    ] as const) {
+      const r = await upload("reem", thread, "video", bytes, { durationMs: 30_000, contentType });
+      expect(r.status).toBe(422);
+      expect(r.body.error).toBe("MEDIA_DURATION_INVALID");
+    }
+    // صوتٌ Ogg/Opus بـ130 ث من الحِزَم و`granule` مزوَّرٍ والعميلُ يصرّحُ بـ60 ث.
+    const voice = await upload(
+      "reem",
+      thread,
+      "voice",
+      oggOpus({ packets: 6500, granule: 48_000 }),
+      {
+        durationMs: 60_000,
+      },
+    );
+    expect(voice.status).toBe(422);
+    expect(voice.body.error).toBe("MEDIA_DURATION_INVALID");
+    expect(await rowsOf(thread)).toHaveLength(0);
+    expect(objectsOf(thread)).toHaveLength(0);
+    // ومقطعٌ مجزّأٌ 20 ث يُقبَلُ بمدّتِه المُقاسة، لا بالتصريحِ المخالف.
+    const ok20 = await upload(
+      "reem",
+      thread,
+      "video",
+      mp4({ fragments: Array.from({ length: 20 }, () => ({ samples: 1, duration: 1000 })) }),
+      { durationMs: 3_000, contentType: "video/mp4" },
+    );
+    expect(ok20.status).toBe(201);
+    expect(((ok20.body.message as Json).attachment as Json).duration_ms).toBe(20_000);
+  });
+
   it("الحدود: فيديو أطولُ من 30 ثانية (مقبولٌ في محادثةِ الطلب) يُرفَض، والحجمُ والحصّةُ في القاعدة", async () => {
     await reset();
     const thread = await startedThread();
@@ -627,7 +679,24 @@ describeIf("WR-73 — وسائطُ المحادثةِ المباشرة على ق
     expect(anonymous.status).toBe(401);
   });
 
-  it("الرابطُ مقيَّدٌ بقارئِه وملفِّه وتوقيعِه: التزويرُ وتبديلُ القارئِ والشكلُ الخاطئُ ردٌّ واحد", async () => {
+  it("حدٌّ معلَن: الرابطُ قدرةٌ لحاملِها — يفتحُه طلبٌ بلا جلسةٍ ولا هويّة في صلاحيّتِه، وتبطلُه إعادةُ التفويضِ بالحظر", async () => {
+    await reset();
+    const thread = await startedThread();
+    const sent = await upload("reem", thread, "image", fixture("photo-gps.jpg"));
+    const attachmentId = String(((sent.body.message as Json).attachment as Json).id);
+    const link = await linkFor("fahd", thread, attachmentId);
+    const url = String(link.body.url);
+    // «طرفٌ ثالث» نسخَ الرابط: طلبٌ بلا ترويسةِ تفويضٍ أصلًا — البوّابةُ لا تعرفُ مَن يفتح.
+    const copied = await app.request(url, { headers: { "x-forwarded-for": "203.0.113.9" } });
+    expect(copied.status).toBe(200);
+    expect(copied.headers.get("cache-control")).toContain("no-store");
+    await copied.arrayBuffer();
+    // ما يُبطِلُه: حظرٌ بينَ الطرفَين (إعادةُ التفويضِ للطرفِ المكتوبِ في الرابط عندَ كلِّ فتح).
+    await block("reem", "fahd");
+    expect((await openLink(url)).status).toBe(404);
+  });
+
+  it("الرابطُ يحملُ طرفَه وملفَّه وتوقيعَه: التزويرُ وتبديلُ الطرفِ والشكلُ الخاطئُ ردٌّ واحد", async () => {
     await reset();
     const thread = await startedThread();
     const sent = await upload("reem", thread, "image", fixture("photo-gps.jpg"));
@@ -904,5 +973,135 @@ describeIf("WR-73 — وسائطُ المحادثةِ المباشرة على ق
     // محوُ الطرفِ الآخرِ لا يلتقطُ ملفَّ غرفةٍ لا يكونُ فيها.
     const foreign = await createErasureDirectChatMediaPurgeSqlStore(sql).claim(ids.zaid, 50);
     expect(foreign).toEqual([]);
+  });
+  it("محوانِ متزامنانِ بمنفذٍ مدمجٍ واحد: كلٌّ يحذفُ ملفّاتِ صاحبِه من الدلوَين ويُتِمُّ دفعتَه هو، ولا يمسُّ غيرَه", async () => {
+    await reset();
+    // ملفّاتٌ مباشرةٌ حقيقيّةٌ عبرَ مسارِ الرفع: لكلٍّ من لينا وسارة غرفةٌ معَ فهد.
+    const linaThread = await startedThread("lina");
+    const saraThread = await startedThread("sara");
+    const uploads = await Promise.all([
+      upload("lina", linaThread, "image", fixture("photo-gps.jpg")),
+      upload("lina", linaThread, "voice", fixture("voice.webm")),
+      upload("sara", saraThread, "image", fixture("photo-gps.jpg")),
+      upload("fahd", saraThread, "image", fixture("photo-gps.jpg")),
+    ]);
+    expect(uploads.map((u) => u.status)).toEqual([201, 201, 201, 201]);
+
+    // ملفّاتُ محادثةِ الطلبِ في دلوِها (مخزنٌ منفصل) — ولفهدٍ ملفٌّ شاهدٌ لا يُمَسّ.
+    const orderObjects = new Map<string, string>();
+    async function seedOrderFile(orderId: string, owner: string) {
+      const [row] = await sql<{ id: string; object_path: string }[]>`
+        with new_id as (select gen_random_uuid() as id)
+        insert into order_chat_attachments
+          (id, order_id, city_id, uploader_user_id, client_message_id, kind, mime_type,
+           byte_size, width, height, object_path, status)
+        select id, ${orderId}::uuid, ${cityId}::uuid, ${owner}::uuid, gen_random_uuid(),
+               'image', 'image/jpeg', 1000, 10, 10, 'orders/' || ${orderId} || '/' || id, 'pending'
+          from new_id
+        returning id::text, object_path`;
+      if (row === undefined) throw new Error("seed order file");
+      orderObjects.set(row.object_path, owner);
+      return row.object_path;
+    }
+    const linaOrderFiles = [
+      await seedOrderFile(orderLina, ids.lina),
+      await seedOrderFile(orderLina, ids.lina),
+    ];
+    const saraOrderFile = await seedOrderFile(orderSara, ids.sara);
+    const witnessOrderFile = await seedOrderFile(orderLina, ids.fahd);
+
+    for (const who of ["lina", "sara"] as const) {
+      expect((await q("select erase_my_account($1::bigint) as r", [TG[who]])).ok).toBe(true);
+    }
+
+    // كلُّ حذفٍ من أيِّ دلوٍ يُسجَّلُ مع مَن طلبَه؛ وحاجزٌ يُجبرُ التشابكَ الذي كانَ يكسرُ «آخرَ دفعة»:
+    // لا يحذفُ أيٌّ من المحوَين قبلَ أن يلتقطَ كلاهما دفعتَه الأولى.
+    const removed: { bucket: string; path: string }[] = [];
+    let claims = 0;
+    let release: () => void = () => {};
+    const bothClaimed = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const orderPart = {
+      ...createErasureChatMediaPurgeSqlStore(sql),
+      remove: async (paths: readonly string[]) => {
+        await bothClaimed;
+        for (const path of paths) {
+          removed.push({ bucket: "order", path });
+          orderObjects.delete(path);
+        }
+        return ok(undefined);
+      },
+    };
+    const directPart = {
+      ...createErasureDirectChatMediaPurgeSqlStore(sql),
+      remove: async (paths: readonly string[]) => {
+        await bothClaimed;
+        for (const path of paths) removed.push({ bucket: "direct", path });
+        return mediaObjects.remove(paths);
+      },
+    };
+    const shared = combineErasureChatMediaPurge([orderPart, directPart]);
+    const counted = {
+      ...shared,
+      claim: async (userId: string, limit: number) => {
+        const items = await shared.claim(userId, limit);
+        claims += 1;
+        if (claims >= 2) release();
+        return items;
+      },
+    };
+
+    const [lina, sara] = await Promise.all([
+      purgeErasureChatMedia(counted, ids.lina),
+      purgeErasureChatMedia(counted, ids.sara),
+    ]);
+    // لا BATCH_MISMATCH ولا تأجيل: كلٌّ أتمَّ دفعاتِه هو.
+    expect(lina).toEqual(ok({ purged: 4, deferred: false }));
+    expect(sara).toEqual(ok({ purged: 3, deferred: false }));
+
+    // دلوُ الطلب: ملفّاتُ لينا وسارة حُذفت، وشاهدُ فهدٍ باقٍ وصفُّه لم يُمَسّ.
+    expect([...orderObjects.keys()]).toEqual([witnessOrderFile]);
+    const orderRemoved = removed
+      .filter((r) => r.bucket === "order")
+      .map((r) => r.path)
+      .sort();
+    expect(orderRemoved).toEqual([...linaOrderFiles, saraOrderFile].sort());
+    const [witnessRow] = await sql<{ status: string }[]>`
+      select status from order_chat_attachments where object_path = ${witnessOrderFile}`;
+    expect(witnessRow?.status).toBe("pending");
+    const leftOrder = await sql<{ n: string }[]>`
+      select count(*)::text as n from order_chat_attachments
+       where uploader_user_id = any(${[ids.lina, ids.sara]}::uuid[]) and status in ('pending', 'ready')`;
+    expect(leftOrder[0]?.n).toBe("0");
+
+    // دلوُ المباشرة: كلُّ غرفةٍ زالت ⇒ ملفّاتُها (ومنها ملفُّ فهدٍ في غرفةِ سارة) حُذفت، ولا شيءَ غيرُها.
+    expect(objectsOf(linaThread)).toHaveLength(0);
+    expect(objectsOf(saraThread)).toHaveLength(0);
+    const directRemoved = removed.filter((r) => r.bucket === "direct").map((r) => r.path);
+    expect(directRemoved).toHaveLength(4);
+    expect(
+      directRemoved.every(
+        (p) => p.startsWith(`direct/${linaThread}/`) || p.startsWith(`direct/${saraThread}/`),
+      ),
+    ).toBe(true);
+    // ولا مسارَ حُذِفَ مرّتين ولا مسارَ خرجَ إلى الدلوِ الآخر.
+    expect(new Set(removed.map((r) => r.path)).size).toBe(removed.length);
+    expect(removed.some((r) => r.bucket === "order" && r.path.startsWith("direct/"))).toBe(false);
+    expect(removed.some((r) => r.bucket === "direct" && r.path.startsWith("orders/"))).toBe(false);
+
+    // كلُّ سجلٍّ أُتِمَّ في دفعتِه: لا معلَّقَ ولا جاهزَ في الغرفتَين.
+    const directRows = await sql<{ status: string }[]>`
+      select status from direct_chat_attachments
+       where object_path like ${`direct/${linaThread}/%`} or object_path like ${`direct/${saraThread}/%`}`;
+    expect(directRows.map((r) => r.status).sort()).toEqual([
+      "deleted",
+      "deleted",
+      "deleted",
+      "deleted",
+    ]);
+    // ولا شيءَ يلتقطُه أيٌّ منهما بعد ذلك.
+    expect(await shared.claim(ids.lina, 50)).toEqual([]);
+    expect(await shared.claim(ids.sara, 50)).toEqual([]);
   });
 });

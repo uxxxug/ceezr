@@ -141,56 +141,14 @@ const f64 = (id: number, n: number) => {
   return el(id, b);
 };
 
-export interface WebmBlock {
-  /** الإزاحةُ النسبيّةُ عن طابعِ العنقود (ms). */
-  readonly rel: number;
-  readonly track?: number;
-  /** `BlockDuration` (ms) — يكتبُ الكتلةَ `BlockGroup` بدلَ `SimpleBlock`. */
-  readonly durationMs?: number;
-  /** بايتُ TOC لحزمةِ Opus (الافتراضيُّ 0x78 = إطارٌ واحدٌ 20 ms). */
-  readonly opusToc?: number;
-  /** عددُ الإطاراتِ المرصوصة (lacing بحجمٍ ثابت). */
-  readonly laced?: number;
-}
-
-export interface WebmTrack {
-  readonly number: number;
-  readonly type: number;
-  readonly codec: string;
-  /** `DefaultDuration` بالملّي ثانية. */
-  readonly defaultDurationMs?: number;
-}
-
 export interface WebmOptions {
   readonly trackType?: 1 | 2;
-  /** الافتراضيّ: `A_OPUS` للصوت و`V_VP8` للفيديو. */
-  readonly codec?: string;
-  /** `DefaultDuration` للمسارِ 1 بالملّي ثانية — يُحذَفُ إن لم يُعطَ (كما يفعلُ MediaRecorder). */
-  readonly defaultDurationMs?: number;
-  /** مساراتٌ إضافيّةٌ بعدَ المسارِ 1. */
-  readonly extraTracks?: readonly WebmTrack[];
   /** `Info/Duration` بالملّي ثانية — يُحذَفُ إن لم يُعطَ (كما يفعلُ MediaRecorder). */
   readonly declaredDurationMs?: number;
-  /** عناقيد: بدايةُ كلٍّ منها بالملّي ثانية، وكتلُه (إزاحةٌ نسبيّةٌ أو وصفٌ كامل). */
-  readonly clusters: ReadonlyArray<{
-    readonly at: number;
-    readonly blocks: ReadonlyArray<number | WebmBlock>;
-  }>;
+  /** عناقيد: بدايةُ كلٍّ منها بالملّي ثانية، وإزاحاتُ كتلِه النسبيّة. */
+  readonly clusters: ReadonlyArray<{ readonly at: number; readonly blocks: readonly number[] }>;
   readonly unknownSizeClusters?: boolean;
-  /** `Segment` بحجمٍ معلوم (الافتراضيُّ مجهول، كما يكتبُه MediaRecorder). */
-  readonly knownSizeSegment?: boolean;
-  /** بايتاتٌ بعدَ نهايةِ `Segment`. */
-  readonly trailing?: Uint8Array;
 }
-
-const trackEntry = (t: WebmTrack) =>
-  el(
-    0xae,
-    el(0xd7, u8(t.number)),
-    el(0x83, u8(t.type)),
-    el(0x86, ascii(t.codec)),
-    ...(t.defaultDurationMs === undefined ? [] : [uint(0x23e383, t.defaultDurationMs * 1_000_000)]),
-  );
 
 export function webm(options: WebmOptions): Uint8Array {
   const header = el(0x1a45dfa3, el(0x4282, ascii("webm")));
@@ -199,51 +157,20 @@ export function webm(options: WebmOptions): Uint8Array {
     uint(0x2ad7b1, 1_000_000),
     ...(options.declaredDurationMs === undefined ? [] : [f64(0x4489, options.declaredDurationMs)]),
   );
-  const type = options.trackType ?? 1;
-  const all: WebmTrack[] = [
-    {
-      number: 1,
-      type,
-      codec: options.codec ?? (type === 2 ? "A_OPUS" : "V_VP8"),
-      ...(options.defaultDurationMs === undefined
-        ? {}
-        : { defaultDurationMs: options.defaultDurationMs }),
-    },
-    ...(options.extraTracks ?? []),
-  ];
-  const codecOf = new Map(all.map((t) => [t.number, t.codec]));
-  const tracks = el(0x1654ae6b, ...all.map(trackEntry));
-  const blockBytes = (spec: WebmBlock) => {
-    const track = spec.track ?? 1;
-    const frames = spec.laced ?? 1;
-    const frame =
-      codecOf.get(track) === "A_OPUS" ? u8(spec.opusToc ?? 0x78, 0, 0) : new Uint8Array(4);
-    const lacing = frames > 1 ? u8(0x84 | 0x04, frames - 1) : u8(0x80);
-    const body = concat(
-      u8(0x80 | track),
-      be16(spec.rel & 0xffff),
-      lacing.subarray(0, 1),
-      ...(frames > 1 ? [lacing.subarray(1)] : []),
-      ...Array.from({ length: frames }, () => frame),
-    );
-    if (spec.durationMs === undefined) return el(0xa3, body);
-    // `Block` لا يحملُ بتَّ keyframe.
-    body[1 + 2] = (body[1 + 2] as number) & 0x7f;
-    return el(0xa0, el(0xa1, body), uint(0x9b, spec.durationMs));
-  };
+  const tracks = el(
+    0x1654ae6b,
+    el(0xae, el(0xd7, u8(1)), el(0x83, u8(options.trackType ?? 1)), el(0x86, ascii("V_VP8"))),
+  );
   const clusters = options.clusters.map((c) => {
     const body = [
       uint(0xe7, c.at),
-      ...c.blocks.map((b) => blockBytes(typeof b === "number" ? { rel: b } : b)),
+      ...c.blocks.map((rel) => el(0xa3, u8(0x81), be16(rel & 0xffff), u8(0x80), new Uint8Array(4))),
     ];
     return options.unknownSizeClusters === false
       ? el(0x1f43b675, ...body)
       : unknownSize(0x1f43b675, ...body);
   });
-  const segment = options.knownSizeSegment
-    ? el(0x18538067, info, tracks, ...clusters)
-    : unknownSize(0x18538067, info, tracks, ...clusters);
-  return concat(header, segment, options.trailing ?? new Uint8Array(0));
+  return concat(header, unknownSize(0x18538067, info, tracks, ...clusters));
 }
 
 /* ---------------------------------------------------------------- Ogg/Opus */

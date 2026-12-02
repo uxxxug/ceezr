@@ -12,7 +12,7 @@ import type {
   ErasureChatMediaPurgeDeps,
   ErasureChatMediaPurgeItem,
 } from "../../application/privacy/erasure-media-purge.ts";
-import { err } from "../../shared/result/index.ts";
+import { err, ok } from "../../shared/result/index.ts";
 import type { Sql } from "../db/client.ts";
 
 /** منفذُ القاعدةِ: الالتقاطُ والإتمامُ — العزلُ شرطٌ في الدالتَينِ أنفسِهما. */
@@ -85,40 +85,71 @@ export function createErasureDirectChatMediaPurgeSqlStore(sql: Sql): {
  * `WR-73` — محوٌ واحدٌ فوقَ مخازنَ عدّة (وسائطُ الطلبِ ثمّ المباشرة): كلُّ مخزنٍ يلتقطُ ويحذفُ
  * ويُتِمُّ صفوفَه وحدَه، والدفعةُ لا تخلطُ مساراتِ دلوَين. الترتيبُ «الملفُّ ثمّ السجلّ» محفوظٌ
  * لكلِّ دفعة؛ وفشلُ مخزنٍ لا يُتِمُّ سجلَّه فيُلتقَطُ ثانيةً.
+ *
+ * ## التزامن — بلا حالةٍ مشتركة
+ * المنفذُ المدمجُ واحدٌ يخدمُ كلَّ طلباتِ المحوِ المتزامنة، فلا يحفظُ «آخرَ دفعة». بدلًا من ذلك
+ * **يحملُ كلُّ عنصرٍ وجهتَه**: `claim` يوسمُ المعرّفَ والمسارَ برقمِ المخزنِ الذي التقطَه
+ * (`<رقم>|<القيمةُ الأصليّة>`)، و`remove`/`complete` يقرآنِ الوسمَ ويُعيدانِ القيمةَ الأصليّةَ إلى
+ * ذلك المخزنِ وحدَه. فدفعتانِ متزامنتانِ لحسابَين لا تتقاطعانِ في شيء، وكلٌّ منهما تُتِمُّ دفعتَها
+ * هي بمعرّفِ صاحبِها (والعزلُ بالمالكِ شرطٌ في دالّتَي القاعدةِ أنفسِهما).
+ *   - دفعةٌ تخلطُ وسمَين، أو عنصرٌ بلا وسمٍ صالح: `remove` ⇒ `BATCH_MISMATCH` بلا حذف،
+ *     و`complete` ⇒ استثناءٌ (فيقولُ `purgeErasureChatMedia` «مؤجَّل» ولا يعدُّها محذوفة).
+ *     لا يحدثُ هذا من مسارِ التطبيق؛ هو حارسٌ لا مسارُ تنظيفٍ مؤجَّل.
  */
+const TAG_SEPARATOR = "|";
+
+function tag(index: number, value: string): string {
+  return `${index}${TAG_SEPARATOR}${value}`;
+}
+
+/** رقمُ المخزنِ والقيمُ الأصليّة — أو `null` إن خلطَت الدفعةُ وسمَين أو جاءَ عنصرٌ بلا وسم. */
+function untag(
+  values: readonly string[],
+  parts: number,
+): { readonly index: number; readonly values: readonly string[] } | null {
+  let index: number | null = null;
+  const out: string[] = [];
+  for (const value of values) {
+    const at = value.indexOf(TAG_SEPARATOR);
+    if (at <= 0) return null;
+    const head = value.slice(0, at);
+    if (!/^\d+$/.test(head)) return null;
+    const n = Number(head);
+    if (n >= parts) return null;
+    if (index !== null && index !== n) return null;
+    index = n;
+    out.push(value.slice(at + 1));
+  }
+  return index === null ? null : { index, values: out };
+}
+
 export function combineErasureChatMediaPurge(
   parts: readonly ErasureChatMediaPurgeDeps[],
 ): ErasureChatMediaPurgeDeps {
-  // المعرّفُ ← المخزنُ الذي التقطَه في آخرِ دفعة؛ `remove` و`complete` يُوجَّهانِ به.
-  let lastBatch: { part: ErasureChatMediaPurgeDeps; ids: Set<string>; paths: Set<string> } | null =
-    null;
   return {
     claim: async (userId, limit) => {
-      for (const part of parts) {
+      for (const [index, part] of parts.entries()) {
         const items = await part.claim(userId, limit);
         if (items.length > 0) {
-          lastBatch = {
-            part,
-            ids: new Set(items.map((item) => item.id)),
-            paths: new Set(items.map((item) => item.objectPath)),
-          };
-          return items;
+          return items.map((item) => ({
+            id: tag(index, item.id),
+            objectPath: tag(index, item.objectPath),
+          }));
         }
       }
-      lastBatch = null;
       return [];
     },
     remove: async (paths) => {
-      const batch = lastBatch;
-      if (batch === null || !paths.every((path) => batch.paths.has(path))) {
-        return err("BATCH_MISMATCH");
-      }
-      return batch.part.remove(paths);
+      if (paths.length === 0) return ok(undefined);
+      const routed = untag(paths, parts.length);
+      if (routed === null) return err("BATCH_MISMATCH");
+      return (parts[routed.index] as ErasureChatMediaPurgeDeps).remove(routed.values);
     },
     complete: async (userId, ids) => {
-      const batch = lastBatch;
-      if (batch === null || !ids.every((id) => batch.ids.has(id))) return;
-      await batch.part.complete(userId, ids);
+      if (ids.length === 0) return;
+      const routed = untag(ids, parts.length);
+      if (routed === null) throw new Error("BATCH_MISMATCH");
+      await (parts[routed.index] as ErasureChatMediaPurgeDeps).complete(userId, routed.values);
     },
   };
 }
