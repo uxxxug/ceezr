@@ -36,6 +36,7 @@ import {
 } from "../../packages/infrastructure/messaging/order-chat-store.ts";
 import { HttpChatMediaObjectStore } from "../../packages/infrastructure/storage/chat-media-object-store.ts";
 import { err, ok } from "../../packages/shared/result/index.ts";
+import { mp4, oggOpus, webm } from "../helpers/synthetic-media.ts";
 import {
   type ActiveCityHandle,
   ensureActiveCity,
@@ -635,6 +636,81 @@ describeIf("WR-34 — وسائطُ المحادثةِ: المسارُ الكام
     ).toBe(415);
     expect(await attachmentRows(orderId)).toHaveLength(0);
     expect(objectsOf(orderId)).toHaveLength(0);
+  });
+
+  it("WR-74: المدّةُ من المحتوى عبرَ مسارِ الرفع — التصريحُ لا يُثبِتُ شيئاً، وما لا يُقاسُ أو يتجاوزُ الحدَّ يُرفَضُ بلا سجلٍّ ولا كائن", async () => {
+    await clearOrders();
+    const orderId = await seedOrder();
+    const sec = (n: number) => Array.from({ length: n }, () => ({ samples: 1, duration: 1000 }));
+    const rejected: ReadonlyArray<readonly [string, "voice" | "video", Uint8Array, number]> = [
+      // حاويةٌ لا تعلنُ مدّةً + تصريحٌ مقبول — كانت تُقبَلُ بالتصريح.
+      ["mp4 unmeasurable", "video", mp4({ fragments: sec(5), durationIn: "none" }), 5_000],
+      ["mp4 fragmented 130s", "video", mp4({ fragments: sec(130) }), 60_000],
+      ["mp4 header lies", "video", mp4({ headerDuration: 20_000, stts: [[130, 1000]] }), 20_000],
+      [
+        "webm no Duration 132s",
+        "video",
+        webm({
+          clusters: Array.from({ length: 27 }, (_, i) => ({ at: i * 5000, blocks: [0, 2500] })),
+          defaultDurationMs: 40,
+        }),
+        60_000,
+      ],
+      [
+        "webm last frame unproven",
+        "video",
+        webm({ clusters: [{ at: 0, blocks: [0, 1000, 2000] }] }),
+        3_000,
+      ],
+      ["ogg forged granule", "voice", oggOpus({ packets: 6500, granule: 48_000 }), 60_000],
+      [
+        "webm voice 130s",
+        "voice",
+        webm({
+          trackType: 2,
+          clusters: Array.from({ length: 27 }, (_, i) => ({ at: i * 5000, blocks: [0] })),
+        }),
+        60_000,
+      ],
+      [
+        "m4a voice unmeasurable",
+        "voice",
+        mp4({ handler: "soun", fragments: [{ samples: 5, duration: 1000 }], durationIn: "none" }),
+        5_000,
+      ],
+    ];
+    for (const [name, kind, bytes, declared] of rejected) {
+      const got = await upload(RIDER_TG, orderId, kind, bytes, { durationMs: declared });
+      expect({ name, status: got.status, error: got.body.error }).toEqual({
+        name,
+        status: 422,
+        error: "MEDIA_DURATION_INVALID",
+      });
+    }
+    expect(await attachmentRows(orderId)).toHaveLength(0);
+    expect(objectsOf(orderId)).toHaveLength(0);
+    const [messages] = await sql<{ n: number }[]>`
+      select count(*)::int as n from order_messages where order_id = ${orderId}
+    `;
+    expect(messages?.n).toBe(0);
+
+    // المقبولُ يُخزَّنُ بمدّتِه المُقاسة، لا بالمصرَّح بها.
+    const okVideo = await upload(RIDER_TG, orderId, "video", mp4({ fragments: sec(60) }), {
+      durationMs: 2_000,
+    });
+    expect(okVideo.status).toBe(201);
+    const okVoice = await upload(DRIVER_TG, orderId, "voice", oggOpus({ packets: 500 }), {
+      durationMs: 119_000,
+    });
+    expect(okVoice.status).toBe(201);
+    const durations = await sql<{ kind: string; duration_ms: number }[]>`
+      select kind::text as kind, duration_ms from order_chat_attachments
+      where order_id = ${orderId} order by kind
+    `;
+    expect([...durations]).toEqual([
+      { kind: "video", duration_ms: 60_000 },
+      { kind: "voice", duration_ms: 10_000 },
+    ]);
   });
 
   it("الحصّة: 30 وسيطاً لكلِّ مرسِلٍ في الطلب ثمَّ 429", async () => {
