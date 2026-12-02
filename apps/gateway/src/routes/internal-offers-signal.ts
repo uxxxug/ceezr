@@ -47,6 +47,8 @@ export interface InternalOffersSignalDependencies {
     readonly publish: (signal: { readonly orderId: string; readonly lastSeq: number }) => void;
     /** `WR-52` — حدثُ مكالمةٍ من نسخةٍ أخرى (`call` في الجسم). */
     readonly publishCall?: (event: OrderCallEvent) => void;
+    /** `WR-75` — تغيّرُ بطاقاتِ غرفةٍ مباشرةٍ من نسخةٍ أخرى (`cards: true` في الجسم). */
+    readonly publishCards?: (orderId: string) => void;
   };
 }
 
@@ -132,6 +134,12 @@ export function createInternalOffersSignalRoutes(deps: InternalOffersSignalDepen
       const lastSeq = body?.last_seq;
       if (typeof orderId !== "string" || !UUID_RE.test(orderId)) {
         return c.json({ ok: false, error: "ORDER_ID_INVALID" }, 422);
+      }
+      // `WR-75` — تغيّرُ بطاقاتِ غرفةٍ مباشرة: لا حمولة، والحكمُ لكلِّ مقبسٍ في القناة.
+      if (body?.cards === true) {
+        if (isOwnEcho(body)) return c.json({ ok: true, emitted: false });
+        chat.publishCards?.(orderId);
+        return c.json({ ok: true, emitted: chat.publishCards !== undefined });
       }
       // `WR-52` — حدثُ مكالمةٍ بدلَ إشارةِ رسالة.
       if (body?.call !== undefined) {

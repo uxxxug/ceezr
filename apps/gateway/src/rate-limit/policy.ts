@@ -1063,6 +1063,26 @@ export const ROUTE_POLICIES: readonly RoutePolicy[] = [
     exemption: null,
   },
 
+  // `WR-75` (ADR 0337): البطاقاتُ التنفيذيّةُ في الغرفةِ المباشرة — حصّةُ المحادثةِ المباشرةِ القائمةُ نفسُها
+  // (`limits: []` كأخواتِها)، بلا حدِّ عنوانٍ جديد؛ والرايةُ `DIRECT_CHAT_CARDS` مطفأةٌ ⇒ `404`.
+  {
+    method: "GET",
+    path: "/v1/direct/:orderId/cards",
+    file: "apps/gateway/src/routes/direct-chat.ts",
+    exposure: "مُصادَقٌ بجلسةٍ",
+    limits: [],
+    exemption: null,
+  },
+
+  {
+    method: "POST",
+    path: "/v1/direct/:orderId/cards/actions",
+    file: "apps/gateway/src/routes/direct-chat.ts",
+    exposure: "مُصادَقٌ بجلسةٍ",
+    limits: [],
+    exemption: null,
+  },
+
   {
     method: "GET",
     path: "/v1/direct/:orderId/chat",
@@ -2465,8 +2485,11 @@ export const ROUTE_POLICIES: readonly RoutePolicy[] = [
  * 205 → 207 و26 → 28 في 2026-12-01 (WR-66، ADR 0328): `GET /v1/network/mobility` و
  *   `POST /v1/network/mobility/commands` — رحلاتُ الدائرةِ المتكرّرة، مُصادَقانِ بجلسةٍ ومحدودانِ
  *   بالمستخدم، وحصصُ التوابعِ والجداولِ والركّابِ والمشاهدينَ في القاعدة.
+ * 207 → 209 في 2026-12-09 (WR-75، ADR 0337): `GET /v1/direct/:orderId/cards` و
+ *   `POST /v1/direct/:orderId/cards/actions` — البطاقاتُ التنفيذيّةُ في الغرفةِ المباشرة، مُصادَقانِ بجلسةٍ
+ *   وبحصّةِ المحادثةِ المباشرةِ القائمة، ومطفأانِ (`404`) ما لم تُفعَّل `DIRECT_CHAT_CARDS`.
  */
-export const ROUTE_POLICY_COUNT = 207;
+export const ROUTE_POLICY_COUNT = 209;
 export const LIMITED_ROUTE_COUNT = 28;
 /** 4 → 5 في 2026-10-18 (ADR 0287): `/internal/realtime/rider-trip-signal` بسرٍّ مشتركٍ كأختِه.
  *  5 → 6 في 2026-10-30: `/internal/realtime/chat-signal` بسرٍّ مشتركٍ كأختَيه. */
