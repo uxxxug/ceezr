@@ -571,7 +571,7 @@ describeIf("WR-73 — وسائطُ المحادثةِ المباشرة على ق
     expect(objectsOf(thread)).toHaveLength(0);
   });
 
-  it("المدّةُ من المحتوى لا من التصريح: MP4 مجزّأٌ وWebM بلا Duration فوقَ 30 ث، والعميلُ يصرّحُ بـ30 ث ⇒ 422 بلا أثر", async () => {
+  it("المدّةُ من المحتوى لا من التصريح: MP4 مجزّأٌ وWebM بلا Duration فوقَ 30 ث، وWebM آخرُ إطارِه بلا نهايةٍ مُثبَتة، والعميلُ يصرّحُ بـ30 ث ⇒ 422 بلا أثر", async () => {
     await reset();
     const thread = await startedThread();
     const fragmented = mp4({
@@ -579,11 +579,21 @@ describeIf("WR-73 — وسائطُ المحادثةِ المباشرة على ق
     });
     const noDuration = webm({
       clusters: Array.from({ length: 9 }, (_, i) => ({ at: i * 5000, blocks: [0, 2500] })),
+      defaultDurationMs: 40,
+    });
+    // آخرُ إطارٍ يبدأُ عندَ 29.9 ث بلا `BlockDuration` ولا `DefaultDuration`: نهايتُه غيرُ مُثبَتة.
+    const lastFrameUnproven = webm({
+      clusters: [
+        { at: 0, blocks: [0, 10_000, 20_000] },
+        { at: 29_000, blocks: [0, 900] },
+      ],
+      declaredDurationMs: 29_950,
     });
     const unmeasurable = mp4({ fragments: [{ samples: 5, duration: 1000 }], durationIn: "none" });
     for (const [bytes, contentType] of [
       [fragmented, "video/mp4"],
       [noDuration, "video/webm"],
+      [lastFrameUnproven, "video/webm"],
       [unmeasurable, "video/mp4"],
     ] as const) {
       const r = await upload("reem", thread, "video", bytes, { durationMs: 30_000, contentType });

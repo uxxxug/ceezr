@@ -5,9 +5,10 @@
  *   - MP4/MOV: `mvhd` و`mdhd` و`elst` و`mehd`، ومجموعُ `stts` (+ أكبرُ `ctts`) لكلِّ مسار، ومجموعُ
  *     مدَدِ العيّناتِ في كلِّ `moof/traf/trun` (الصيغةُ المجزّأة) بقيمِها الافتراضيّةِ من `tfhd`/`trex`
  *     وبدايتِها من `tfdt`.
- *   - WebM/Matroska: `Info/Duration` إن وُجِدَت، وطابعُ كلِّ كتلةٍ (`Cluster/Timecode` + الإزاحةُ
- *     النسبيّةُ في `SimpleBlock`/`Block`) مع `BlockDuration` أو `DefaultDuration` — يشملُ العناقيدَ
- *     مجهولةَ الحجمِ التي يكتبُها `MediaRecorder`.
+ *   - WebM/Matroska: `Info/Duration` إن وُجِدَت، ونهايةُ كلِّ كتلةٍ = طابعُها (`Cluster/Timecode` +
+ *     الإزاحةُ النسبيّة) + مدّتُها **المُثبَتة** (`BlockDuration` أو `DefaultDuration` أو عيّناتُ حزمةِ
+ *     Opus) — يشملُ العناقيدَ مجهولةَ الحجمِ التي يكتبُها `MediaRecorder`. آخرُ إطارٍ في أيِّ مسارٍ
+ *     بلا نهايةٍ مُثبَتة ⇒ `null` (لا يُعَدُّ طابعُ بدايتِه نهايةً للملفّ).
  *   - Ogg/Opus: مجموعُ مدَدِ الحِزَمِ من بايتِ TOC، وأكبرُ `granule_position`، مطروحًا منهما `pre-skip`.
  * الإغلاقُ عندَ الشكّ: أيُّ بنيةٍ زمنيّةٍ مشوَّهةٍ أو ناقصةٍ أو غيرِ مدعومةٍ ⇒ `null`، والمستدعي يرفضُ
  *   الملفَّ بـ`duration`. لا يُرجِعُ هذا الملفُّ مدّةً «مجهولةً» أبدًا.
@@ -301,6 +302,7 @@ const BLOCK = 0xa1;
 const BLOCK_DURATION = 0x9b;
 const DURATION = 0x4489;
 const TIMECODE_SCALE = 0x2ad7b1;
+const CODEC_ID = 0x86;
 /** معرّفاتُ المستوى الأوّلِ داخلَ `Segment` — تُنهي العنقودَ مجهولَ الحجم. */
 const LEVEL1 = new Set([
   0x114d9b74,
@@ -365,18 +367,38 @@ function floatOf(b: Uint8Array, from: number, to: number): number {
   return fail();
 }
 
+/**
+ * نهايةُ كلِّ إطارٍ يجبُ أن تكونَ **مُثبَتة**، لا مُفترَضةً صفرًا: طابعُ البدايةِ وحدَه لا يُثبِتُ أين
+ * ينتهي الإطار. مصادرُ النهايةِ المقبولة، بهذا الترتيب:
+ *   ١. `BlockDuration` (> 0) في `BlockGroup`.
+ *   ٢. `DefaultDuration` (> 0) للمسار × عددِ الإطاراتِ في الكتلة.
+ *   ٣. مسارُ `A_OPUS` بكتلةٍ غيرِ مُرصوصة (بلا lacing): عددُ العيّناتِ من بايتِ TOC في الحزمةِ نفسِها.
+ * وما عدا ذلك «غيرُ مُثبَت»:
+ *   - في مسارِ الصوت: يُرفَضُ الملفُّ مهما كان موضعُ الكتلة — الإطارُ الصوتيُّ يحملُ مدّتَه في
+ *     محتواه، ولا يحدُّه طابعُ الكتلةِ التالية.
+ *   - في مسارِ الفيديو: الإطارُ يُعرَضُ حتى الإطارِ التالي في مساره، فلا يُعتَدُّ بنهايتِه إلّا إن
+ *     كان **آخرَ** إطارٍ في المسار — وعندئذٍ يُرفَضُ الملفّ (`null`)، فلا تُقبَلُ مدّةٌ تنتهي عندَ
+ *     بدايةِ آخرِ إطار. وكتلةُ فيديو مُرصوصةٌ بلا مدّةٍ تُرفَضُ كذلك.
+ * والإغلاقُ عندَ الشكّ: مسارٌ غيرُ الصوتِ والفيديو، أو كتلةٌ لمسارٍ غيرِ مُعلَن، أو `Segment` متداخل،
+ * أو بايتاتٌ بعدَ نهايةِ `Segment` المعلومة ⇒ `null`.
+ */
 function measureWebm(b: Uint8Array): number | null {
   const header = element(b, 0, b.length);
   if (header.id !== 0x1a45dfa3 || header.end === null) return null;
   const segment = element(b, header.end, b.length);
   if (segment.id !== SEGMENT) return null;
+  if (segment.end !== null && segment.end !== b.length) return null;
   const segEnd = segment.end ?? b.length;
 
   let scale = 1_000_000;
   let declaredDuration: number | null = null;
-  const defaults = new Map<number, number>();
-  const mediaTracks = new Set<number>();
-  let maxEndTicksNs = -1;
+  const tracks = new Map<
+    number,
+    { readonly type: number; readonly codec: string; readonly def: number }
+  >();
+  /** لكلِّ مسار: أكبرُ بدايةٍ رآها، وهل نهايةُ كلِّ كتلةٍ بتلك البدايةِ مُثبَتة. */
+  const last = new Map<number, { startNs: number; proven: boolean }>();
+  let maxEndNs = -1;
   let blocks = 0;
 
   const block = (
@@ -386,29 +408,41 @@ function measureWebm(b: Uint8Array): number | null {
     durationTicks: number | null,
   ) => {
     if (cluster === null) fail();
-    const track = vint(b, from, false);
-    const p = from + track.length;
+    const trackNo = vint(b, from, false);
+    const track = tracks.get(trackNo.value);
+    if (track === undefined) fail();
+    const t = track as { readonly type: number; readonly codec: string; readonly def: number };
+    const p = from + trackNo.length;
     if (p + 3 > to) fail();
     const rel = (u16be(b, p) << 16) >> 16;
     const flags = b[p + 2] as number;
+    const laced = (flags & 0x06) !== 0;
     let frames = 1;
-    if (flags & 0x06) {
+    if (laced) {
       if (p + 4 > to) fail();
       frames = (b[p + 3] as number) + 1;
     }
     const startNs = ((cluster as number) + rel) * scale;
-    let endNs = startNs;
-    if (durationTicks !== null) endNs += durationTicks * scale;
-    else endNs += frames * (defaults.get(track.value) ?? 0);
-    if (mediaTracks.has(track.value)) {
-      blocks++;
-      maxEndTicksNs = Math.max(maxEndTicksNs, endNs);
+    let lengthNs: number | null = null;
+    if (durationTicks !== null && durationTicks > 0) lengthNs = durationTicks * scale;
+    else if (t.def > 0) lengthNs = frames * t.def;
+    else if (t.codec === "A_OPUS" && !laced) {
+      const samples = opusPacketSamples(b.subarray(p + 3, to));
+      if (samples > 0) lengthNs = (samples * 1_000_000_000) / 48_000;
     }
+    if (lengthNs === null && (t.type === 2 || laced)) fail();
+    blocks++;
+    const proven = lengthNs !== null;
+    maxEndNs = Math.max(maxEndNs, startNs + (lengthNs ?? 0));
+    const seen = last.get(trackNo.value);
+    if (seen === undefined || startNs > seen.startNs) last.set(trackNo.value, { startNs, proven });
+    else if (startNs === seen.startNs) seen.proven = seen.proven && proven;
   };
 
   let at = segment.data;
   while (at < segEnd) {
     const el = element(b, at, segEnd);
+    if (el.id === SEGMENT || el.id === 0x1a45dfa3) return null;
     if (el.id === INFO || el.id === TRACKS) {
       if (el.end === null) return null;
     }
@@ -433,7 +467,8 @@ function measureWebm(b: Uint8Array): number | null {
         if (entry.id === TRACK_ENTRY) {
           let number = -1;
           let type = -1;
-          let def: number | null = null;
+          let def = 0;
+          let codec = "";
           let q = entry.data;
           while (q < entry.end) {
             const c = element(b, q, entry.end);
@@ -441,11 +476,12 @@ function measureWebm(b: Uint8Array): number | null {
             if (c.id === TRACK_NUMBER) number = uintOf(b, c.data, c.end);
             if (c.id === TRACK_TYPE) type = uintOf(b, c.data, c.end);
             if (c.id === DEFAULT_DURATION) def = uintOf(b, c.data, c.end);
+            if (c.id === CODEC_ID) codec = ascii(b, c.data, c.end - c.data).replace(/\0+$/, "");
             q = c.end;
           }
-          if (number < 1) return null;
-          if (type === 1 || type === 2) mediaTracks.add(number);
-          if (def !== null) defaults.set(number, def);
+          if (number < 1 || tracks.has(number)) return null;
+          if (type !== 1 && type !== 2) return null;
+          tracks.set(number, { type, codec, def });
         }
         p = entry.end;
       }
@@ -470,7 +506,10 @@ function measureWebm(b: Uint8Array): number | null {
           while (q < c.end) {
             const g = element(b, q, c.end);
             if (g.end === null) return null;
-            if (g.id === BLOCK) blockAt = g;
+            if (g.id === BLOCK) {
+              if (blockAt !== null) return null;
+              blockAt = g;
+            }
             if (g.id === BLOCK_DURATION) duration = uintOf(b, g.data, g.end);
             q = g.end;
           }
@@ -486,8 +525,9 @@ function measureWebm(b: Uint8Array): number | null {
     at = el.end;
   }
 
-  if (blocks === 0 || maxEndTicksNs <= 0) return null;
-  const measured = maxEndTicksNs / 1_000_000;
+  if (blocks === 0 || maxEndNs <= 0) return null;
+  for (const tail of last.values()) if (!tail.proven) return null;
+  const measured = maxEndNs / 1_000_000;
   const declared = declaredDuration === null ? 0 : (declaredDuration * scale) / 1_000_000;
   if (!Number.isFinite(declared)) return null;
   return Math.max(measured, declared);
