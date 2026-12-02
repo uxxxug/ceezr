@@ -15,8 +15,10 @@
  *      وعناصرُ EBML/WebM، وصفحاتُ Ogg) — ملفٌّ يبدأُ بالبصمةِ ثمّ لا يُقرأُ يُرفَض.
  *   ٣. الصورةُ تُكتَبُ من جديدٍ بقائمةِ سماحٍ: ما يلزمُ لفكِّها ولونِها فقط. EXIF (وفيه
  *      GPS وطرازُ الجهاز) وXMP والتعليقاتُ والنصوصُ والصورُ المضمَّنةُ بعدَ النهايةِ تسقط.
- *   ٤. الصوتُ: مسارٌ صوتيٌّ واحدٌ على الأقلّ ولا مسارَ مرئيّ، والمدّةُ من الحاوية حين
- *      تُعلِنُها (MP4 · Ogg · WebM إن وُجدَ عنصرُ المدّة) وإلّا فالمصرَّحُ بها محدودةً.
+ *   ٤. الصوتُ: مسارٌ صوتيٌّ واحدٌ على الأقلّ ولا مسارَ مرئيّ. **المدّةُ (صوتًا وفيديو) تُقاسُ من
+ *      محتوى الملفّ على الخادم** (`measureMediaDurationMs` — أكبرُ الأدلّةِ الزمنيّة، ويشملُ MP4
+ *      المجزّأ وWebM بلا `Duration` وOgg من الحِزَم) — `WR-74` (ADR 0336). **تصريحُ العميلِ يُتجاهَل**،
+ *      وما لا يُقاسُ يُرفَضُ `duration`؛ والحدودُ كما كانت (0.3–120 ث وهامشُ 2 ث للحاوية).
  *
  * ## ما لا يفعلُه
  *   - لا يفكُّ ترميزَ البكسلات (لا مكتبةَ صورٍ في البوّابة): الأبعادُ من الترويسة،
@@ -24,6 +26,8 @@
  *   - لا يُعيدُ كتابةَ حاويةِ الصوت: تغييرُ حجمِ `moov` يُزيحُ إزاحاتِ `mdat` فيُتلفُ
  *     الملف. ومسجّلاتُ المتصفّحِ لا تكتبُ موقعاً في الصوت؛ والقيدُ المتبقّي موثَّقٌ.
  */
+
+import { measureMediaDurationMs } from "./media-timing.ts";
 
 export type ChatMediaKind = "image" | "voice" | "video";
 
@@ -99,8 +103,8 @@ export interface InspectedVoice {
   readonly kind: "voice";
   readonly mime: ChatVoiceMime;
   readonly durationMs: number;
-  /** هل جاءت المدّةُ من الحاويةِ نفسِها أم من تصريحِ العميل (المحدود)؟ */
-  readonly durationSource: "container" | "declared";
+  /** `WR-74`: المدّةُ مُقاسةٌ من محتوى الملفِّ دائمًا — لا مصدرَ آخر. */
+  readonly durationSource: "container";
   readonly bytes: Uint8Array;
 }
 
@@ -109,7 +113,7 @@ export interface InspectedVideo {
   readonly kind: "video";
   readonly mime: ChatVideoMime;
   readonly durationMs: number;
-  readonly durationSource: "container" | "declared";
+  readonly durationSource: "container";
   /** البايتاتُ بعدَ تعطيلِ صناديقِ الوصف (`udta`/`meta`/`uuid` ⇐ `free`) — بالطولِ نفسِه. */
   readonly bytes: Uint8Array;
   /** كم بايتاً من الوصفِ عُطِّل (للاختبارِ والدليل). */
@@ -810,7 +814,6 @@ function inspectVideo(input: {
   }
   // نسخةٌ تُعدَّلُ — البايتاتُ الأصليّةُ لا تُمَسّ.
   const bytes = input.bytes.slice();
-  let durationMs: number | null = null;
   let strippedBytes = 0;
   if (mime === "video/webm") {
     const facts: WebmFacts = {
@@ -822,58 +825,45 @@ function inspectVideo(input: {
     if (!walkEbml(bytes, 0, bytes.length, facts, 0)) return reject("malformed");
     if (facts.docType !== "webm" && facts.docType !== "matroska") return reject("malformed");
     if (!facts.trackTypes.includes(1)) return reject("not_video");
-    durationMs =
-      facts.duration !== null && Number.isFinite(facts.duration) && facts.duration > 0
-        ? Math.round((facts.duration * facts.timecodeScale) / 1_000_000)
-        : null;
     strippedBytes = blankWebmTags(bytes);
   } else {
     const facts: Mp4Facts = { handlers: [], durationMs: null };
     if (!walkMp4(bytes, 0, bytes.length, facts, 0)) return reject("malformed");
     if (!facts.handlers.includes("vide")) return reject("not_video");
-    durationMs = facts.durationMs;
     strippedBytes = blankMp4Metadata(bytes, 0, bytes.length, 0);
   }
+  // `WR-74`: الحاويةُ أعلاه تُثبِتُ النوعَ والبنية؛ والمدّةُ تُقاسُ من المحتوى كلِّه — رقمُ الرأسِ
+  // دليلٌ واحدٌ من الأدلّة، وتصريحُ العميلِ لا يدخلُ الحكم. ما لا يُقاسُ ⇒ `duration`.
+  const measured = measuredDurationMs(input.bytes);
+  if (measured === null) return reject("duration");
   const { videoMinMs, videoMaxMs, voiceContainerSlackMs } = CHAT_MEDIA_LIMITS;
-  if (durationMs !== null) {
-    if (durationMs > videoMaxMs + voiceContainerSlackMs) return reject("duration");
-    const clamped = Math.min(videoMaxMs, Math.max(videoMinMs, durationMs));
-    return {
-      ok: true,
-      kind: "video",
-      mime,
-      durationMs: clamped,
-      durationSource: "container",
-      bytes,
-      strippedBytes,
-    };
-  }
-  const declared = input.declaredDurationMs ?? null;
-  if (
-    declared === null ||
-    !Number.isInteger(declared) ||
-    declared < videoMinMs ||
-    declared > videoMaxMs
-  ) {
-    return reject("duration");
-  }
+  if (measured > videoMaxMs + voiceContainerSlackMs) return reject("duration");
   return {
     ok: true,
     kind: "video",
     mime,
-    durationMs: declared,
-    durationSource: "declared",
+    durationMs: Math.min(videoMaxMs, Math.max(videoMinMs, measured)),
+    durationSource: "container",
     bytes,
     strippedBytes,
   };
 }
 
+/**
+ * `WR-74` (ADR 0336): المدّةُ من محتوى الملفّ — مقرَّبةً إلى الأعلى (الكسرُ لا يُدخِلُ ملفًّا فوقَ
+ * الحدّ). `null` ⇒ غيرُ قابلةٍ للقياس.
+ */
+function measuredDurationMs(bytes: Uint8Array): number | null {
+  const raw = measureMediaDurationMs(bytes);
+  return raw === null || !Number.isFinite(raw) ? null : Math.ceil(raw);
+}
+
 // ── الواجهةُ العامّة ────────────────────────────────────────────────────────────
 
 /**
- * الحكمُ الواحد: النوعُ المطلوبُ (`image` أو `voice`) يُصرِّحُ به العميل، وكلُّ ما سواه
- * من البايتات. `declaredDurationMs` لا يُقبَلُ إلّا داخلَ الحدود، وتغلبُه مدّةُ الحاويةِ
- * إن وُجدَت.
+ * الحكمُ الواحد: النوعُ المطلوبُ (`image` أو `voice` أو `video`) يُصرِّحُ به العميل، وكلُّ ما
+ * سواه من البايتات. `WR-74` (ADR 0336): `declaredDurationMs` **لا يُستعمَلُ في الحكم** — يُقبَلُ
+ * للتوافقِ معَ المسارِ المشتركِ فقط؛ المدّةُ تُقاسُ من المحتوى وما لا يُقاسُ يُرفَض.
  */
 export function inspectChatMedia(input: {
   readonly kind: ChatMediaKind;
@@ -900,33 +890,15 @@ export function inspectChatMedia(input: {
         : inspectOgg(bytes);
   if (!container.ok) return container;
 
-  const declared = input.declaredDurationMs ?? null;
-  const declaredOk =
-    declared !== null &&
-    Number.isInteger(declared) &&
-    declared >= CHAT_MEDIA_LIMITS.voiceMinMs &&
-    declared <= CHAT_MEDIA_LIMITS.voiceMaxMs;
-
-  if (container.durationMs !== null) {
-    if (
-      container.durationMs >
-      CHAT_MEDIA_LIMITS.voiceMaxMs + CHAT_MEDIA_LIMITS.voiceContainerSlackMs
-    ) {
-      return reject("duration");
-    }
-    const clamped = Math.min(
-      CHAT_MEDIA_LIMITS.voiceMaxMs,
-      Math.max(CHAT_MEDIA_LIMITS.voiceMinMs, container.durationMs),
-    );
-    return {
-      ok: true,
-      kind: "voice",
-      mime,
-      durationMs: clamped,
-      durationSource: "container",
-      bytes,
-    };
+  // `WR-74`: الصوتُ كالفيديو — المدّةُ من المحتوى، وتصريحُ العميلِ يُتجاهَل، وما لا يُقاسُ يُرفَض.
+  const measured = measuredDurationMs(bytes);
+  if (measured === null) return reject("duration");
+  if (measured > CHAT_MEDIA_LIMITS.voiceMaxMs + CHAT_MEDIA_LIMITS.voiceContainerSlackMs) {
+    return reject("duration");
   }
-  if (!declaredOk) return reject("duration");
-  return { ok: true, kind: "voice", mime, durationMs: declared, durationSource: "declared", bytes };
+  const clamped = Math.min(
+    CHAT_MEDIA_LIMITS.voiceMaxMs,
+    Math.max(CHAT_MEDIA_LIMITS.voiceMinMs, measured),
+  );
+  return { ok: true, kind: "voice", mime, durationMs: clamped, durationSource: "container", bytes };
 }
