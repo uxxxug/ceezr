@@ -17,6 +17,7 @@ import { Glyph, IconChevron } from "../../../system/ui/icons.tsx";
 import type { DirectThreadView } from "../../chat/order-chat-client.ts";
 import { DirectThreadPanel } from "../../direct/DirectThreadPanel.tsx";
 import { type DirectClientItem, listDirectClients } from "../../direct/direct-api.ts";
+import { directCardsLabels } from "../../direct/direct-cards-labels.ts";
 import { byRecentActivity, clockText, initialOf } from "../../direct/direct-view.ts";
 import { driverChatLabels } from "../job/driver-chat-labels.ts";
 
@@ -24,6 +25,8 @@ export interface ClientsScreenProps {
   readonly language?: MiniAppLanguage;
   readonly threadId: string | null;
   readonly onSelect: (threadId: string) => void;
+  /** `WR-75` (ADR 0337) — «فتح الطلب» من بطاقةِ `move_order`: إلى الشاشةِ القائمةِ وحدَها. */
+  readonly onOpenOrder?: (orderId: string) => void;
   readonly openChat?: boolean;
   readonly list?: typeof listDirectClients;
 }
@@ -37,6 +40,7 @@ export function ClientsScreen({
   language = MINIAPP_DEFAULT_LANGUAGE,
   threadId,
   onSelect,
+  onOpenOrder,
   openChat = false,
   list = listDirectClients,
 }: ClientsScreenProps) {
@@ -128,6 +132,9 @@ export function ClientsScreen({
           ]}
           settingsTitle={t("driver.clients.settings.title")}
           settingFailed={t("driver.clients.settings.failed")}
+          cardsLabels={directCardsLabels(t, "driver.clients.cards")}
+          language={language}
+          {...(onOpenOrder === undefined ? {} : { onOpenOrder })}
           onState={(next, counterpart) => onState(threadId, next, counterpart)}
           initiallyOpen={openChat}
         />

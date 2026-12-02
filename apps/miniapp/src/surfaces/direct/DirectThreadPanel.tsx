@@ -18,7 +18,9 @@ import {
   directChatApi,
 } from "../chat/order-chat-client.ts";
 import { DirectSwitch } from "./DirectSwitch.tsx";
+import { type DirectCardsLabels, DirectThreadCards } from "./DirectThreadCards.tsx";
 import { type DirectSetting, setDirectSetting } from "./direct-api.ts";
+import type { CardsApi } from "./direct-cards-api.ts";
 import { initialOf } from "./direct-view.ts";
 
 export interface DirectSettingRow {
@@ -51,6 +53,11 @@ export interface DirectThreadPanelProps {
   readonly api?: ChatApi;
   readonly callApi?: CallApi;
   readonly save?: typeof setDirectSetting;
+  /** `WR-75` (ADR 0337) — البطاقاتُ التنفيذيّةُ أعلى الغرفة؛ غيابُ النصوصِ ⇒ لا بطاقات. */
+  readonly cardsLabels?: DirectCardsLabels;
+  readonly language?: string;
+  readonly onOpenOrder?: (orderId: string) => void;
+  readonly cardsApi?: CardsApi;
 }
 
 export function DirectThreadPanel({
@@ -73,7 +80,13 @@ export function DirectThreadPanel({
   api = directChatApi,
   callApi = directCallApi,
   save = setDirectSetting,
+  cardsLabels,
+  language = "ar",
+  onOpenOrder,
+  cardsApi,
 }: DirectThreadPanelProps) {
+  const [cardsKey, setCardsKey] = useState(0);
+  const bumpCards = useCallback(() => setCardsKey((key) => key + 1), []);
   const [busy, setBusy] = useState<DirectSetting | null>(null);
   const [failed, setFailed] = useState(false);
   // `WR-72` (ADR 0334) — غرفةٌ صارت «غيرَ موجودة»: تُعرَضُ كما تُعرَضُ غرفةٌ لم توجَد قطّ
@@ -146,6 +159,17 @@ export function DirectThreadPanel({
         </p>
       )}
 
+      {gone || cardsLabels === undefined ? null : (
+        <DirectThreadCards
+          threadId={threadId}
+          labels={cardsLabels}
+          language={language}
+          refreshKey={cardsKey}
+          {...(onOpenOrder === undefined ? {} : { onOpenOrder })}
+          {...(cardsApi === undefined ? {} : { api: cardsApi })}
+        />
+      )}
+
       <div className="dc__chat">
         <OrderChat
           orderId={threadId}
@@ -159,6 +183,7 @@ export function DirectThreadPanel({
           onSnapshot={onSnapshot}
           goneWhenNotFound
           onGone={markGone}
+          onCardsChanged={bumpCards}
         />
       </div>
 
