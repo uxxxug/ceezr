@@ -522,7 +522,11 @@ function chatApiAt(prefix: string): ChatApi {
 
 export const productionChatApi: ChatApi = chatApiAt("/v1/orders");
 
-/** `WR-55` — المحادثةُ المباشرة: نصٌّ وموقعٌ وردٌّ وحذف، بلا وسائط. */
+/**
+ * `WR-55` — المحادثةُ المباشرة: نصٌّ وموقعٌ وردٌّ وحذف. `WR-73` (ADR 0335): وصورٌ وصوتٌ وفيديو
+ * قصير — المساراتُ `/v1/direct/*` نفسُها بمخزنٍ ودلوٍ منفصلَين، والرابطُ يمرُّ بالبوّابةِ ويُعادُ
+ * تفويضُه عندَ كلِّ فتح. ظهورُ الأزرارِ يتبعُ `snapshot.media` من الخادم، لا هذا المنفذ.
+ */
 const directChatBase = chatApiAt("/v1/direct");
 export const directChatApi: ChatApi = {
   fetchAfter: directChatBase.fetchAfter,
@@ -530,6 +534,10 @@ export const directChatApi: ChatApi = {
   markRead: directChatBase.markRead,
   ...(directChatBase.fetchTail === undefined ? {} : { fetchTail: directChatBase.fetchTail }),
   ...(directChatBase.fetchBefore === undefined ? {} : { fetchBefore: directChatBase.fetchBefore }),
+  ...(directChatBase.uploadMedia === undefined ? {} : { uploadMedia: directChatBase.uploadMedia }),
+  ...(directChatBase.attachmentUrl === undefined
+    ? {}
+    : { attachmentUrl: directChatBase.attachmentUrl }),
   ...(directChatBase.deleteMessage === undefined
     ? {}
     : { deleteMessage: directChatBase.deleteMessage }),

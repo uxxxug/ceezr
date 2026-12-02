@@ -443,8 +443,13 @@ describeIf("WR-72 — المحادثةُ المباشرةُ تخضعُ للحظ�
     });
     expect(await D.setting("fahd", thread, "accept_offline", true)).toMatchObject({ ok: true });
     expect(await D.post("reem", thread, "هل أنت متاح؟")).toMatchObject({ ok: true });
-    // لا وسائطَ، والغريبُ لا يقرأ.
+    // `WR-73` (ADR 0335): الوسيطُ صارَ نوعًا مقبولًا، لكن لا رسالةَ وسيطٍ بلا مرفقٍ محجوزٍ للمرسِلِ نفسِه؛
+    // و«مستندٌ» ليسَ نوعًا أصلًا. والغريبُ لا يقرأ.
     expect(await D.kind("reem", thread, "image")).toEqual({
+      ok: false,
+      error: "ATTACHMENT_INVALID",
+    });
+    expect(await D.kind("reem", thread, "document")).toEqual({
       ok: false,
       error: "MESSAGE_KIND_INVALID",
     });

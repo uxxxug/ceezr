@@ -1093,7 +1093,9 @@ describe("السجلُّ الحقيقيُّ — أرقامٌ مقيسةٌ مُث
     // ملفُّ `wr-72-direct-chat-block.test.ts`.
     // زيادةٌ (WR-72 · بثُّ الغرفةِ المباشرةِ عبرَ تعدُّدِ النسخ · 2026-12-01): 243 —
     // ملفُّ `wr-72-direct-chat-multi-instance.test.ts`.
-    expect(SKIP_REGISTRY).toHaveLength(243);
+    // زيادةٌ (WR-73 · وسائطُ المحادثةِ المباشرة · 2026-12-02 · حزمةُ `wr-73-direct-chat-media-20261202`): 244 —
+    //   `tests/integration/wr-73-direct-chat-media.test.ts`.
+    expect(SKIP_REGISTRY).toHaveLength(244);
     // زيادةٌ (WR-39 · المحوُ الفوريُّ للوسائطِ · 2026-11-04): 227 —
     // `wr-39-erasure-media-purge.test.ts` (ستُّ حالاتٍ على PostgreSQL حقيقيٍّ
     // في وظيفةِ التكاملِ).
@@ -1141,7 +1143,8 @@ describe("السجلُّ الحقيقيُّ — أرقامٌ مقيسةٌ مُث
     // زيادةٌ (WR-71 · 2026-12-01): 1957 — حالاتُ `wr-71-capability-bridge.test.ts` السبع.
     // زيادةٌ (WR-72 · 2026-12-01): 1965 — حالاتُ `wr-72-direct-chat-block.test.ts` الثماني.
     // زيادةٌ (WR-72 · 2026-12-01): 1970 — حالاتُ `wr-72-direct-chat-multi-instance.test.ts` الخمس.
-    expect(SKIP_REGISTRY.reduce((sum, entry) => sum + entry.skipped, 0)).toBe(1970);
+    // زيادةٌ (WR-73 · 2026-12-02): 1984 — حالاتُ `wr-73-direct-chat-media.test.ts` الأربعَ عشرة.
+    expect(SKIP_REGISTRY.reduce((sum, entry) => sum + entry.skipped, 0)).toBe(1984);
     // زيادةٌ (WR-42 · التدخّلُ الإداريُّ · 2026-11-04): 1834 — حالاتُ
     // `wr-42-admin-order-intervention.test.ts` الثماني، ثمَّ 1836 بعدَ ملاحظتَي
     // المراجعةِ: حالتا `NULL` و`scheduled`.

@@ -43,9 +43,13 @@ if [ "$(docker inspect -f '{{.State.Running}}' "$STORAGE_CONTAINER" 2>/dev/null)
   # من أيِّ نسخةٍ احتياطيّة.
   CHAT_MEDIA_BUCKET=${ORDER_CHAT_MEDIA_BUCKET:-order-chat-media}
   case "$CHAT_MEDIA_BUCKET" in *[!a-z0-9._-]*|'') CHAT_MEDIA_BUCKET=order-chat-media;; esac
-  docker exec "$STORAGE_CONTAINER" tar -C /var/lib/storage -cf - --exclude="./$CHAT_MEDIA_BUCKET" . > "$SF.part"
+  # WR-73 (ADR 0335): ودلوُّ وسائطِ المحادثةِ المباشرةِ كذلك — 30 يومًا من الرفعِ ثمَّ حذفٌ فعليّ،
+  # فلا نسخةَ إضافيّةً تُعيدُ ما حُذِف.
+  DIRECT_MEDIA_BUCKET=${DIRECT_CHAT_MEDIA_BUCKET:-direct-chat-media}
+  case "$DIRECT_MEDIA_BUCKET" in *[!a-z0-9._-]*|'') DIRECT_MEDIA_BUCKET=direct-chat-media;; esac
+  docker exec "$STORAGE_CONTAINER" tar -C /var/lib/storage -cf - --exclude="./$CHAT_MEDIA_BUCKET" --exclude="./$DIRECT_MEDIA_BUCKET" . > "$SF.part"
   tar -tf "$SF.part" > /dev/null
-  docker exec "$STORAGE_CONTAINER" sh -c "cd /var/lib/storage && find . -type f ! -path './$CHAT_MEDIA_BUCKET/*' -exec sha256sum {} + | sort -k2" > "$SM"
+  docker exec "$STORAGE_CONTAINER" sh -c "cd /var/lib/storage && find . -type f ! -path './$CHAT_MEDIA_BUCKET/*' ! -path './$DIRECT_MEDIA_BUCKET/*' -exec sha256sum {} + | sort -k2" > "$SM"
   mv "$SF.part" "$SF"; (cd "$D" && sha256sum "${SF##*/}") > "$SF.sha256"
   storage_note="storage_files=$(wc -l < "$SM") storage_tar=$(stat -c %s "$SF")"
 fi

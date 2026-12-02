@@ -278,6 +278,14 @@ export const OBJECT_ROUTE_EXEMPTIONS: readonly ObjectRouteExemption[] = [
       "صفحةُ التتبُّعِ نظيرُ نداءِ الموقعِ: الرمزُ هوَ التفويضُ، ولا جلسةَ لمَن يفتحُ الرابطَ أصلاً، فردُّ الشكلِ الخاطئِ ورَدُّ المعدومِ واحدٌ.",
   },
   {
+    file: "apps/gateway/src/routes/direct-chat.ts",
+    method: "get",
+    template: "/v1/direct/media/:token",
+    kind: "unguessable-token",
+    reason:
+      "WR-73 (ADR 0335): وسمُ `<img>`/`<audio>`/`<video>` لا يحملُ ترويسةَ جلسة، فالرمزُ هوَ التفويض: يُصدَرُ بعدَ تفويضِ الجلسةِ في `GET …/chat/attachments/:attachmentId`، موقَّعٌ HMAC ومقيَّدٌ بالقارئِ والملفِّ ومدّةٍ ≤ 5 دقائق؛ ثمَّ يُعادُ التفويضُ من القاعدةِ عندَ كلِّ فتحٍ بقارئِ الرمز (`authorize_direct_chat_attachment_read`: العضويّةُ والحجبُ والانتهاءُ والحذف)، والرفضُ واحدٌ للتزويرِ والانتهاءِ والمنع.",
+  },
+  {
     file: "apps/gateway/src/routes/telegram-webhook.ts",
     method: "post",
     template: "/webhook/telegram/:bot",

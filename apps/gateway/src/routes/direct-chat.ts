@@ -8,7 +8,12 @@
  * - `POST /v1/direct/:orderId/settings` — إعدادُ العلاقة (لكلِّ طرفٍ إعداداتُه).
  * - الرسائلُ والمكالمةُ على `/v1/direct/:orderId/…` بمعالجاتِ محادثةِ الطلبِ نفسِها
  *   (`orderChatHandlers`) ومخزنٍ آخر. المعرِّفُ معرِّفُ العلاقةِ واسمُه في المسارِ كأخيه.
- * لا وسائطَ في المحادثةِ المباشرة: لا مسارَ رفعٍ ولا مرفقات.
+ * `WR-73` (ADR 0335): وسائطُ المحادثةِ المباشرة — صورةٌ وصوتٌ ومقطعٌ ≤30 ث، لا مستندات:
+ * - `POST /v1/direct/:orderId/chat/media?kind=&client_message_id=&duration_ms=` — جسمٌ ثنائيٌّ يُفحَصُ
+ *   ويُنظَّفُ في الخادم ثمّ يُخزَّنُ في الدلوِ المنفصل `direct-chat-media`.
+ * - `GET /v1/direct/:orderId/chat/attachments/:attachmentId` — رابطٌ قصيرٌ (120 ث) مقيَّدٌ بالقارئ.
+ * - `GET /v1/direct/media/:token` — فتحُ الرابط: يُعادُ التفويضُ (الطرفُ والحظرُ والانتهاءُ وحذفُ
+ *   الرسالة) ثمّ تُقرأُ البايتاتُ عبرَ البوّابة بـ`no-store`. كلُّ رفضٍ `404 ATTACHMENT_NOT_FOUND`.
  *
  * `WR-72` (ADR 0334): كلُّ `/v1/direct/*` يمرُّ أوّلًا بفحصِ الحسابِ المحجوبِ على المنصّة (`authorizeViewer`) —
  * `403 ACCOUNT_BLOCKED` بجلسةٍ صالحة، و`503 PROFILE_NOT_AVAILABLE` إن تعذّرت قراءةُ الحساب (`fail-closed`).
@@ -30,6 +35,12 @@ import {
   setDirectThreadSetting,
 } from "../../../../packages/application/messaging/direct-chat.ts";
 import {
+  type DirectChatMediaOpenDeps,
+  openDirectChatMediaLink,
+} from "../../../../packages/application/messaging/direct-chat-media.ts";
+import type { RateLimiter } from "../rate-limit/fixed-window.ts";
+import { rateLimitRejection } from "../rate-limit/guard.ts";
+import {
   bearerTokenFrom,
   ORDER_CHAT_MAX_BYTES,
   type OrderChatRouteDependencies,
@@ -41,7 +52,26 @@ export interface DirectChatRouteDependencies extends OrderChatRouteDependencies 
   readonly direct?: DirectChatDeps;
   /** `WR-72` — قارئُ الحسابِ لفحصِ الحجبِ على المنصّةِ قبلَ أيِّ مسارٍ مباشر. */
   readonly directViewer?: ResolveViewerDeps;
+  /** `WR-73` — فتحُ روابطِ وسائطِ المحادثةِ المباشرة. غيابُه ⇒ لا قراءةَ (`404` موحَّد). */
+  readonly directMediaOpen?: DirectChatMediaOpenDeps;
+  /** `WR-73` — حدُّ فتحِ الرابطِ بمفتاحِ الرمز (السجلُّ المغلق · `rate-limit/policy.ts`). */
+  readonly directMediaLimiter?: RateLimiter;
 }
+
+/** `WR-73` — رمزُ رابطِ القراءة: حمولةٌ base64url ثمَّ نقطةٌ ثمَّ HMAC-SHA256 (43 حرفًا). */
+const MAX_TOKEN_LENGTH = 600;
+const TOKEN_PATTERN = /^[A-Za-z0-9_-]{16,556}\.[A-Za-z0-9_-]{43}$/;
+
+/** `WR-73` — ترويساتُ بايتاتِ الوسيط: لا تخزينَ ولا تخمينَ نوعٍ ولا تنفيذ. */
+const MEDIA_HEADERS: Readonly<Record<string, string>> = {
+  "Cache-Control": "no-store",
+  "X-Content-Type-Options": "nosniff",
+  "Content-Security-Policy": "default-src 'none'; sandbox",
+  "Cross-Origin-Resource-Policy": "same-origin",
+  "Referrer-Policy": "no-referrer",
+  "Content-Disposition": "inline",
+  "Accept-Ranges": "bytes",
+};
 
 const STATUS_BY_ERROR: Readonly<Record<DirectChatPublicErrorCode, 401 | 404 | 422 | 503>> = {
   SESSION_REQUIRED: 401,
@@ -171,6 +201,43 @@ export function createDirectChatRoutes(deps: DirectChatRouteDependencies): Hono 
   app.post("/v1/direct/:orderId/chat/read", (c) =>
     h.markRead(c, bearerTokenFrom(c.req.header("authorization"))),
   );
+  app.post("/v1/direct/:orderId/chat/media", (c) => {
+    c.header("Cache-Control", "no-store");
+    return h.postMedia(c, bearerTokenFrom(c.req.header("authorization")));
+  });
+  app.get("/v1/direct/:orderId/chat/attachments/:attachmentId", (c) =>
+    h.readAttachment(c, bearerTokenFrom(c.req.header("authorization"))),
+  );
+  app.get("/v1/direct/media/:token", async (c) => {
+    c.header("Cache-Control", "no-store");
+    const open = deps.directMediaOpen;
+    if (open === undefined) return c.json({ ok: false, error: "ATTACHMENT_NOT_FOUND" }, 404);
+    const token = c.req.param("token");
+    // الشكلُ قبلَ الحدِّ والتوقيع — والرفضُ واحدٌ للشكلِ والتزويرِ والمنع.
+    if (token.length > MAX_TOKEN_LENGTH || !TOKEN_PATTERN.test(token)) {
+      return c.json({ ok: false, error: "ATTACHMENT_NOT_FOUND" }, 404);
+    }
+    const exceeded = rateLimitRejection(
+      c,
+      await deps.directMediaLimiter?.hit(`direct-media:${token}`),
+    );
+    if (exceeded !== null) return exceeded;
+    const result = await openDirectChatMediaLink(open, {
+      token,
+      range: c.req.header("range") ?? null,
+    });
+    if (!result.ok) {
+      return result.error === "ATTACHMENT_NOT_FOUND"
+        ? c.json({ ok: false, error: "ATTACHMENT_NOT_FOUND" }, 404)
+        : c.json({ ok: false, error: "MEDIA_STORE_UNAVAILABLE" }, 503);
+    }
+    const headers = new Headers(MEDIA_HEADERS);
+    headers.set("Content-Type", result.value.mimeType);
+    if (result.value.contentLength !== null)
+      headers.set("Content-Length", result.value.contentLength);
+    if (result.value.contentRange !== null) headers.set("Content-Range", result.value.contentRange);
+    return new Response(result.value.body, { status: result.value.status, headers });
+  });
   app.get("/v1/direct/:orderId/call", (c) =>
     h.readCall(c, bearerTokenFrom(c.req.header("authorization"))),
   );

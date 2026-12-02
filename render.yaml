@@ -72,6 +72,9 @@ services:
       # بعدَ تهيئةِ الدلوِ الخاصّ (scripts/provision-chat-media-storage.ts).
       - key: ORDER_CHAT_MEDIA
         sync: false
+      # WR-73 (ADR 0335) — وسائطُ المحادثةِ المباشرة: موقوفةٌ حتّى يفتحَها المالكُ بعدَ تهيئةِ دلوِها.
+      - key: DIRECT_CHAT_MEDIA
+        sync: false
       - key: UPSTASH_REDIS_REST_URL
         sync: false
       - key: UPSTASH_REDIS_REST_TOKEN

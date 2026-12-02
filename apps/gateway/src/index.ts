@@ -20,6 +20,7 @@ import {
 import { probeTranslation } from "../../../packages/application/i18n-translation/probe-translation.ts";
 import { translateMessage } from "../../../packages/application/i18n-translation/translate-message.ts";
 import { createDriverPhoneProofs } from "../../../packages/application/identity/onboard-driver.ts";
+import { DIRECT_CHAT_MEDIA_POLICY } from "../../../packages/application/messaging/direct-chat-media.ts";
 import { createNegotiationApp } from "../../../packages/application/negotiation/negotiation-app.ts";
 import {
   CIRCLE_PRIORITY_HANDOFF_MS,
@@ -91,6 +92,7 @@ import {
   createWaslaCardStore,
   createWaslaQrSignerProvider,
 } from "../../../packages/infrastructure/identity/wasla-card-adapters.ts";
+import { createDirectChatMediaLinks } from "../../../packages/infrastructure/messaging/direct-chat-media-link.ts";
 import {
   createDirectBlockEndedCallsReader,
   createDirectChatStore,
@@ -104,6 +106,7 @@ import {
   createOrderChatMediaStore,
   createOrderChatStore,
   DIRECT_CHAT_FUNCTIONS,
+  DIRECT_CHAT_MEDIA_FUNCTIONS,
 } from "../../../packages/infrastructure/messaging/order-chat-store.ts";
 import {
   createTurnIssuer,
@@ -132,7 +135,11 @@ import {
 } from "../../../packages/infrastructure/places/places-store.ts";
 import { createSettingsRepository } from "../../../packages/infrastructure/policy/settings-repository.ts";
 import { PostgresDataRightsStore } from "../../../packages/infrastructure/privacy/data-rights-store.ts";
-import { createErasureChatMediaPurgeSqlStore } from "../../../packages/infrastructure/privacy/erasure-media-purge-store.ts";
+import {
+  combineErasureChatMediaPurge,
+  createErasureChatMediaPurgeSqlStore,
+  createErasureDirectChatMediaPurgeSqlStore,
+} from "../../../packages/infrastructure/privacy/erasure-media-purge-store.ts";
 import { createQuoteJudge } from "../../../packages/infrastructure/quote/quote-store.ts";
 import {
   createMemoryPartnerCampaignStore,
@@ -156,6 +163,11 @@ import {
   HttpChatMediaObjectStore,
   readChatMediaStoreConfig,
 } from "../../../packages/infrastructure/storage/chat-media-object-store.ts";
+import {
+  directChatMediaEnabled,
+  HttpDirectChatMediaObjectStore,
+  readDirectChatMediaStoreConfig,
+} from "../../../packages/infrastructure/storage/direct-chat-media-object-store.ts";
 import { HttpObjectContentInspector } from "../../../packages/infrastructure/storage/object-content-inspector.ts";
 import { HttpObjectExistenceChecker } from "../../../packages/infrastructure/storage/object-existence-checker.ts";
 import {
@@ -1450,6 +1462,28 @@ const orderChatMediaConfig = readChatMediaStoreConfig(process.env);
 const orderChatMediaObjects =
   orderChatMediaConfig === null ? null : new HttpChatMediaObjectStore(orderChatMediaConfig);
 
+/**
+ * `WR-73` (ADR 0335) — وسائطُ المحادثةِ المباشرة: دلوٌ منفصلٌ (`direct-chat-media`) ومخزنُ سجلّاتٍ
+ * منفصل (`direct_chat_attachments`). الرفعُ يحتاجُ `DIRECT_CHAT_MEDIA=enabled` **و**تهيئةَ المخزن
+ * **و**سرَّ الجلسة (منه يُشتقُّ مفتاحُ روابطِ القراءةِ بفصلِ مجال). أيُّ غيابٍ ⇒ لا رفعَ ولا روابط.
+ */
+const directChatMediaConfig = readDirectChatMediaStoreConfig(process.env);
+const directChatMediaObjects =
+  directChatMediaConfig === null ? null : new HttpDirectChatMediaObjectStore(directChatMediaConfig);
+const directChatMediaLinks =
+  config.miniappSessionSecret === null
+    ? null
+    : createDirectChatMediaLinks({ secret: config.miniappSessionSecret });
+if (
+  directChatMediaEnabled(process.env) &&
+  (directChatMediaObjects === null || directChatMediaLinks === null)
+) {
+  log("direct_chat.media_misconfigured", {
+    hint: "DIRECT_CHAT_MEDIA=enabled needs OBJECT_STORAGE_URL + OBJECT_STORAGE_SECRET_KEY, a DIRECT_CHAT_MEDIA_BUCKET distinct from ORDER_CHAT_MEDIA_BUCKET and DRIVER_DOCUMENTS_BUCKET, and MINIAPP_SESSION_SECRET",
+  });
+}
+const directChatMediaStore = createOrderChatMediaStore(container.sql, DIRECT_CHAT_MEDIA_FUNCTIONS);
+
 const dataRights =
   config.miniappSessionSecret === null
     ? undefined
@@ -1464,13 +1498,29 @@ const dataRights =
           // WR-39 (قرارُ المالكِ): محوُ ملفّاتِ محادثةِ الحسابِ فورًا بعدَ إتمامِ
           // المحوِ — لا يُبنى المنفذُ إلا بمخزنِ وسائطٍ مُهيَّأٍ، وغيابُهُ لا يعطِّلُ
           // المحوَ (تلتقطُ المكنسةُ الدوريّةُ، ويُقالُ `unavailable`).
-          ...(orderChatMediaObjects === null
+          // `WR-73`: ومعَها ملفّاتُ المحادثةِ المباشرةِ من دلوِها — كلٌّ بمخزنِه ودالّتَيه.
+          ...(orderChatMediaObjects === null && directChatMediaObjects === null
             ? {}
             : {
-                mediaPurge: {
-                  ...createErasureChatMediaPurgeSqlStore(container.sql),
-                  remove: (paths: readonly string[]) => orderChatMediaObjects.remove(paths),
-                },
+                mediaPurge: combineErasureChatMediaPurge([
+                  ...(orderChatMediaObjects === null
+                    ? []
+                    : [
+                        {
+                          ...createErasureChatMediaPurgeSqlStore(container.sql),
+                          remove: (paths: readonly string[]) => orderChatMediaObjects.remove(paths),
+                        },
+                      ]),
+                  ...(directChatMediaObjects === null
+                    ? []
+                    : [
+                        {
+                          ...createErasureDirectChatMediaPurgeSqlStore(container.sql),
+                          remove: (paths: readonly string[]) =>
+                            directChatMediaObjects.remove(paths),
+                        },
+                      ]),
+                ]),
               }),
         },
         log,
@@ -1647,10 +1697,49 @@ const chatChannelStore = createRoutingChatStore(orderChatStore, directChatStore)
 const directChat = (() => {
   if (orderChat === undefined) return undefined;
   const { media: _media, ...chatBase } = orderChat.chat;
+  // `WR-73`: وسائطُ الغرفةِ المباشرةِ بمخزنِها ودلوِها وسياستِها — لا شيءَ من وسائطِ الطلب.
+  const objects = directChatMediaObjects;
+  const links = directChatMediaLinks;
+  const directMedia =
+    objects === null || links === null
+      ? undefined
+      : {
+          enabled: directChatMediaEnabled(process.env),
+          store: directChatMediaStore,
+          policy: DIRECT_CHAT_MEDIA_POLICY,
+          objects: {
+            put: (input: { objectPath: string; bytes: Uint8Array; mimeType: string }) =>
+              objects.put(input),
+            remove: (paths: readonly string[]) => objects.remove(paths),
+            signRead: async (input: {
+              objectPath: string;
+              ttlSeconds: number;
+              readerTelegramUserId?: string;
+            }) => {
+              if (input.readerTelegramUserId === undefined) return err("LINK_UNAVAILABLE");
+              const link = links.issue({
+                objectPath: input.objectPath,
+                readerTelegramUserId: input.readerTelegramUserId,
+                ttlSeconds: input.ttlSeconds,
+              });
+              return link === null ? err("LINK_UNAVAILABLE") : ok(link);
+            },
+          },
+        };
   return {
+    ...(objects === null || links === null
+      ? {}
+      : {
+          directMediaOpen: { links, store: directChatMediaStore, objects, log },
+          directMediaLimiter: limiterFor("GET", "/v1/direct/media/:token", "رمزُ المشاركةِ"),
+        }),
     // WR-72 (ADR 0334): الحجبُ على المنصّةِ قبلَ كلِّ `/v1/direct/*` — القارئُ نفسُه لـ`/v1/me` وشبكةِ الثقة.
     ...(networkViewer === undefined ? {} : { directViewer: networkViewer }),
-    chat: { ...chatBase, store: directChatStore },
+    chat: {
+      ...chatBase,
+      store: directChatStore,
+      ...(directMedia === undefined ? {} : { media: directMedia }),
+    },
     calls: { ...orderChat.calls, store: directCallStore },
     direct: {
       sessions: orderChat.chat.sessions,

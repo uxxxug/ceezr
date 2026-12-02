@@ -273,6 +273,12 @@ export const TABLE_RETENTION: Readonly<Record<string, RetentionClass>> = {
   direct_threads: RETENTION_CLASSES.pendingDecision,
   direct_messages: RETENTION_CLASSES.pendingDecision,
   direct_calls: RETENTION_CLASSES.pendingDecision,
+  /**
+   * `WR-73` (ADR 0335) — وسائطُ المحادثةِ المباشرة: 30 يومًا من وقتِ الرفعِ ثابتةً (`expires_at`
+   * مقيَّدٌ بقيدٍ في القاعدة)، تكنسُها `sweep-direct-chat-media`. القرارُ للوسائطِ وحدَها: النصُّ
+   * والمكالماتُ أعلاه تبقى `pendingDecision`.
+   */
+  direct_chat_attachments: RETENTION_CLASSES.selfGoverned,
   order_chat_attachments: RETENTION_CLASSES.selfGoverned,
   order_messages: RETENTION_CLASSES.pendingDecision,
   order_offers: RETENTION_CLASSES.pendingDecision,
