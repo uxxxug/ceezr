@@ -111,7 +111,10 @@ describe("WR-32 — نموذجُ عرضِ رسالةِ الراكبِ", () => {
 
 describe("WR-32 — شاشةُ الترحيبِ تعرضُ الرسالةَ", () => {
   it("نصُّ الرسالةِ يُعرَضُ كاملاً مفتوحاً في `wc__notice-body`", () => {
-    expect(SOURCE).toContain('<div className="wc__notice-body">{t(row.textKey)}</div>');
+    // WR-77: النصُّ يمرُّ كاملاً إلى `NoticeText` الذي يرسمُه داخلَ `wc__notice-body` — ويُثبِتُ
+    // `wr-77-notice-text.test.tsx` أنّ كلَّ كلمةٍ منه تُرسَمُ وأنّ «•» وحدَها تصيرُ علامةَ قائمة.
+    expect(SOURCE).toContain("<NoticeText text={t(row.textKey)} />");
+    expect(SOURCE).toContain('<div className="wc__notice-body">');
     expect(SOURCE).toContain('className="wc__notice"');
   });
 

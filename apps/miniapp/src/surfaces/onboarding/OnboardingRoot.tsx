@@ -162,16 +162,7 @@ function RiderOnboardingForm({
   const [submitting, setSubmitting] = useState(false);
   const [errorKey, setErrorKey] = useState<string | null>(null);
 
-  if (cities.length === 0) {
-    return (
-      <section className="ob" aria-labelledby="ob-title">
-        <h1 id="ob-title" className="ob__title">
-          {t("onboarding.title")}
-        </h1>
-        <p className="ob__lead">{t("onboarding.no_cities")}</p>
-      </section>
-    );
-  }
+  if (cities.length === 0) return <NoCities language={language} titleKey="onboarding.title" />;
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
@@ -310,16 +301,8 @@ function DriverOnboardingForm({
     finishGuide();
   };
 
-  if (cities.length === 0) {
-    return (
-      <section className="ob" aria-labelledby="ob-title">
-        <h1 id="ob-title" className="ob__title">
-          {t("onboarding.driver.title")}
-        </h1>
-        <p className="ob__lead">{t("onboarding.no_cities")}</p>
-      </section>
-    );
-  }
+  if (cities.length === 0)
+    return <NoCities language={language} titleKey="onboarding.driver.title" />;
 
   /**
    * المشاركةُ لا تُعيدُ الرقمَ إلى التطبيق: تيليجرامُ يُرسِلُه إلى البوت. فبعدَها يُعادُ قراءةُ
@@ -536,6 +519,47 @@ function DriverOnboardingForm({
           </button>
         </GuideArrow>
       </form>
+    </section>
+  );
+}
+
+/**
+ * WR-77: «لا مدينةَ مفعّلة» كانت سطرًا عاريًا بلا علامةٍ ولا مخرج، فتُقرأُ شاشةً معطوبة. علامةٌ زخرفيّةٌ
+ * وفعلٌ واحدٌ صادق: العودةُ إلى المحادثة (`closeApp`) — لا «أبلغني» لأنّه لا كيانَ اشتراكٍ في العقد (`UX-8`).
+ */
+export function NoCities({
+  language,
+  titleKey,
+}: {
+  readonly language: LanguageSurfaceProps["language"];
+  readonly titleKey: "onboarding.title" | "onboarding.driver.title";
+}) {
+  const t = miniAppTranslator(language);
+  return (
+    <section className="ob ob--empty" aria-labelledby="ob-title">
+      <span className="ob__empty-mark" aria-hidden="true">
+        <svg
+          aria-hidden="true"
+          viewBox="0 0 24 24"
+          width="28"
+          height="28"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.8"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        >
+          <path d="M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0 1 13 0c0 5.4-6.5 11-6.5 11z" />
+          <circle cx="12" cy="10" r="2.4" />
+        </svg>
+      </span>
+      <h1 id="ob-title" className="ob__title">
+        {t(titleKey)}
+      </h1>
+      <p className="ob__lead">{t("onboarding.no_cities")}</p>
+      <button type="button" className="ob__submit" onClick={() => closeApp()}>
+        {t("onboarding.no_cities_close")}
+      </button>
     </section>
   );
 }

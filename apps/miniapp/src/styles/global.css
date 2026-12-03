@@ -544,6 +544,23 @@ a.sys__action {
   color: var(--tg-text-color);
 }
 
+/* WR-77: نصُّ الإشعارِ يُرسَمُ أسطرًا، والأسطرُ المبدوءةُ بـ«•» قائمةٌ بإزاحةٍ معلّقة: السطرُ الثاني من البندِ
+   يبدأُ تحتَ نصِّه لا تحتَ النقطة. النصُّ المعتمدُ نفسُه لا يتغيّر (`NoticeText`). */
+.wc__notice-line {
+  margin: 0;
+}
+.wc__notice-list {
+  margin: 0.25rem 0;
+  padding-inline-start: 1.25rem;
+  list-style: disc;
+}
+.wc__notice-list > li + li {
+  margin-block-start: 0.25rem;
+}
+.wc__notice-list > li::marker {
+  color: var(--ui-brand);
+}
+
 .wc__primary {
   align-self: stretch;
   text-align: center;
@@ -6472,6 +6489,25 @@ a.sys__action {
   padding-block: 1rem;
 }
 
+/* WR-77: «لا مدينةَ مفعّلة» — علامةٌ في دائرةٍ بلونِ العلامة، والنصُّ والزرُّ تحتَها في المنتصف. */
+.ob--empty {
+  align-items: center;
+  text-align: center;
+  padding-block-start: 2.5rem;
+}
+.ob__empty-mark {
+  display: inline-grid;
+  place-items: center;
+  inline-size: 3.5rem;
+  block-size: 3.5rem;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--ui-brand) 14%, transparent);
+  color: var(--ui-brand);
+}
+.ob--empty .ob__submit {
+  align-self: stretch;
+}
+
 .ob__title {
   margin: 0;
   font-size: 1.35rem;
@@ -10845,9 +10881,10 @@ body {
     0 0 0 8px color-mix(in srgb, var(--ui-brand) 45%, transparent);
 }
 
+/* WR-77: هدفُ لمسٍ 44px (كانَ 32px) — الدائرةُ المرئيّةُ نفسُها، والحشوةُ تُكمِلُ المساحة. */
 .guide__dismiss {
-  min-inline-size: 32px;
-  min-block-size: 32px;
+  min-inline-size: 44px;
+  min-block-size: 44px;
   padding: 0 0.5rem;
   border: 1px solid color-mix(in srgb, var(--tg-hint-color, #888) 50%, transparent);
   border-radius: 999px;

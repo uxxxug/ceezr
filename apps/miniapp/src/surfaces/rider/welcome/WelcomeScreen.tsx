@@ -313,7 +313,7 @@ export function WelcomeScreen({
         {t(row.titleKey)}
       </h2>
       <p className="sys__hint">{t(row.summaryKey)}</p>
-      <div className="wc__notice-body">{t(row.textKey)}</div>
+      <NoticeText text={t(row.textKey)} />
       {rowStatus(row)}
     </article>
   ));
@@ -414,3 +414,43 @@ export function WelcomeScreen({
 }
 
 export default WelcomeScreen;
+
+const BULLET = /^\s*•\s*/;
+
+/**
+ * WR-77: نصُّ الإشعارِ المعتمدُ أسطرًا؛ والأسطرُ المبدوءةُ بـ«•» تُجمَعُ قائمةً (`<ul>`) فتُزاحُ إزاحةً معلّقة —
+ * كانت «•» يدويّةً في `pre-line` فيلتفُّ السطرُ الثاني من البندِ تحتَ النقطة. لا كلمةَ من النصِّ تتغيّر:
+ * تُنزَعُ النقطةُ وحدَها وتصيرُ علامةَ القائمة.
+ */
+export function NoticeText({ text }: { readonly text: string }) {
+  const blocks: ({ kind: "line"; text: string } | { kind: "list"; items: string[] })[] = [];
+  for (const line of text.split("\n")) {
+    if (line.trim() === "") continue;
+    if (BULLET.test(line)) {
+      const last = blocks[blocks.length - 1];
+      const item = line.replace(BULLET, "");
+      if (last?.kind === "list") last.items.push(item);
+      else blocks.push({ kind: "list", items: [item] });
+    } else blocks.push({ kind: "line", text: line });
+  }
+  return (
+    <div className="wc__notice-body">
+      {blocks.map((block, i) =>
+        block.kind === "line" ? (
+          // biome-ignore lint/suspicious/noArrayIndexKey: نصٌّ ثابتٌ لا يُعادُ ترتيبُه
+          <p key={i} className="wc__notice-line">
+            {block.text}
+          </p>
+        ) : (
+          // biome-ignore lint/suspicious/noArrayIndexKey: نصٌّ ثابتٌ لا يُعادُ ترتيبُه
+          <ul key={i} className="wc__notice-list">
+            {block.items.map((item, j) => (
+              // biome-ignore lint/suspicious/noArrayIndexKey: نصٌّ ثابتٌ لا يُعادُ ترتيبُه
+              <li key={j}>{item}</li>
+            ))}
+          </ul>
+        ),
+      )}
+    </div>
+  );
+}
