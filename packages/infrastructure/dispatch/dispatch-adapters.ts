@@ -593,6 +593,14 @@ export function createOfferDecisionPort(
            where id = ${offerId}::uuid
              and driver_id = ${driverId}::uuid
              and status = 'pending'
+             -- WR-78: عرضُ المرشَّحِ الحيِّ (WR-09) ما زالَ pending والراكبُ يقرّر؛ رفضُه هنا كانَ
+             -- يُبقي الطلبَ محجوزًا لسائقٍ انسحب، ويُحرِّرُ أولويّةَ الدائرةِ (WR-76) فتُفتَحُ جولةٌ عامّةٌ
+             -- يتلقّى سائقوها ORDER_HELD. مآلُه قرارُ الراكبِ أو انتهاءُ موعدِه وحدَهما.
+             and not exists (
+               select 1 from orders o
+                where o.candidate_offer_id = order_offers.id
+                  and o.candidate_expires_at > now()
+             )
           returning id, order_id, round
         `;
         const row = rows[0];

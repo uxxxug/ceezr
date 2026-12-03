@@ -12,7 +12,7 @@
  * ينتمي إلى: tests/integration
  */
 
-import { afterAll, beforeAll, describe, expect, it } from "bun:test";
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from "bun:test";
 import { createSql, type Sql } from "../../packages/infrastructure/db/client.ts";
 import {
   createOfferDecisionPort,
@@ -121,6 +121,15 @@ async function openRound(id: string, round: number, driverId: string) {
   return row?.r;
 }
 
+/** `WR-78`: نافذةُ قرارِ الراكب (`WR-09`) للمدينة — الإنتاجُ يعملُ بـ30 في المدنِ الخمس، والافتراضيُّ 0. */
+let choiceBaseline: unknown = null;
+async function setRiderChoice(seconds: number): Promise<void> {
+  await sql`insert into platform_settings (city_id, key, value, value_type, description_ar)
+             values (${cityId}::uuid, 'rider_choice_window_seconds', to_jsonb(${seconds}::int), 'number',
+                     'WR-78 test')
+             on conflict (city_id, key) do update set value = excluded.value, updated_at = now()`;
+}
+
 function port() {
   return createOfferDecisionPort(sql, { onCirclePriorityReleased: (o) => released.push(o) });
 }
@@ -135,6 +144,13 @@ beforeAll(async () => {
   sql = createSql({ connectionString: DATABASE_URL });
   city = await ensureActiveCity(sql);
   cityId = city.cityId as CityId;
+  // `WR-78`: الاختبارُ لا يرثُ إعدادَ القاعدة. على نسخةٍ من الإنتاجِ (30 ثانية) كانَ «قَبِلَ الآخر» يسقطُ لأنَّ
+  // `claim_ride` يرشّحُ ولا يُسنِد. الحالاتُ تحتَ الإعدادَين صريحةٌ أدناه، والقيمةُ الأصليّةُ تُعادُ في afterAll.
+  const [choice] = await sql<{ value: unknown }[]>`
+    select value from platform_settings
+     where city_id = ${cityId}::uuid and key = 'rider_choice_window_seconds'`;
+  choiceBaseline = choice?.value ?? null;
+  await setRiderChoice(0);
   ({ user: riderUser, row: riderRow } = await rider(TG.rider));
   ({ row: plainRow } = await rider(TG.plain));
   drivers.first = await driver(TG.first);
@@ -161,6 +177,10 @@ beforeAll(async () => {
 afterAll(async () => {
   if (DATABASE_URL === "") return;
   if (created.length > 0) {
+    // المرشَّحُ (WR-09) يشيرُ إلى عرضِه؛ يُفَكُّ قبلَ حذفِ العروض.
+    await sql`update orders set candidate_driver_id = null, candidate_offer_id = null,
+                                candidate_expires_at = null
+               where id = any(${created}::uuid[])`;
     await sql`delete from notification_outbox where order_id = any(${created}::uuid[])`;
     await sql`delete from order_offers where order_id = any(${created}::uuid[])`;
     await sql`delete from orders where id = any(${created}::uuid[])`;
@@ -180,6 +200,13 @@ afterAll(async () => {
   await sql`delete from audit_log where actor_user_id = any(${everyone.map((u) => u.id)}::uuid[])`;
   await sql`delete from riders where id in (${riderRow}::uuid, ${plainRow}::uuid)`;
   await sql`delete from users where telegram_id = any(${Object.values(TG)}::bigint[])`;
+  if (choiceBaseline === null) {
+    await sql`delete from platform_settings
+               where city_id = ${cityId}::uuid and key = 'rider_choice_window_seconds'`;
+  } else {
+    await sql`update platform_settings set value = ${sql.json(choiceBaseline as never)}, updated_at = now()
+               where city_id = ${cityId}::uuid and key = 'rider_choice_window_seconds'`;
+  }
   await restoreCityBaseline(sql, city);
   await sql.end();
 });
@@ -290,5 +317,101 @@ describeIf("WR-76 — الانتقالُ المبكّرُ عندَ رفضِ جم
     });
     expect(await inWindow(id)).toBe(true);
     expect(released).toEqual([]);
+  });
+});
+
+describeIf("WR-78 — الانتقالُ المبكّرُ تحتَ نافذةِ قرارِ الراكب (WR-09، إعدادُ الإنتاج 30 ثانية)", () => {
+  // حالةُ «قَبِلَ الآخر» أعلاه أسندت طلبًا لسائقِ الدائرة؛ يُغلَقُ فلا يسقطُ القبولُ هنا بـDRIVER_HAS_ACTIVE_ORDER.
+  beforeEach(async () => {
+    await sql`update orders set status = 'cancelled', cancelled_reason = 'wr-78 test reset',
+                                candidate_driver_id = null, candidate_offer_id = null, candidate_expires_at = null
+               where id = any(${created}::uuid[]) and status <> 'cancelled'`;
+  });
+
+  async function held(id: string) {
+    const [row] = await sql<
+      { status: string; assigned: string | null; candidate: string | null; alive: boolean }[]
+    >`select status::text as status, assigned_driver_id::text as assigned,
+             candidate_driver_id::text as candidate,
+             coalesce(candidate_expires_at > now(), false) as alive
+        from orders where id = ${id}::uuid`;
+    if (row === undefined) throw new Error("order row");
+    return row;
+  }
+
+  it("قَبِلَ سائقٌ فصارَ مرشَّحًا ورفضَ الآخر: لا تحرير، والطلبُ محجوزٌ للمرشَّحِ حتّى قرارِ الراكب", async () => {
+    await setRiderChoice(30);
+    try {
+      const { id, offer } = await circleOrder();
+      released.length = 0;
+      const [claim] = await sql<{ r: { ok: boolean; pending_rider?: boolean } }[]>`
+        select claim_ride(${id}::uuid, ${drivers.second.id}::uuid) as r`;
+      expect(claim?.r.ok).toBe(true);
+      expect(claim?.r.pending_rider).toBe(true);
+
+      expect(await reject(offer[drivers.first.id], drivers.first.id)).toEqual({
+        ok: true,
+        value: true,
+      });
+      expect(released).toEqual([]);
+      expect(await inWindow(id)).toBe(true);
+      expect(await held(id)).toEqual({
+        status: "searching",
+        assigned: null,
+        candidate: drivers.second.id,
+        alive: true,
+      });
+    } finally {
+      await setRiderChoice(0);
+    }
+  });
+
+  it("المرشَّحُ الحيُّ لا يرفضُ عرضَه، ولا تُحرَّرُ الأولويّةُ ولو رفضَ الباقون (كانَ يُحرِّر)", async () => {
+    await setRiderChoice(30);
+    try {
+      const { id, offer } = await circleOrder();
+      released.length = 0;
+      await sql`select claim_ride(${id}::uuid, ${drivers.second.id}::uuid)`;
+      expect(await reject(offer[drivers.first.id], drivers.first.id)).toEqual({
+        ok: true,
+        value: true,
+      });
+
+      // قبلَ WR-78: { ok: true, value: true } ثمَّ تحريرٌ وجولةٌ عامّةٌ تتلقّى ORDER_HELD.
+      expect(await reject(offer[drivers.second.id], drivers.second.id)).toEqual({
+        ok: true,
+        value: false,
+      });
+      expect(released).toEqual([]);
+      expect(await inWindow(id)).toBe(true);
+      const [o] = await sql<{ status: string }[]>`
+        select status::text as status from order_offers where id = ${offer[drivers.second.id] ?? ""}::uuid`;
+      expect(o?.status).toBe("pending");
+      expect((await held(id)).candidate).toBe(drivers.second.id);
+    } finally {
+      await setRiderChoice(0);
+    }
+  });
+
+  it("الدالّةُ نفسُها لا تُحرِّرُ وللطلبِ مرشَّحٌ حيّ (دفاعٌ في العمق، ولو رُفِضَت العروضُ كلُّها بطريقٍ آخر)", async () => {
+    await setRiderChoice(30);
+    try {
+      const { id } = await circleOrder();
+      await sql`select claim_ride(${id}::uuid, ${drivers.second.id}::uuid)`;
+      await sql`update order_offers set status = 'rejected', responded_at = now(), updated_at = now()
+                 where order_id = ${id}::uuid and round = 0`;
+      const [r] = await sql<{ r: { released: boolean } }[]>`
+        select release_circle_priority_if_all_declined(${id}::uuid) as r`;
+      expect(r?.r.released).toBe(false);
+      expect(await inWindow(id)).toBe(true);
+
+      // بعدَ انتهاءِ موعدِ المرشَّحِ يعودُ الحكمُ إلى قاعدةِ WR-76 كما هي.
+      await sql`update orders set candidate_expires_at = now() - interval '1 second' where id = ${id}::uuid`;
+      const [r2] = await sql<{ r: { released: boolean } }[]>`
+        select release_circle_priority_if_all_declined(${id}::uuid) as r`;
+      expect(r2?.r.released).toBe(true);
+    } finally {
+      await setRiderChoice(0);
+    }
   });
 });
