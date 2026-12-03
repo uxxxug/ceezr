@@ -6,13 +6,20 @@
  * الحاكم: ADR 0127 · ADR 0039
  */
 
-import { beforeAll, describe, expect, it } from "bun:test";
+import { afterAll, beforeAll, describe, expect, it } from "bun:test";
 import postgres from "postgres";
 
 const DATABASE_URL = process.env.TEST_DATABASE_URL;
 const describeIf = DATABASE_URL === undefined ? describe.skip : describe;
 
 const sql = postgres(DATABASE_URL ?? "postgres://postgres:postgres@localhost:5432/waslah");
+
+// يُغلَقُ الاتّصالُ بعدَ الملفّ: `postgres()` الخامُ بلا `idle_timeout` يُبقي اتّصالًا خاملًا حيًّا
+// في عمليّةِ `bun test` نفسِها حتى نهايتِها، فيرفضُ حارسُ عزلِ ECO-004 (`resource-usage-budget`)
+// القياسَ ملوَّثًا — مُعادٌ إنتاجُه بتشغيلِ الملفَّين معًا.
+afterAll(async () => {
+  await sql.end();
+});
 
 describeIf("F12-12 — امتثال ZATCA المرحلة الثانية: UUID وتجزئة وPIH وICV وUBL", () => {
   let cityId: string;

@@ -64,7 +64,8 @@
     "docs/evidence/chat-media/wr-73-session-binding/chromium-blob-measure.py",
     "docs/evidence/chat-media/wr-73-session-binding/chromium-gesture-after-download.py",
     "tests/integration/resource-usage-budget.test.ts",
-    "tests/integration/driver-documents-approval-guard.test.ts"
+    "tests/integration/driver-documents-approval-guard.test.ts",
+    "tests/integration/zatca-phase2.test.ts"
   ],
   "state": ["docs/SYSTEM_STATE.md"],
   "roadmap": ["ROADMAP.md"],
