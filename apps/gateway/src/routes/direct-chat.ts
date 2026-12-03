@@ -45,11 +45,11 @@ import {
   openDirectThread,
   setDirectThreadSetting,
 } from "../../../../packages/application/messaging/direct-chat.ts";
-import { parseCardActionRequest } from "../../../../packages/domain/direct-cards/index.ts";
 import {
   type DirectChatMediaOpenDeps,
   openDirectChatMediaLink,
 } from "../../../../packages/application/messaging/direct-chat-media.ts";
+import { parseCardActionRequest } from "../../../../packages/domain/direct-cards/index.ts";
 import type { RateLimiter } from "../rate-limit/fixed-window.ts";
 import { rateLimitRejection } from "../rate-limit/guard.ts";
 import {
