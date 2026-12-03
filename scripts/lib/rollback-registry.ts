@@ -1886,7 +1886,7 @@ export const ROLLBACK_DECLARATIONS: readonly RollbackDeclaration[] = [
     documentedIn: null,
   },
   {
-    migration: "20261209120000_wr_73_direct_chat_media.sql",
+    migration: "20261210120000_wr_73_direct_chat_media.sql",
     change: "revoke_function:direct_message_view(2)",
     why: "WR-73 (`ADR 0335`) — الهجرةُ تُعيدُ تعريفَ `direct_message_view` بـ`create or replace` **بالتوقيعِ نفسِه** منسوخةً عن `20261120150000` ولا يُضافُ إلّا وصفُ المرفقِ وإتاحتُه (`available` كاذبةٌ بعدَ الانتهاء). والسحبُ بعدَه إعادةُ قفلِ السطحِ كما كان: `create or replace` لا تُسقِطُ منحًا قائمًا، والدالّةُ مقفلةٌ عن `public/anon/authenticated` قبلُ وبعد (`security definer` و`search_path` كما هما). ولا نشرَ مقرون: فرعا النصِّ والموقعِ حرفيًّا كما كانا، وبوّابةٌ أقدمُ لا تُرسِلُ وسيطًا وتعرضُ الرسالةَ برمزِها. والعودةُ بالقاعدةِ وحدَها: إعادةُ نصِّ `20261120150000` بعدَ تحويلِ رسائلِ الوسائطِ نصًّا رمزيًّا، بلا فقدٍ لسجلِّ المحادثة.",
     breaksPreviousRelease: false,
@@ -1897,7 +1897,7 @@ export const ROLLBACK_DECLARATIONS: readonly RollbackDeclaration[] = [
     documentedIn: null,
   },
   {
-    migration: "20261209120000_wr_73_direct_chat_media.sql",
+    migration: "20261210120000_wr_73_direct_chat_media.sql",
     change: "revoke_function:post_direct_message_kind(6)",
     why: "WR-73 (`ADR 0335`) — الهجرةُ تُعيدُ تعريفَ `post_direct_message_kind` بـ`create or replace` **بالتوقيعِ نفسِه** منسوخةً عن `20261208120000` ولا يُضافُ إلّا فرعُ الوسيطِ (صورة/صوت/فيديو بمرفقٍ محجوزٍ للمُرسِلِ نفسِه) وكتابةُ موعدِ الانتهاءِ الثابت. والسحبُ بعدَه إعادةُ قفلِ السطحِ كما كان: `create or replace` لا تُسقِطُ منحًا قائمًا، والدالّةُ مقفلةٌ عن `public/anon/authenticated` قبلُ وبعد (`security definer` و`search_path` كما هما). ولا نشرَ مقرون: فرعا النصِّ والموقعِ حرفيًّا كما كانا، وبوّابةٌ أقدمُ لا تُرسِلُ وسيطًا وتعرضُ الرسالةَ برمزِها. والعودةُ بالقاعدةِ وحدَها: إعادةُ نصِّ `20261208120000` بعدَ تحويلِ رسائلِ الوسائطِ نصًّا رمزيًّا، بلا فقدٍ لسجلِّ المحادثة.",
     breaksPreviousRelease: false,
@@ -2087,6 +2087,25 @@ export const ROLLBACK_DECLARATIONS: readonly RollbackDeclaration[] = [
  *   الحيُّ في القائمةِ أعلاه.
  * - **ولا يُعادُ `cascade` عن قصدٍ عندَ التراجع**: إعادتُه تُرجِعُ ثغرةَ محوِ الشواهدِ صامتةً
  *   مع المدينة. موثَّقٌ في ترويسةِ الهجرةِ وملحقِ `ADR 0322`.
+ */
+
+/**
+ * ## هجرةُ `20261209120000` (`WR-75`، ADR 0337): العودةُ بإسقاطِ الدوالِّ الثلاث — بلا مدخلٍ حيّ
+ *
+ * الهجرةُ **تُنشئُ** ثلاثَ دوالَّ جديدة (`direct_cards_view(bigint, uuid)` ·
+ * `direct_card_command(bigint, uuid, text, uuid, text, text, jsonb)` · `direct_card_counterpart_blocked(uuid)`)
+ * مقفلةً عن `public/anon/authenticated` منذُ إنشائها، ولا تُضيِّقُ شيئًا قائمًا: لا جدولَ ولا عمودَ ولا
+ * رسالةَ ولا مُطلِّق، و`direct_messages` وقيدُ نوعِها و`mobility_command` كما هي. فمدخلُ
+ * `revoke_function:…` لها يردُّه الحاجزُ ميّتًا («لا تضييقَ يقابله» — مُجرَّبٌ قبلَ الدفع)، ولا يُضعَفُ
+ * الحاجزُ لأجلِه. والعودةُ (بعدَ إطفاءِ `DIRECT_CHAT_CARDS`، وبعكسِ ترتيبِ النشر: التطبيقُ ثمَّ البوّابةُ ثمَّ القاعدة):
+ *
+ * ```sql
+ * drop function if exists direct_card_command(bigint, uuid, text, uuid, text, text, jsonb);
+ * drop function if exists direct_cards_view(bigint, uuid);
+ * drop function if exists direct_card_counterpart_blocked(uuid);
+ * ```
+ *
+ * بلا فقدِ بيانات: البطاقاتُ إسقاطٌ مشتقٌّ لا يُخزَّن. موثَّقٌ في ترويسةِ الهجرةِ و`docs/adr/0337-direct-chat-cards.md`.
  */
 
 /** وسمُ المدخلِ بالصورةِ التي تُطابِق `riskTag`. */

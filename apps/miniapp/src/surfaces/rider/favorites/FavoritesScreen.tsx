@@ -23,6 +23,7 @@ import {
   listFavoriteDrivers,
   openDirectThread,
 } from "../../direct/direct-api.ts";
+import { directCardsLabels } from "../../direct/direct-cards-labels.ts";
 import { byRecentActivity, clockText, initialOf, stillAhead } from "../../direct/direct-view.ts";
 import { riderChatLabels } from "../active/rider-chat-labels.ts";
 
@@ -38,6 +39,8 @@ export interface FavoritesScreenProps {
   readonly language?: MiniAppLanguage;
   readonly threadId: string | null;
   readonly onSelect: (threadId: string | null) => void;
+  /** `WR-75` (ADR 0337) — «فتح الطلب» من بطاقةِ `move_order`: إلى الشاشةِ القائمةِ وحدَها. */
+  readonly onOpenOrder?: (orderId: string) => void;
   readonly seed?: FavoriteSeed | null;
   /** فُتحَت الغرفةُ من إشعار ⇒ المحادثةُ مفتوحةٌ مباشرة. */
   readonly openChat?: boolean;
@@ -55,6 +58,7 @@ export function FavoritesScreen({
   language = MINIAPP_DEFAULT_LANGUAGE,
   threadId,
   onSelect,
+  onOpenOrder,
   seed = null,
   openChat = false,
   list = listFavoriteDrivers,
@@ -184,6 +188,9 @@ export function FavoritesScreen({
           settings={settings}
           settingsTitle={t("rider.favorites.settings.title")}
           settingFailed={t("rider.favorites.settings.failed")}
+          cardsLabels={directCardsLabels(t, "rider.favorites.cards")}
+          language={language}
+          {...(onOpenOrder === undefined ? {} : { onOpenOrder })}
           onState={(next, counterpart) => onState(threadId, next, counterpart)}
           initiallyOpen={openChat}
           footer={

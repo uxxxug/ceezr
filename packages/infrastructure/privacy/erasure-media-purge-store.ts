@@ -48,7 +48,7 @@ export function createErasureChatMediaPurgeSqlStore(sql: Sql): {
 
 /**
  * `WR-73` (ADR 0335) — منفذُ القاعدةِ لمحوِ ملفّاتِ المحادثةِ المباشرة (`claim_direct_chat_media_purge`
- * · `complete_direct_chat_media_purge` من `20261209120000`). العزلُ في الدالّتَين: رافعُ الملفِّ، أو
+ * · `complete_direct_chat_media_purge` من `20261210120000`). العزلُ في الدالّتَين: رافعُ الملفِّ، أو
  * طرفٌ في غرفةٍ زالت بمحوِه — لا غير.
  */
 export function createErasureDirectChatMediaPurgeSqlStore(sql: Sql): {

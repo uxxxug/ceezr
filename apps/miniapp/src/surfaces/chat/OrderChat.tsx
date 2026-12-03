@@ -433,6 +433,11 @@ export interface OrderChatProps {
    * من اسمٍ وإعداداتٍ فيصيرَ كغرفةٍ لم توجَد قطّ.
    */
   readonly onGone?: () => void;
+  /**
+   * `WR-75` (ADR 0337) — الغرفةُ المباشرة: `cards:changed` من القناةِ نفسِها يُبلَّغُ إلى الحاويةِ لتقرأَ
+   * البطاقاتِ من جديد. محادثةُ الطلبِ لا تمرّره.
+   */
+  readonly onCardsChanged?: () => void;
 }
 
 const MESSAGE_MAX = 1000;
@@ -855,7 +860,10 @@ export function OrderChat({
   recordingHeadroomMs = 0,
   goneWhenNotFound = false,
   onGone,
+  onCardsChanged,
 }: OrderChatProps) {
+  const onCardsChangedRef = useRef(onCardsChanged);
+  onCardsChangedRef.current = onCardsChanged;
   const baseId = useId();
   const [open, setOpen] = useState(initiallyOpen);
   const [snapshot, setSnapshot] = useState<ChatSnapshot | null>(null);
@@ -985,11 +993,14 @@ export function OrderChat({
       onJoined: () => {
         setLive(true);
         void refresh();
+        // `WR-75` — ما فاتَ من `cards:changed` أثناءَ الانقطاعِ يُستدرَكُ بقراءةٍ عندَ العودة.
+        onCardsChangedRef.current?.();
       },
       onUpdate: (lastSeq) => {
         if (lastSeq > (snapshotRef.current?.lastSeq ?? 0)) void refresh();
       },
       onLost: () => setLive(false),
+      onCardsChanged: () => onCardsChangedRef.current?.(),
       // `WR-52` — أحداثُ المكالمةِ تُوزَّعُ على المستمعين (`useOrderCall`).
       onCallState: (callId, state) => {
         for (const listener of callListeners.current) listener.onState(callId, state);

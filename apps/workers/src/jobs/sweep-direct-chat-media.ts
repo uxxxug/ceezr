@@ -72,7 +72,7 @@ export async function sweepDirectChatMedia(
 
 const REASONS = new Set(["orphan_pending", "message_gone", "retention"]);
 
-/** منفذُ القاعدةِ لدوالِّ `20261209120000` (`claim_…`/`complete_…`/`fail_…`). */
+/** منفذُ القاعدةِ لدوالِّ `20261210120000` (`claim_…`/`complete_…`/`fail_…`). */
 export function createDirectChatMediaSweepStore(
   sql: Sql,
 ): Pick<DirectChatMediaSweepDeps, "claim" | "complete" | "fail"> {

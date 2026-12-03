@@ -31,6 +31,8 @@ export interface ChatSocketHandlers {
   readonly onPresence?: (fromRole: string, active: boolean) => void;
   /** `WR-53` — الطرفُ الآخرُ يكتبُ الآن. */
   readonly onTyping?: (fromRole: string) => void;
+  /** `WR-75` (ADR 0337) — بطاقاتُ الغرفةِ المباشرةِ تغيّرت: إشارةٌ بلا حمولة، فالعميلُ يقرأُ من جديد. */
+  readonly onCardsChanged?: () => void;
 }
 
 export interface ChatSocketHandle {
@@ -117,6 +119,9 @@ export const productionChatSocket: ChatSocketFactory = (orderId, handlers) => {
     if (payload?.orderId === orderId && typeof payload.from_role === "string") {
       handlers.onTyping?.(payload.from_role);
     }
+  });
+  socket.on("cards:changed", (payload: { orderId?: unknown }) => {
+    if (payload?.orderId === orderId) handlers.onCardsChanged?.();
   });
   socket.on("chat:error", () => handlers.onLost());
   socket.on("disconnect", () => handlers.onLost());

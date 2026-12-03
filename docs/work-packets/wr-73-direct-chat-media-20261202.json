@@ -3,7 +3,7 @@
   "goal": "الدفعةُ الثانيةُ من المرحلة 6B: وسائطُ المحادثةِ المباشرة (/v1/direct/*) — صورٌ وصوتٌ وفيديو قصيرٌ ≤30 ثانية و≤20 MiB، بلا مستنداتٍ ولا ملفّات؛ جدولٌ ودلوٌ ومساراتٌ وصلاحيّاتٌ منفصلةٌ عن محادثةِ الطلب؛ النوعُ من المحتوى ونزعُ EXIF/GPS/XMP؛ العضويّةُ والحظرُ عندَ الحجزِ والربطِ وإصدارِ الرابطِ وكلِّ فتحٍ له بردٍّ موحَّد؛ رابطٌ قصيرٌ عبرَ البوّابة (≤120 ثانية، يُفتَحُ بجلسةِ صاحبِه وحدَها — الخيار «أ» — ويُعادُ تفويضُه عندَ كلِّ طلب) و no-store؛ استبقاءُ 30 يومًا من الرفعِ بلا تمديد، ثمَّ عنصرٌ نائبٌ منتهٍ وحذفٌ فعليٌّ بإعادةِ محاولة؛ وحذفُ الرسالةِ ومحوُ الحسابِ يُزيلانِ الملفّات.",
   "canonical_source": [
     "docs/adr/0335-direct-chat-media.md",
-    "supabase/migrations/20261209120000_wr_73_direct_chat_media.sql"
+    "supabase/migrations/20261210120000_wr_73_direct_chat_media.sql"
   ],
   "implementation": [
     ".env.example",
@@ -41,10 +41,10 @@
     "scripts/lib/wasla-boundary-registry.ts",
     "scripts/lib/wasla-migration-matrix.ts",
     "scripts/provision-direct-chat-media-storage.ts",
-    "supabase/migrations/20261209120000_wr_73_direct_chat_media.sql",
-    "supabase/migrations/20261209120100_wr_73_direct_chat_media_validate.sql",
-    "supabase/migrations/20261209120200_wr_73_direct_chat_media_index.sql",
-    "supabase/migrations/20261209120300_wr_73_direct_chat_media_uploader_index.sql",
+    "supabase/migrations/20261210120000_wr_73_direct_chat_media.sql",
+    "supabase/migrations/20261210120100_wr_73_direct_chat_media_validate.sql",
+    "supabase/migrations/20261210120200_wr_73_direct_chat_media_index.sql",
+    "supabase/migrations/20261210120300_wr_73_direct_chat_media_uploader_index.sql",
     "tests/fixtures/chat-media/clip-40s.mp4",
     "tests/integration/wr-72-direct-chat-block.test.ts",
     "tests/integration/wr-73-direct-chat-media.test.ts",

@@ -17,12 +17,21 @@
  *   الرسالة) ثمّ تُقرأُ البايتاتُ عبرَ البوّابة بـ`no-store`. كلُّ رفضٍ بعدَ الجلسةِ `404 ATTACHMENT_NOT_FOUND`.
  *   الواجهةُ تجلبُ البايتاتِ بالترويسةِ ثمّ تعرضُها من نسخةٍ محلّيّة (`blob:`) — لا كوكيز (`F1-04`).
  *
+ * - `GET  /v1/direct/:orderId/cards` و`POST /v1/direct/:orderId/cards/actions` — `WR-75` (ADR 0337): البطاقاتُ
+ *   التنفيذيّةُ خلفَ `DIRECT_CHAT_CARDS=enabled`؛ وغيرُ ذلك `404` كمسارٍ لا وجودَ له. الحكمُ كلُّه في القاعدة.
+ *
  * `WR-72` (ADR 0334): كلُّ `/v1/direct/*` يمرُّ أوّلًا بفحصِ الحسابِ المحجوبِ على المنصّة (`authorizeViewer`) —
  * `403 ACCOUNT_BLOCKED` بجلسةٍ صالحة، و`503 PROFILE_NOT_AVAILABLE` إن تعذّرت قراءةُ الحساب (`fail-closed`).
  * وبلا رمزٍ أو برمزٍ مرفوضٍ يُتركُ الجوابُ للمعالجِ كما كان (`401` قبلَ أيِّ نداءٍ للمخزن). ومحادثةُ الطلبِ لا تُمَسّ.
  */
 
 import { type Context, Hono } from "hono";
+import {
+  type DirectCardsDeps,
+  type DirectCardsErrorCode,
+  readDirectCards,
+  runDirectCardAction,
+} from "../../../../packages/application/direct-cards/index.ts";
 import {
   authorizeViewer,
   type ResolveViewerDeps,
@@ -36,6 +45,7 @@ import {
   openDirectThread,
   setDirectThreadSetting,
 } from "../../../../packages/application/messaging/direct-chat.ts";
+import { parseCardActionRequest } from "../../../../packages/domain/direct-cards/index.ts";
 import {
   type DirectChatMediaOpenDeps,
   openDirectChatMediaLink,
@@ -58,6 +68,8 @@ export interface DirectChatRouteDependencies extends OrderChatRouteDependencies 
   readonly directMediaOpen?: DirectChatMediaOpenDeps;
   /** `WR-73` — حدُّ فتحِ الرابطِ بمفتاحِ الرمز (السجلُّ المغلق · `rate-limit/policy.ts`). */
   readonly directMediaLimiter?: RateLimiter;
+  /** `WR-75` — البطاقاتُ التنفيذيّة؛ غائبةٌ ⇒ المساران `404` (`DIRECT_CHAT_CARDS` غيرُ `enabled`). */
+  readonly cards?: DirectCardsDeps;
 }
 
 /** `WR-73` — رمزُ رابطِ القراءة: حمولةٌ base64url ثمَّ نقطةٌ ثمَّ HMAC-SHA256 (43 حرفًا). */
@@ -74,6 +86,18 @@ const MEDIA_HEADERS: Readonly<Record<string, string>> = {
   "Content-Disposition": "inline",
   "Accept-Ranges": "bytes",
 };
+
+const CARDS_STATUS: Readonly<Record<DirectCardsErrorCode, 401 | 404 | 503>> = {
+  SESSION_REQUIRED: 401,
+  SESSION_EXPIRED: 401,
+  SESSION_INVALID: 401,
+  SESSION_NOT_AVAILABLE: 503,
+  CARD_NOT_FOUND: 404,
+  CARDS_UNAVAILABLE: 503,
+};
+
+/** حدُّ جسمِ فعلِ البطاقة: سببٌ ≤ 140 حرفًا ومعرّفات — 4 كيلوبايت تكفي وتزيد. */
+const CARD_ACTION_MAX_BYTES = 4_096;
 
 const STATUS_BY_ERROR: Readonly<Record<DirectChatPublicErrorCode, 401 | 404 | 422 | 503>> = {
   SESSION_REQUIRED: 401,
@@ -189,6 +213,54 @@ export function createDirectChatRoutes(deps: DirectChatRouteDependencies): Hono 
     });
     if (!result.ok) return rejected(c, result.error);
     return c.json({ ok: true, state: result.value.state });
+  });
+
+  // `WR-75` (ADR 0337) — البطاقاتُ التنفيذيّة. المعطَّلةُ كمسارٍ لا وجودَ له.
+  app.get("/v1/direct/:orderId/cards", async (c) => {
+    c.header("Cache-Control", "no-store");
+    if (deps.cards === undefined) return c.json({ ok: false, error: "NOT_FOUND" }, 404);
+    const result = await readDirectCards(deps.cards, {
+      accessToken: bearerTokenFrom(c.req.header("authorization")),
+      threadId: c.req.param("orderId"),
+    });
+    if (!result.ok) return c.json({ ok: false, error: result.error }, CARDS_STATUS[result.error]);
+    return c.json({ ok: true, role: result.value.role, cards: result.value.cards });
+  });
+
+  app.post("/v1/direct/:orderId/cards/actions", async (c) => {
+    c.header("Cache-Control", "no-store");
+    if (deps.cards === undefined) return c.json({ ok: false, error: "NOT_FOUND" }, 404);
+    const accessToken = bearerTokenFrom(c.req.header("authorization"));
+    if (accessToken === undefined) return c.json({ ok: false, error: "SESSION_REQUIRED" }, 401);
+    const declared = Number(c.req.header("content-length") ?? Number.NaN);
+    if (Number.isFinite(declared) && declared > CARD_ACTION_MAX_BYTES) {
+      return c.json({ ok: false, error: "PAYLOAD_TOO_LARGE" }, 413);
+    }
+    const raw = await readBounded(c.req.raw.body, CARD_ACTION_MAX_BYTES);
+    if (raw === null) return c.json({ ok: false, error: "PAYLOAD_TOO_LARGE" }, 413);
+    let body: unknown;
+    try {
+      body = JSON.parse(raw) as unknown;
+    } catch {
+      return c.json({ ok: false, error: "MALFORMED" }, 400);
+    }
+    const request = parseCardActionRequest(body);
+    if (request === null) return c.json({ ok: false, error: "MALFORMED" }, 400);
+    const result = await runDirectCardAction(deps.cards, {
+      accessToken,
+      threadId: c.req.param("orderId"),
+      request,
+    });
+    if (!result.ok) return c.json({ ok: false, error: result.error }, CARDS_STATUS[result.error]);
+    const outcome = result.value;
+    if (outcome.kind === "state_changed") {
+      return c.json({ ok: false, error: "STATE_CHANGED", state: outcome.state }, 409);
+    }
+    if (outcome.kind === "rejected") return c.json({ ok: false, error: outcome.reason }, 422);
+    if (outcome.kind === "choose") {
+      return c.json({ ok: true, outcome: "choose", candidates: outcome.candidates });
+    }
+    return c.json({ ok: true, outcome: outcome.kind, state: outcome.state });
   });
 
   app.get("/v1/direct/:orderId/chat", (c) =>

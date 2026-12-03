@@ -99,6 +99,11 @@ export interface ChatChannel {
   readonly publish: (signal: OrderChatSignal) => void;
   /** يبثُّ حدثَ المكالمةِ في الغرفةِ على هذه النسخة (ولا يُرسلُه إلى النسخِ الأخرى). */
   readonly publishCall: (event: OrderCallEvent) => void;
+  /**
+   * `WR-75` (ADR 0337) — `cards:changed` لغرفةٍ مباشرةٍ على هذه النسخة: لا حمولةَ غيرُ معرّفِ الغرفة، ولكلِّ مقبسٍ
+   * بعدَ سؤالِ حكمِه (`WR-72`)؛ فالمحظورُ لا يصلُه ويُخرَجُ بصمت. غرفُ الطلبِ لا بطاقاتِ لها.
+   */
+  readonly publishCards: (orderId: string) => void;
 }
 
 /** حدُّ الإشارةِ الواحدة: وصفُ SDP لصوتٍ وحدَه أقلُّ من 8 كيلوبايت عادةً. */
@@ -544,7 +549,11 @@ export function createChatChannel(deps: ChatChannelDeps): ChatChannel {
     }
   }
 
-  return { start, stop, publish, publishCall };
+  function publishCards(orderId: string): void {
+    deliverDirect(orderId, (target) => target.emit("cards:changed", { orderId }));
+  }
+
+  return { start, stop, publish, publishCall, publishCards };
 }
 
 function wireCallSignal(event: Extract<OrderCallEvent, { type: "signal" }>) {

@@ -47,6 +47,7 @@ import {
   createDestinationResolver,
   createDestinationSearcher,
 } from "../../../packages/infrastructure/destinations/destinations-store.ts";
+import { createDirectCardsStore } from "../../../packages/infrastructure/direct-cards/store.ts";
 import {
   createTicketThreadReader,
   createTicketThreadWriter,
@@ -1620,6 +1621,13 @@ async function announceDirectBlockEndedCalls(userId: string): Promise<void> {
     relayCallState({ orderId: call.threadId, callId: call.callId, state: "ended" });
   }
 }
+/** `WR-75` (ADR 0337) — `DIRECT_CHAT_CARDS=enabled` حرفًا يفتحُ البطاقات؛ وغيرُه (والغيابُ) إيقاف. */
+const directCardsEnabled = process.env.DIRECT_CHAT_CARDS === "enabled";
+/** `WR-75` — تغيّرٌ حقيقيٌّ في بطاقة: `cards:changed` بلا حمولةٍ لطرفَي الغرفةِ بعدَ سؤالِ حكمِ كلِّ مقبس. */
+function relayCardsChanged(threadId: string) {
+  chatChannel?.publishCards(threadId);
+  peerSignal.send("/internal/realtime/chat-signal", { order_id: threadId, cards: true });
+}
 function relayChatChanged(orderId: string) {
   // سطرُ المكالمةِ رسالةٌ جديدةٌ في المحادثة: «جديدٌ» يكفي، والعميلُ يسترجعُ ما بعدَ آخرِ ما رأى.
   chatChannel?.publish({ orderId, lastSeq: Number.MAX_SAFE_INTEGER });
@@ -1755,6 +1763,18 @@ const directChat = (() => {
       // إعدادٌ أو مفضّلةٌ تغيّرت: «جديدٌ» في الغرفة يكفي ليُعيدَ الطرفانِ القراءة.
       onChanged: relayChatChanged,
     },
+    // `WR-75` (ADR 0337) — البطاقاتُ التنفيذيّة خلفَ `DIRECT_CHAT_CARDS=enabled` حرفًا؛ وغيرُه `404`.
+    ...(directCardsEnabled
+      ? {
+          cards: {
+            sessions: orderChat.chat.sessions,
+            store: createDirectCardsStore(container.sql),
+            now: () => new Date(),
+            onChanged: relayCardsChanged,
+            log,
+          },
+        }
+      : {}),
   };
 })();
 
@@ -2801,6 +2821,7 @@ if (offersChannel !== null) {
       chat: {
         publish: (signal) => chatChannel?.publish(signal),
         publishCall: (event) => chatChannel?.publishCall(event),
+        publishCards: (orderId) => chatChannel?.publishCards(orderId),
       },
       ...(riderTripChannel === null
         ? {}

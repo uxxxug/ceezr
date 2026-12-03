@@ -11,7 +11,7 @@
 --      فعليّاً، ويبقى موضعُ الرسالةِ «مرفقاً منتهيَ الصلاحية». هذا القرارُ للوسائطِ وحدَها؛
 --      الرسائلُ النصّيّةُ وسجلّاتُ المكالماتِ تبقى `pendingDecision`.
 --   ٣. نوعُ رسالةٍ `image`/`voice`/`video` في `direct_messages` (قيدٌ NOT VALID هنا، والتحقّقُ
---      في `20261209120100`).
+--      في `20261210120100`).
 --   ٤. دوالُّ للبوّابةِ والعاملِ وحدَهما (`service_role`): حجزٌ، وإسقاطٌ، وإرسالٌ بالوسيط،
 --      وتفويضُ قراءة (يُعادُ عندَ كلِّ فتحٍ للرابط)، ومكنسةٌ بإعادةِ محاولةٍ متباعدة، ومحوُ
 --      الحساب. كلُّها `security definer` بـ`search_path` ثابت، مقفلةٌ عن public/anon/authenticated.
@@ -112,7 +112,7 @@ create table if not exists direct_chat_attachments (
   constraint direct_chat_attachments_client_key unique (thread_id, uploader_user_id, client_message_id)
 );
 
--- فهارسُ المكنسةِ والحصّةِ والمحو في `20261209120200` بـ`concurrently`.
+-- فهارسُ المكنسةِ والحصّةِ والمحو في `20261210120200` بـ`concurrently`.
 
 alter table direct_chat_attachments enable row level security;
 revoke all on table direct_chat_attachments from public, anon, authenticated;
