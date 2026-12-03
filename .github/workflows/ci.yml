@@ -169,6 +169,17 @@ jobs:
       - name: سقوطُ مُقابِلِ الطزاجةِ مقيسٌ بخرقٍ مزروعٍ لا بنسخةٍ من CORE (DEP-CORE-005)
         run: bun test tests/unit/vendored-contract-pins.test.ts tests/unit/core-contract-freshness.test.ts
 
+      # `O-8` (2026-12-03، ADR 0339): `uxxxug/wasla-core` **عامٌّ**، فقراءتُه لا تحتاجُ
+      # رمزاً ولا سرّاً — أقلُّ صلاحيّةٍ ممكنةٍ هيَ لا صلاحيّة. يُستنسَخُ خارجَ
+      # فضاءِ العملِ (`RUNNER_TEMP`) كي لا يقرأَه منسِّقٌ ولا حاجزُ توثيقٍ، وبتاريخِه
+      # كاملاً لأنَّ المُقابِلَ يقرأُ البايتاتِ عندَ التزامِ السندِ بـ`git show`.
+      # وانحرافٌ عندَ CORE يُسقِطُ هذه الخطوةَ عن قصد: ذاكَ هوَ الحكمُ المطلوبُ.
+      - name: طزاجةُ العقودِ المنقولةِ مقابلَ رأسِ CORE الحقيقيّ (DEP-CORE-005 · O-8)
+        run: |
+          git clone --quiet --no-tags https://github.com/uxxxug/wasla-core.git "$RUNNER_TEMP/wasla-core"
+          echo "CORE head: $(git -C "$RUNNER_TEMP/wasla-core" rev-parse HEAD)"
+          bun run scripts/check-core-contract-freshness.ts --from-dir="$RUNNER_TEMP/wasla-core"
+
       - name: سقوطُ حاجزِ «السندُ يتبعُ البايتاتَ» مقيسٌ بمستودَعٍ مزروعٍ (DEP-CORE-005)
         run: bun test tests/unit/vendored-pin-follows-bytes.test.ts
 
