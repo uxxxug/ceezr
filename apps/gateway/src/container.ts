@@ -1154,7 +1154,14 @@ export function buildContainer(config: AppConfig, overrides: ContainerOverrides 
    * المصغَّرِ: نسختانِ من محوِّلٍ واحدٍ ليستا عطباً اليومَ ولكنَّهما موضِعا تعديلٍ
    * غداً، والتعديلُ يقعُ في أحدِهما.
    */
-  const offerDecisions = createOfferDecisionPort(sql);
+  const offerDecisions = createOfferDecisionPort(sql, {
+    /**
+     * `WR-76` (ADR 0338) — رفضَ جميعُ سائقي الدائرةِ صراحةً فانتهت الأولويّة: يُطلَقُ السوقُ العامُّ فورًا بالمحفّزِ
+     * نفسِه الذي يُطلقُه مؤقِّتُ النافذة. يُقرأُ `dispatchNewOrder` عندَ النداءِ لا عندَ البناء.
+     */
+    onCirclePriorityReleased: (orderId) => dispatchNewOrder(orderId),
+    log,
+  });
 
   /**
    * `WR-15` (ADR 0265) — منفذُ إيداعِ إخطاراتِ الطورِ للراكب، واحدٌ لكلِّ المسارات:

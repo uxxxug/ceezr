@@ -541,7 +541,40 @@ export function createDispatchRpc(sql: Sql): DispatchRpcPort {
   };
 }
 
-export function createOfferDecisionPort(sql: Sql): OfferDecisionPort {
+/**
+ * `WR-76` (ADR 0338) — ما يحتاجُه منفذُ الرفضِ ليُطلِقَ السوقَ العامَّ فورًا حينَ يرفضُ جميعُ سائقي الدائرةِ
+ * عرضَ الجولة 0 صراحةً. اختياريٌّ: بلا `onCirclePriorityReleased` يلتقطُ العاملُ الدوريُّ الطلبَ في دورتِه.
+ */
+export interface OfferDecisionPortOptions {
+  readonly onCirclePriorityReleased?: (orderId: OrderId) => void;
+  readonly log?: (event: string, detail: Record<string, unknown>) => void;
+}
+
+export const RELEASE_CIRCLE_PRIORITY_SQL =
+  "select release_circle_priority_if_all_declined($1::uuid) as r";
+
+export function createOfferDecisionPort(
+  sql: Sql,
+  options: OfferDecisionPortOptions = {},
+): OfferDecisionPort {
+  /**
+   * `WR-76` — بعدَ ثباتِ رفضِ عرضٍ من الجولة 0 وحدَها: نداءٌ منفصلٌ يقفلُ الطلبَ ويحكمُ هل رفضَ الجميعُ صراحةً.
+   * منفصلٌ لا في معاملةِ الرفضِ كي لا يُقفَلَ صفُّ العرضِ قبلَ صفِّ الطلبِ (عكسُ `claim_ride`). وإخفاقُه لا يمسُّ
+   * الرفضَ المسجَّل: تبقى النافذةُ إلى نهايتِها كما كانت — الاتّجاهُ الآمن.
+   */
+  const releaseIfAllDeclined = async (orderId: string): Promise<void> => {
+    try {
+      const rows = await sql.unsafe<{ r: unknown }[]>(RELEASE_CIRCLE_PRIORITY_SQL, [orderId]);
+      const r = rows[0]?.r as Record<string, unknown> | null | undefined;
+      if (r?.ok === true && r.released === true) {
+        options.onCirclePriorityReleased?.(orderId as OrderId);
+      }
+    } catch (cause) {
+      options.log?.("circle_first.release_failed", {
+        detail: cause instanceof Error ? cause.message : String(cause),
+      });
+    }
+  };
   return {
     /**
      * الرفضُ يَصوبُ على عرضٍ واحدٍ بمعرّفِه، لا على كلِّ عرضٍ معلَّقٍ للسائقِ على
@@ -554,15 +587,19 @@ export function createOfferDecisionPort(sql: Sql): OfferDecisionPort {
      */
     reject: (offerId: OfferId, driverId: DriverId) =>
       guard("offers.reject", async () => {
-        const rows = await sql<{ id: string }[]>`
+        const rows = await sql<{ id: string; order_id: string; round: number }[]>`
           update order_offers
              set status = 'rejected', responded_at = now(), updated_at = now()
            where id = ${offerId}::uuid
              and driver_id = ${driverId}::uuid
              and status = 'pending'
-          returning id
+          returning id, order_id, round
         `;
-        return rows.length > 0;
+        const row = rows[0];
+        if (row === undefined) return false;
+        // `WR-76` — الجولة 0 هي جولةُ الدائرةِ وحدَها (ADR 0327)؛ غيرُها لا يُنادي شيئًا جديدًا.
+        if (row.round === 0) await releaseIfAllDeclined(row.order_id);
+        return true;
       }),
   };
 }
