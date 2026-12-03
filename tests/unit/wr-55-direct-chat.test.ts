@@ -243,13 +243,18 @@ describe("WR-55 — مساراتُ /v1/direct", () => {
     expect(body.items).toHaveLength(1);
   });
 
-  it("لا مسارَ رفعِ وسائطَ في المحادثةِ المباشرة", async () => {
+  // كانَ «لا مسارَ رفعِ وسائطَ» (404) حتى `WR-73` (ADR 0335) الذي أضافَ وسائطَ المحادثةِ المباشرةِ
+  // بجدولٍ ودلوٍ مستقلَّين؛ فالمقيسُ الآنَ أنَّ المسارَ **مُغلَقٌ** بلا مخزنِ وسائطَ مُهيَّأ — لا يقبلُ شيئًا.
+  it("مسارُ رفعِ الوسائطِ مُغلَقٌ ما لم يُهيَّأ مخزنُ الوسائط (WR-73)", async () => {
     const h = harness();
     const app = createDirectChatRoutes({ direct: h.deps });
     const res = await app.request(`/v1/direct/${THREAD}/chat/media`, {
       method: "POST",
       headers: { authorization: "Bearer good" },
     });
-    expect(res.status).toBe(404);
+    expect(res.status).toBe(503);
+    expect(res.headers.get("cache-control")).toBe("no-store");
+    const body = (await res.json()) as { ok: boolean };
+    expect(body.ok).toBe(false);
   });
 });

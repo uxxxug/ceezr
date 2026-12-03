@@ -1120,6 +1120,46 @@ export const ROUTE_POLICIES: readonly RoutePolicy[] = [
   },
 
   {
+    // `WR-73` (ADR 0335) — الحدُّ حصّةُ القاعدة: 30 وسيطًا لكلِّ مرسِلٍ في الغرفةِ كلَّ 24 ساعة.
+    method: "POST",
+    path: "/v1/direct/:orderId/chat/media",
+    file: "apps/gateway/src/routes/direct-chat.ts",
+    exposure: "مُصادَقٌ بجلسةٍ",
+    limits: [],
+    exemption: null,
+  },
+
+  {
+    method: "GET",
+    path: "/v1/direct/:orderId/chat/attachments/:attachmentId",
+    file: "apps/gateway/src/routes/direct-chat.ts",
+    exposure: "مُصادَقٌ بجلسةٍ",
+    limits: [],
+    exemption: null,
+  },
+
+  {
+    // `WR-73` (ADR 0335) — رابطُ القراءةِ القصيرُ: رمزٌ موقَّعٌ مقيَّدٌ بقارئٍ وملفٍّ ومدّةٍ ≤ 5 دقائق،
+    // والفتحُ يُعيدُ التفويضَ من القاعدةِ كلَّ مرّة (عضويّةٌ وحجبٌ وانتهاءٌ وحذف).
+    method: "GET",
+    path: "/v1/direct/media/:token",
+    file: "apps/gateway/src/routes/direct-chat.ts",
+    exposure: "رمزُ مشاركةٍ عامٌّ",
+    limits: [
+      {
+        limit: 60,
+        windowSeconds: 60,
+        keyDimension: "رمزُ المشاركةِ",
+        wiredIn:
+          'apps/gateway/src/index.ts:limiterFor("GET", "/v1/direct/media/:token", "رمزُ المشاركةِ")',
+        rationale:
+          "الرمزُ يُصدَرُ لفتحٍ واحدٍ وعُمرُه دقيقتان، والفيديو يُطلَبُ بنطاقاتٍ (`Range`) متتابعة: ستّونَ في الدقيقةِ تحملُ تشغيلَ مقطعٍ والتنقّلَ فيه، ولا تحملُ تكرارًا آليًّا يُثقِلُ القاعدةَ بإعادةِ التفويض. والمفتاحُ الرمزُ لأنَّ كلَّ فتحٍ يُعيدُ التفويضَ فلا يُحمى بالعنوانِ شيءٌ زائد.",
+      },
+    ],
+    exemption: null,
+  },
+
+  {
     method: "GET",
     path: "/v1/direct/:orderId/call",
     file: "apps/gateway/src/routes/direct-chat.ts",
@@ -2485,12 +2525,15 @@ export const ROUTE_POLICIES: readonly RoutePolicy[] = [
  * 205 → 207 و26 → 28 في 2026-12-01 (WR-66، ADR 0328): `GET /v1/network/mobility` و
  *   `POST /v1/network/mobility/commands` — رحلاتُ الدائرةِ المتكرّرة، مُصادَقانِ بجلسةٍ ومحدودانِ
  *   بالمستخدم، وحصصُ التوابعِ والجداولِ والركّابِ والمشاهدينَ في القاعدة.
- * 207 → 209 في 2026-12-09 (WR-75، ADR 0337): `GET /v1/direct/:orderId/cards` و
+ * 207 → 210 و28 → 29 في 2026-12-02 (WR-73، ADR 0335): `POST /v1/direct/:orderId/chat/media` و
+ *   `GET /v1/direct/:orderId/chat/attachments/:attachmentId` (مُصادَقانِ بجلسةٍ، والحدُّ حصّةُ القاعدة)،
+ *   و`GET /v1/direct/media/:token` — رابطُ قراءةٍ قصيرٌ محدودٌ بالرمز ويُعادُ تفويضُه عندَ كلِّ فتح.
+ * 210 → 212 في 2026-12-03 (WR-75، ADR 0337): `GET /v1/direct/:orderId/cards` و
  *   `POST /v1/direct/:orderId/cards/actions` — البطاقاتُ التنفيذيّةُ في الغرفةِ المباشرة، مُصادَقانِ بجلسةٍ
  *   وبحصّةِ المحادثةِ المباشرةِ القائمة، ومطفأانِ (`404`) ما لم تُفعَّل `DIRECT_CHAT_CARDS`.
  */
-export const ROUTE_POLICY_COUNT = 209;
-export const LIMITED_ROUTE_COUNT = 28;
+export const ROUTE_POLICY_COUNT = 212;
+export const LIMITED_ROUTE_COUNT = 29;
 /** 4 → 5 في 2026-10-18 (ADR 0287): `/internal/realtime/rider-trip-signal` بسرٍّ مشتركٍ كأختِه.
  *  5 → 6 في 2026-10-30: `/internal/realtime/chat-signal` بسرٍّ مشتركٍ كأختَيه. */
 export const EXEMPT_ROUTE_COUNT = 6;

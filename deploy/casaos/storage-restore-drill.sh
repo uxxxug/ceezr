@@ -68,9 +68,11 @@ total=0; same=0; diff=0; media_skipped=0
 # قصيرٌ ومحوٌ فوريّ)، فمقارنتُها بينَ الإنتاجِ والتمرينِ ستفشلُ بالضرورةِ — تُتخطّى
 # صفوفُها (البايتاتُ في الإنتاجِ وحده) ولا تُحتسَبَ انحرافاً.
 CHAT_MEDIA_BUCKET=${ORDER_CHAT_MEDIA_BUCKET:-order-chat-media}
+# WR-73: ودلوُّ المحادثةِ المباشرةِ خارجَ النسخِ كذلك.
+DIRECT_MEDIA_BUCKET=${DIRECT_CHAT_MEDIA_BUCKET:-direct-chat-media}
 while IFS= read -r obj; do
   [ -n "$obj" ] || continue
-  case "$obj" in "$CHAT_MEDIA_BUCKET"/*) media_skipped=$((media_skipped+1)); continue;; esac
+  case "$obj" in "$CHAT_MEDIA_BUCKET"/*|"$DIRECT_MEDIA_BUCKET"/*) media_skipped=$((media_skipped+1)); continue;; esac
   total=$((total+1))
   a=$(docker exec wasla-storage-1 node -e "$HASH" "$obj"); b=$(docker exec "$API" node -e "$HASH" "$obj")
   if [ "$a" = "$b" ] && [ "${#a}" = 64 ]; then same=$((same+1)); else diff=$((diff+1)); echo "mismatch object#$total prod=${a:0:12} drill=${b:0:12}"; fi

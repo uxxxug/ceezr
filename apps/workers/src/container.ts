@@ -172,6 +172,10 @@ import {
   HttpChatMediaObjectStore,
   readChatMediaStoreConfig,
 } from "../../../packages/infrastructure/storage/chat-media-object-store.ts";
+import {
+  HttpDirectChatMediaObjectStore,
+  readDirectChatMediaStoreConfig,
+} from "../../../packages/infrastructure/storage/direct-chat-media-object-store.ts";
 import { createSubscriptionLifecycleRpc } from "../../../packages/infrastructure/subscription/lifecycle-adapters.ts";
 import { createSubscriptionNoticeDeliveryPort } from "../../../packages/infrastructure/subscription/notice-adapters.ts";
 import { createCeilingExceededAdapter } from "../../../packages/infrastructure/tracking/ceiling-exceeded-adapters.ts";
@@ -214,6 +218,10 @@ import { refreshAdminMetrics } from "./jobs/refresh-admin-metrics.ts";
 import { rotateUnsubscribedNegotiations } from "./jobs/rotate-unsubscribed-negotiation.ts";
 import { createChatMediaSweepStore, sweepChatMedia } from "./jobs/sweep-chat-media.ts";
 import { sweepDecidedOfferNotifications } from "./jobs/sweep-decided-offer-notifications.ts";
+import {
+  createDirectChatMediaSweepStore,
+  sweepDirectChatMedia,
+} from "./jobs/sweep-direct-chat-media.ts";
 import { runSweepUnmatchedOrders } from "./jobs/sweep-unmatched-orders.ts";
 import { runBackupRestoreVerification } from "./jobs/verify-backup-restore.ts";
 import { warnExpiringDocumentsJob } from "./jobs/warn-expiring-documents.ts";
@@ -362,6 +370,8 @@ export const JOB_INTERVALS = {
    * دقيقةً من حجزِه، فيبقى في الدلوِ أقلَّ من نصفِ ساعة. والاحتفاظُ بالأيّام فلا حاجةَ لأسرع.
    */
   sweepChatMedia: 600,
+  /** `WR-73` (ADR 0335) — مكنسةُ وسائطِ المحادثةِ المباشرة: الإيقاعُ نفسُه، ودلوٌ وجدولٌ منفصلان. */
+  sweepDirectChatMedia: 600,
   /**
    * `F7-08` — كلَّ ستِّينَ ثانيةً: لوحةُ الإدارةِ تُقرَأُ ليُقرَّرَ فيها شيءٌ
    * (توثيقُ سائقٍ، تذكرةُ نزاعٍ)، فدقيقةٌ تأخُّرٍ في عدَدٍ مقروءٍ **معَ عُمرِه
@@ -1890,6 +1900,29 @@ export function buildWorkerContainer(
             if (!report.ok) throw new Error(`chat media sweep failed: ${report.error}`);
             const v = report.value;
             return `claimed=${v.claimed} orphan=${v.byReason.orphan_pending} gone=${v.byReason.message_gone} retention=${v.byReason.retention}`;
+          },
+        });
+      }
+
+      /**
+       * `WR-73` (ADR 0335) — مكنسةُ وسائطِ المحادثةِ المباشرة: تُسجَّلُ حينَ يُهيَّأُ دلوُها، وتعملُ
+       * وإن أُوقِفَ مفتاحُ الرفع كي تنقضيَ الثلاثونَ يومًا بما رُفِع. فشلُ ملفٍّ يُؤجَّلُ ويُعادُ.
+       */
+      const directChatMediaStorage = readDirectChatMediaStoreConfig(process.env);
+      if (directChatMediaStorage !== null) {
+        const directChatMediaObjects = new HttpDirectChatMediaObjectStore(directChatMediaStorage);
+        const directChatMediaSweepStore = createDirectChatMediaSweepStore(sql);
+        global.push({
+          name: "sweep-direct-chat-media",
+          everySeconds: JOB_INTERVALS.sweepDirectChatMedia,
+          run: async () => {
+            const report = await sweepDirectChatMedia({
+              ...directChatMediaSweepStore,
+              remove: (paths) => directChatMediaObjects.remove(paths),
+            });
+            if (!report.ok) throw new Error(`direct chat media sweep failed: ${report.error}`);
+            const v = report.value;
+            return `claimed=${v.claimed} removed=${v.removed} failed=${v.failed} orphan=${v.byReason.orphan_pending} gone=${v.byReason.message_gone} retention=${v.byReason.retention}`;
           },
         });
       }

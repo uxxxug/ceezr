@@ -16,6 +16,7 @@
  */
 
 import { ApiError, ApiNetworkError, apiFetch } from "../../api/client.ts";
+import { createDirectMediaLocal } from "./direct-media-local.ts";
 
 export type ChatRole = "rider" | "driver";
 
@@ -522,14 +523,34 @@ function chatApiAt(prefix: string): ChatApi {
 
 export const productionChatApi: ChatApi = chatApiAt("/v1/orders");
 
-/** `WR-55` — المحادثةُ المباشرة: نصٌّ وموقعٌ وردٌّ وحذف، بلا وسائط. */
+/**
+ * `WR-55` — المحادثةُ المباشرة: نصٌّ وموقعٌ وردٌّ وحذف. `WR-73` (ADR 0335): وصورٌ وصوتٌ وفيديو
+ * قصير — المساراتُ `/v1/direct/*` نفسُها بمخزنٍ ودلوٍ منفصلَين، والبايتاتُ تُجلَبُ بالجلسةِ من
+ * البوّابة ويُعادُ تفويضُها عندَ كلِّ طلب، ثمّ تُعرَضُ من نسخةٍ محلّيّة. ظهورُ الأزرارِ يتبعُ `snapshot.media` من الخادم، لا هذا المنفذ.
+ */
 const directChatBase = chatApiAt("/v1/direct");
+/**
+ * `WR-73` (ADR 0335، الخيار «أ»): البايتاتُ بالجلسة ثمّ نسخةٌ محلّيّة — الرابطُ وحدَه لا يفتحُ شيئًا.
+ * محادثةُ الطلبِ (`productionChatApi`) لا تمرُّ هنا.
+ */
+const directMediaLocal = createDirectMediaLocal({
+  fetchLink: async (orderId, attachmentId) => {
+    const wire = await apiFetch<{ url: string; expires_at: string; mime_type: string }>(
+      `/v1/direct/${orderId}/chat/attachments/${attachmentId}`,
+      { method: "GET" },
+    );
+    return { url: wire.url, mimeType: wire.mime_type };
+  },
+  fetchBytes: (path) => apiFetch<Blob>(path, { method: "GET", responseType: "blob" }),
+});
 export const directChatApi: ChatApi = {
   fetchAfter: directChatBase.fetchAfter,
   send: directChatBase.send,
   markRead: directChatBase.markRead,
   ...(directChatBase.fetchTail === undefined ? {} : { fetchTail: directChatBase.fetchTail }),
   ...(directChatBase.fetchBefore === undefined ? {} : { fetchBefore: directChatBase.fetchBefore }),
+  ...(directChatBase.uploadMedia === undefined ? {} : { uploadMedia: directChatBase.uploadMedia }),
+  attachmentUrl: directMediaLocal.attachmentUrl,
   ...(directChatBase.deleteMessage === undefined
     ? {}
     : { deleteMessage: directChatBase.deleteMessage }),

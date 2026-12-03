@@ -103,6 +103,17 @@ beforeAll(async () => {
 
 afterAll(async () => {
   if (DATABASE_URL === undefined) return;
+  try {
+    await cleanUp();
+  } finally {
+    // يُغلَقُ التجمُّعُ بعدَ التنظيفِ ولو فشلَ: اتّصالٌ خاملٌ متروكٌ يعيشُ حتّى `idle_timeout`
+    // (20 ثانيةً) في عمليةِ `bun test` نفسِها، ويُفرِغُ إحصاءَه المؤجَّلَ (`PGSTAT_IDLE_INTERVAL`)
+    // في `pg_stat_database` أثناءَ ملفٍّ لاحقٍ — مقيسٌ: هكذا دخلَ ~17 ألفَ صفٍّ نافذةَ ECO-004.
+    await sql.end();
+  }
+});
+
+async function cleanUp(): Promise<void> {
   // ردُّ سياسةِ المدينةِ كما كانت (بعدَ هجرةِ 2026-11-02: `[]`) — لا تُورَّث.
   await restoreRequiredDocumentTypes(sql, policyHandle);
   if (driverId !== "") {
@@ -125,7 +136,7 @@ afterAll(async () => {
   if (cityHandle !== undefined) {
     await restoreCityBaseline(sql, cityHandle);
   }
-});
+}
 
 function setVerification(status: string, note: string | null = null): Promise<Payload> {
   return callJson(sql<{ result: Payload }[]>`

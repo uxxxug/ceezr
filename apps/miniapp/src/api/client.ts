@@ -208,6 +208,12 @@ export type ApiRequestInit = {
    * لمبادلةِ `initData`: قد تصلُ فيستهلكُها حارسُ الإعادة.
    */
   timeoutMs?: number;
+  /**
+   * `WR-73` (ADR 0335، الخيار «أ»): `"blob"` ⇒ يُعادُ الجسمُ بايتاتٍ (`Blob`) لا JSON — لجلبِ
+   * وسيطِ المحادثةِ المباشرةِ بترويسةِ الجلسةِ ثمّ عرضِه من نسخةٍ محلّيّة. فحصُ الجلسةِ واستردادُها
+   * وقراءةُ الرفضِ كما هي حرفًا؛ وغيابُه ⇒ JSON كما كان.
+   */
+  responseType?: "json" | "blob";
 };
 
 function apiBase(): string {
@@ -262,7 +268,7 @@ export async function apiFetch<T>(
   }
 
   const headers: Record<string, string> = {
-    Accept: "application/json",
+    Accept: init.responseType === "blob" ? "*/*" : "application/json",
   };
 
   if (init.rawBody !== undefined) {
@@ -377,5 +383,6 @@ export async function apiFetch<T>(
     return undefined as T;
   }
 
+  if (init.responseType === "blob") return (await res.blob()) as T;
   return (await res.json()) as T;
 }

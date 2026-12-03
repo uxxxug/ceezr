@@ -14,8 +14,8 @@
  *   الملفَّ بـ`duration`. لا يُرجِعُ هذا الملفُّ مدّةً «مجهولةً» أبدًا.
  * الحالة: منفّذ فعلياً — دوالُّ نقيّة.
  * ينتمي إلى: packages/domain/messaging
- * يُستخدم من: `packages/domain/messaging/chat-media.ts` (`inspectChatMedia` لمحادثةِ الطلب — `WR-74`،
- *   ADR 0336). نسخةٌ مطابقةٌ لما في PR #810 (`WR-73`) عدا هذا السطر، فلا يعتمدُ أحدُ الطلبَين على الآخر.
+ * يُستخدم من: `packages/domain/messaging/direct-chat-media.ts` (المحادثةُ المباشرة — `WR-73`، ADR 0335)
+ *   و`packages/domain/messaging/chat-media.ts` (`inspectChatMedia` لمحادثةِ الطلب — `WR-74`، ADR 0336).
  */
 
 const u16be = (b: Uint8Array, o: number) => ((b[o] ?? 0) << 8) | (b[o + 1] ?? 0);

@@ -482,27 +482,56 @@ export function createOrderChatStore(
  * `WR-34` (ADR 0305) — سجلّاتُ مرفقاتِ المحادثة: حجزٌ ثمّ ربطٌ بالرسالةِ في معاملةٍ واحدة،
  * وإسقاطُ المعلَّق، وتفويضُ القراءة. كلُّ حكمٍ في القاعدة (الطرفان، والنافذة، والحصّة).
  */
-export function createOrderChatMediaStore(sql: Sql): OrderChatMediaStore {
+/**
+ * `WR-73` (ADR 0335) — دوالُّ الوسائطِ في القاعدة: محادثةُ الطلبِ (`order_chat_attachments`) أو
+ * المحادثةُ المباشرة (`direct_chat_attachments`). جدولان ودوالٌّ منفصلة؛ نصوصُ SQL كاملةٌ حرفيّةٌ
+ * (كـ`DIRECT_CHAT_FUNCTIONS`) كي يراها حارسُ عقدِ المخطّط.
+ */
+export interface ChatMediaStoreFunctions {
+  readonly reserve: string;
+  readonly post: string;
+  readonly discard: string;
+  readonly authorize: string;
+}
+
+export const ORDER_CHAT_MEDIA_FUNCTIONS: ChatMediaStoreFunctions = {
+  reserve:
+    "select reserve_order_chat_attachment($1::bigint, $2::uuid, $3::uuid, $4::text, $5::text, $6::integer, $7::integer, $8::integer, $9::integer) as result",
+  post: "select post_order_message_kind($1::bigint, $2::uuid, $3::uuid, $4::text, null, $5::text::jsonb) as result",
+  discard: "select discard_order_chat_attachment($1::uuid) as result",
+  authorize:
+    "select authorize_order_chat_attachment_read($1::bigint, $2::uuid, $3::uuid) as result",
+};
+
+export const DIRECT_CHAT_MEDIA_FUNCTIONS: ChatMediaStoreFunctions = {
+  reserve:
+    "select reserve_direct_chat_attachment($1::bigint, $2::uuid, $3::uuid, $4::text, $5::text, $6::integer, $7::integer, $8::integer, $9::integer) as result",
+  post: "select post_direct_message_kind($1::bigint, $2::uuid, $3::uuid, $4::text, null, $5::text::jsonb) as result",
+  discard: "select discard_direct_chat_attachment($1::uuid) as result",
+  authorize:
+    "select authorize_direct_chat_attachment_read($1::bigint, $2::uuid, $3::uuid) as result",
+};
+
+export function createOrderChatMediaStore(
+  sql: Sql,
+  fns: ChatMediaStoreFunctions = ORDER_CHAT_MEDIA_FUNCTIONS,
+): OrderChatMediaStore {
   return {
     reserve: async (input) => {
       if (!TELEGRAM_ID_PATTERN.test(input.telegramUserId)) {
         return err({ rejection: "CHAT_NOT_FOUND" });
       }
-      const result = await call(
-        sql,
-        "select reserve_order_chat_attachment($1::bigint, $2::uuid, $3::uuid, $4::text, $5::text, $6::integer, $7::integer, $8::integer, $9::integer) as result",
-        [
-          input.telegramUserId,
-          input.orderId,
-          input.clientMessageId,
-          input.kind,
-          input.mimeType,
-          input.byteSize,
-          input.width,
-          input.height,
-          input.durationMs,
-        ],
-      );
+      const result = await call(sql, fns.reserve, [
+        input.telegramUserId,
+        input.orderId,
+        input.clientMessageId,
+        input.kind,
+        input.mimeType,
+        input.byteSize,
+        input.width,
+        input.height,
+        input.durationMs,
+      ]);
       if (!result.ok) return result;
       if (result.value.ok !== true) return err(rejectionFrom(result.value));
       if (result.value.status === "duplicate") {
@@ -526,17 +555,13 @@ export function createOrderChatMediaStore(sql: Sql): OrderChatMediaStore {
       if (!TELEGRAM_ID_PATTERN.test(input.telegramUserId)) {
         return err({ rejection: "CHAT_NOT_FOUND" });
       }
-      const result = await call(
-        sql,
-        "select post_order_message_kind($1::bigint, $2::uuid, $3::uuid, $4::text, null, $5::text::jsonb) as result",
-        [
-          input.telegramUserId,
-          input.orderId,
-          input.clientMessageId,
-          input.kind,
-          JSON.stringify({ attachment_id: input.attachmentId }),
-        ],
-      );
+      const result = await call(sql, fns.post, [
+        input.telegramUserId,
+        input.orderId,
+        input.clientMessageId,
+        input.kind,
+        JSON.stringify({ attachment_id: input.attachmentId }),
+      ]);
       if (!result.ok) return result;
       if (result.value.ok !== true) return err(rejectionFrom(result.value));
       const status = result.value.status;
@@ -546,9 +571,7 @@ export function createOrderChatMediaStore(sql: Sql): OrderChatMediaStore {
     },
 
     discard: async (attachmentId) => {
-      const result = await call(sql, "select discard_order_chat_attachment($1::uuid) as result", [
-        attachmentId,
-      ]);
+      const result = await call(sql, fns.discard, [attachmentId]);
       if (!result.ok) return result;
       const path = result.value.object_path;
       return ok(typeof path === "string" ? path : null);
@@ -558,11 +581,11 @@ export function createOrderChatMediaStore(sql: Sql): OrderChatMediaStore {
       if (!TELEGRAM_ID_PATTERN.test(input.telegramUserId)) {
         return err({ rejection: "ATTACHMENT_NOT_FOUND" });
       }
-      const result = await call(
-        sql,
-        "select authorize_order_chat_attachment_read($1::bigint, $2::uuid, $3::uuid) as result",
-        [input.telegramUserId, input.orderId, input.attachmentId],
-      );
+      const result = await call(sql, fns.authorize, [
+        input.telegramUserId,
+        input.orderId,
+        input.attachmentId,
+      ]);
       if (!result.ok) return result;
       if (result.value.ok !== true) return err(rejectionFrom(result.value));
       const objectPath = result.value.object_path;

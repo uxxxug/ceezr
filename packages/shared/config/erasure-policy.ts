@@ -513,6 +513,18 @@ export const TABLE_ERASURE: Readonly<Record<string, ErasureRule>> = {
     exportSection: "directMessages",
     deferredTo: null,
   },
+  /**
+   * `WR-73` (ADR 0335): وسائطُ المحادثةِ المباشرة — جدولٌ ودلوٌ منفصلانِ عن وسائطِ الطلب.
+   */
+  direct_chat_attachments: {
+    disposition: D.retainLegalBasis,
+    subjects: [S.rider, S.driver],
+    linkedBy: "direct_chat_attachments.uploader_user_id",
+    basis:
+      "استبقاءٌ ذاتيٌّ محدودٌ: الصفُّ والكائنُ يُكنَسانِ معًا بعدَ 30 يومًا من وقتِ الرفعِ (قرارُ المالكِ · WR-73 · ADR 0335) دونَ تمديدٍ بفتحٍ أو عرض، أو فورَ حذفِ الرسالة، والصفُّ يبقى عنصرًا نائبًا «منتهيًا» بلا ملفٍّ ولا رابط. ومحوُ الحسابِ يتقدّمُ على هذا الاستبقاء: يُحذفُ الملفُّ بيدِ العاملِ بعدَ إتمامِ المحوِ — احذفِ الملفَّ ثمَّ السجلَّ — والمكنسةُ الدوريّةُ شبكةُ أمان.",
+    exportSection: "directMessages",
+    deferredTo: null,
+  },
   order_chat_attachments: {
     disposition: D.retainLegalBasis,
     subjects: [S.rider, S.driver],

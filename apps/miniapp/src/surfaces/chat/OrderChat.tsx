@@ -416,6 +416,12 @@ export interface OrderChatProps {
    */
   readonly headStatus?: string;
   readonly closedText?: string;
+  /**
+   * `WR-73` (ADR 0335) — هامشُ إيقافِ التسجيلِ قبلَ الحدّ: الخادمُ يقيسُ المدّةَ من محتوى الملفِّ بلا
+   * هامش، فيتوقّفُ المسجِّلُ قبلَ الحدِّ بهذا القدرِ كي لا يُرفَضَ تسجيلٌ آليُّ الإيقافِ بأجزاءٍ من
+   * الثانية. الحدُّ المعروضُ لا يتغيّر. غيابُه (محادثةُ الطلب) ⇒ صفر، والسلوكُ كما كان.
+   */
+  readonly recordingHeadroomMs?: number;
   readonly onSnapshot?: (snapshot: ChatSnapshot) => void;
   /**
    * `WR-72` (ADR 0334) — الغرفةُ المباشرة: «غيرُ موجودة» بعدَ أن كانت (حظرٌ في أيِّ اتّجاه) تُخفي البطاقةَ كلَّها
@@ -851,6 +857,7 @@ export function OrderChat({
   headStatus,
   closedText,
   onSnapshot,
+  recordingHeadroomMs = 0,
   goneWhenNotFound = false,
   onGone,
   onCardsChanged,
@@ -1668,7 +1675,10 @@ export function OrderChat({
     }
     setVoiceDraft({ state: "starting" });
     try {
-      const maxMs = snapshotRef.current?.media.voiceMaxMs || 120_000;
+      const maxMs = Math.max(
+        1,
+        (snapshotRef.current?.media.voiceMaxMs || 120_000) - recordingHeadroomMs,
+      );
       const recording = await startRecording({ maxMs, onAutoStop: () => void stopVoice() });
       recordingRef.current = recording;
       setVoiceDraft({ state: "recording", startedAt: recording.startedAt });
@@ -2596,6 +2606,11 @@ export function OrderChat({
           imageMaxBytes={snapshot?.media.imageMaxBytes ?? 0}
           videoMaxBytes={snapshot?.media.videoMaxBytes ?? 0}
           videoMaxMs={snapshot?.media.videoMaxMs ?? 0}
+          {...(recordingHeadroomMs > 0
+            ? {
+                recordMaxMs: Math.max(1, (snapshot?.media.videoMaxMs ?? 0) - recordingHeadroomMs),
+              }
+            : {})}
           onPhoto={onCameraPhoto}
           onVideo={onCameraVideo}
           onClose={() => setCameraMode(null)}

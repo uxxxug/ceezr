@@ -45,6 +45,8 @@ export interface ChatCameraProps {
   readonly imageMaxBytes: number;
   readonly videoMaxBytes: number;
   readonly videoMaxMs: number;
+  /** `WR-73` — موعدُ الإيقافِ الآليّ إن كان قبلَ الحدِّ المعروض (افتراضيًّا: الحدُّ نفسُه). */
+  readonly recordMaxMs?: number;
   readonly onPhoto: (photo: CapturedPhoto) => void;
   readonly onVideo: (clip: RecordedClip) => void;
   readonly onClose: () => void;
@@ -75,6 +77,7 @@ export function ChatCamera({
   imageMaxBytes,
   videoMaxBytes,
   videoMaxMs,
+  recordMaxMs = videoMaxMs,
   onPhoto,
   onVideo,
   onClose,
@@ -165,7 +168,7 @@ export function ChatCamera({
     const stream = streamRef.current;
     if (stream === null || phase.kind !== "live") return;
     const recording = startClipRecording(stream, {
-      maxMs: videoMaxMs,
+      maxMs: recordMaxMs,
       maxBytes: videoMaxBytes,
       onAutoStop: () => void finishClip(),
     });

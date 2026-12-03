@@ -88,12 +88,14 @@ export async function postOrderChatMedia(
   const declaredDuration = readDuration(input.durationMs);
   if (Number.isNaN(declaredDuration)) return err("MEDIA_DURATION_INVALID");
 
-  const maxBytes = CHAT_MEDIA_MAX_BYTES[kind];
+  // `WR-73`: سياسةُ الغرفة (المباشرةُ أضيق) — غيابُها ⇒ حدودُ محادثةِ الطلبِ كما كانت.
+  const maxBytes = (media.policy?.maxBytes ?? CHAT_MEDIA_MAX_BYTES)[kind];
   if (input.declaredBytes !== null && input.declaredBytes > maxBytes) return err("MEDIA_TOO_LARGE");
   const raw = await input.readBody(maxBytes);
   if (raw === "TOO_LARGE") return err("MEDIA_TOO_LARGE");
 
-  const verdict = inspectChatMedia({ kind, bytes: raw, declaredDurationMs: declaredDuration });
+  const inspect = media.policy?.inspect ?? inspectChatMedia;
+  const verdict = inspect({ kind, bytes: raw, declaredDurationMs: declaredDuration });
   if (!verdict.ok) {
     deps.log?.("order_chat.media_rejected", { order_id: orderId, kind, reason: verdict.reason });
     return err(REJECTION_CODE[verdict.reason]);
@@ -209,7 +211,8 @@ export async function readOrderChatAttachment(
   }
   const signed = await media.objects.signRead({
     objectPath: authorized.value.objectPath,
-    ttlSeconds: CHAT_MEDIA_LIMITS.readTtlSeconds,
+    ttlSeconds: media.policy?.readTtlSeconds ?? CHAT_MEDIA_LIMITS.readTtlSeconds,
+    readerTelegramUserId: identified.value,
   });
   if (!signed.ok) {
     deps.log?.("order_chat.media_sign_failed", { order_id: orderId });

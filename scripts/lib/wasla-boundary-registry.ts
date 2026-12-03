@@ -256,6 +256,15 @@ export const WASLA_BOUNDARY_INVENTORY: readonly BoundaryEntry[] = [
     rationale: "تابعةٌ للعلاقةِ `direct_threads` كأختِها `order_calls` لمحادثةِ المهمّة.",
   },
   {
+    table: "direct_chat_attachments",
+    concern:
+      "صورُ وتسجيلاتُ وفيديوهاتُ المحادثةِ المباشرةِ (WR-73، ADR 0335) — صفُّ المرفقِ ومسارُه في دلوِه الخاصّ",
+    owner: "MOVE",
+    disposition: "KEEP",
+    rationale:
+      "مرفقُ رسالةٍ في العلاقةِ `direct_threads` كأختِه `order_chat_attachments` لمحادثةِ المهمّة.",
+  },
+  {
     table: "direct_messages",
     concern: "رسائلُ المحادثةِ المباشرةِ بينَ الراكبِ والسائقِ المفضّل (WR-55، ADR 0317)",
     owner: "MOVE",

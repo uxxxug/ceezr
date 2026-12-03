@@ -113,7 +113,7 @@ function createCountingRedis(): RedisClient & { commandCount: number } {
 
 beforeAll(async () => {
   if (DATABASE_URL === undefined) return;
-  sql = createSql({ connectionString: DATABASE_URL });
+  sql = createSql({ connectionString: DATABASE_URL, applicationName: MEASURE_APPLICATION_NAME });
   cityHandle = await ensureActiveCity(sql, { prior: cityHandle });
   cityId = cityHandle.cityId;
 
@@ -202,6 +202,10 @@ interface PgStatRow {
   readonly tup_fetched: number;
   readonly blks_read: number;
   readonly blks_hit: number;
+  /** عدّادُ الجلساتِ التراكميُّ — لكشفِ اتّصالٍ فُتِحَ وأُغلِقَ داخلَ النافذةِ (لا يدخلُ الاستقرارَ). */
+  readonly sessions: number;
+  /** ساعةُ الخادمِ لحظةَ القراءةِ — حدُّ النافذةِ بساعةِ `backend_start` نفسِها. */
+  readonly at: string;
 }
 
 /**
@@ -223,7 +227,8 @@ const PGSTAT_SETTLE_STABLE_READS = 3;
 async function readPgStat(): Promise<PgStatRow> {
   await sql`select pg_stat_clear_snapshot()`;
   const rows = await sql<PgStatRow[]>`
-    select tup_returned, tup_fetched, blks_read, blks_hit
+    select tup_returned, tup_fetched, blks_read, blks_hit,
+           sessions, clock_timestamp()::text as at
       from pg_stat_database
      where datname = current_database()
   `;
@@ -262,6 +267,153 @@ async function settlePgStat(): Promise<PgStatRow> {
   // انتهى الوقتُ دونَ استقرارٍ تامٍّ — اقبل آخرَ قراءةٍ ولا تُسقِط القياسَ.
   if (last === null) throw new Error("pg_stat_database لم يستقرّ");
   return last;
+}
+
+/**
+ * ═══ حارسُ عزلِ القياسِ ═══
+ * `pg_stat_database` عدّادُ القاعدةِ كلِّها لا عدّادُ الرحلةِ. وفي PostgreSQL 17 يُبقي الخادمُ
+ * إحصاءَ معاملةٍ انتهت بعدَ أقلَّ من ثانيةٍ من آخرِ إفراغٍ معلَّقاً، ويُفرِغُه بعدَ
+ * `PGSTAT_IDLE_INTERVAL` (10 ثوانٍ) دفعةً واحدةً — أطولَ من نافذةِ `settlePgStat` (~4 ثوانٍ).
+ * فاتّصالٌ خاملٌ تركَه ملفٌّ سابقٌ في عمليةِ `bun test` نفسِها يُدخِلُ عملَه نافذةَ الرحلةِ دونَ
+ * أن يُنفِّذَ فيها استعلاماً (مقيسٌ: +17478 صفّاً / +15397 كتلةً من `driver-documents-approval-guard`).
+ *
+ * والعلاجُ لا يمسُّ السقوفَ ولا الاستقرارَ: لا يبدأُ خطُّ الأساسِ ما دامَ في القاعدةِ اتّصالٌ
+ * ليس للاختبارِ — فالاتّصالُ الذي يُغلَقُ يُفرِغُ إحصاءَه **قسراً** عندَ خروجِه، فلا يبقى مصدرٌ
+ * يصلُ لاحقاً. وبعدَ النافذةِ يُتحقَّقُ أنَّ ما ظهرَ فيها اتّصالاتُ الرحلةِ المعروفةُ وحدَها.
+ * وانتهاءُ المهلةِ **فشلٌ مُشخَّصٌ** («قياسٌ ملوَّثٌ») لا قياسٌ مقبولٌ ولا إعادةُ محاولةٍ.
+ */
+const MEASURE_APPLICATION_NAME = "ceezr:eco004-measure";
+/**
+ * تجمُّعا البوّابةِ اللذانِ يفتحُهما `buildContainer` كسولاً داخلَ النافذةِ
+ * (`apps/gateway/src/container.ts`: `ceezr:gatewayRequest` و`ceezr:gatewayDispatch`).
+ * مسموحانِ داخلَ النافذةِ فقط، أي حينَ يكونُ `backend_start` بعدَ اجتيازِ الحارسِ.
+ */
+const RIDE_APPLICATION_NAMES: ReadonlySet<string> = new Set([
+  "ceezr:gatewayRequest",
+  "ceezr:gatewayDispatch",
+]);
+/**
+ * 25 ثانيةً > `DEFAULT_DB_IDLE_TIMEOUT_SECONDS` (20): أبطأُ اتّصالٍ خاملٍ متروكٍ بالإعدادِ
+ * الافتراضيِّ يُغلَقُ قبلَها. وتجمُّعٌ بلا مهلةِ خمولٍ (`idleTimeoutSeconds: null`) لا يُغلَقُ أبداً
+ * — فيفشلُ الحارسُ مُسمِّياً إيّاه، وهذا هو المقصودُ.
+ */
+const ISOLATION_TIMEOUT_MS = 25_000;
+const ISOLATION_POLL_MS = 250;
+
+interface BackendRow {
+  readonly pid: number;
+  readonly leader_pid: number | null;
+  readonly backend_type: string;
+  readonly application_name: string;
+  readonly state: string | null;
+  readonly backend_start: string;
+  readonly opened_after_mark: boolean;
+  readonly opened_in_window: boolean;
+}
+
+async function listOtherBackends(mark: string | null, window: { from: string; to: string } | null) {
+  await sql`select pg_stat_clear_snapshot()`;
+  return await sql<BackendRow[]>`
+    select pid, leader_pid, backend_type, application_name, state,
+           backend_start::text as backend_start,
+           coalesce(backend_start >= ${mark}::timestamptz, false) as opened_after_mark,
+           coalesce(backend_start > ${window?.from ?? null}::timestamptz
+                    and backend_start <= ${window?.to ?? null}::timestamptz, false) as opened_in_window
+      from pg_stat_activity
+     where datname = current_database()
+       and pid <> pg_backend_pid()
+     order by pid
+  `;
+}
+
+function describeBackends(rows: readonly BackendRow[]): string {
+  return rows
+    .map(
+      (row) =>
+        `pid=${row.pid} application_name=${JSON.stringify(row.application_name)} ` +
+        `state=${row.state ?? "null"} backend_type=${row.backend_type} backend_start=${row.backend_start}`,
+    )
+    .join("؛ ");
+}
+
+/** اتّصالُ الاختبارِ نفسِه (أيُّ اتّصالٍ في تجمُّعِه) أو عاملٌ متوازٍ يقودُه أحدُها. */
+function isOwn(row: BackendRow, ownPids: ReadonlySet<number>): boolean {
+  if (row.backend_type === "client backend")
+    return row.application_name === MEASURE_APPLICATION_NAME;
+  return (
+    row.backend_type === "parallel worker" && row.leader_pid !== null && ownPids.has(row.leader_pid)
+  );
+}
+
+interface Isolation {
+  /** ساعةُ الخادمِ لحظةَ اجتيازِ الحارسِ. */
+  readonly mark: string;
+  readonly waitedMs: number;
+  /** الاتّصالاتُ الغريبةُ التي رُصِدَت أوّلَ مرّةٍ وانتُظِرَ إغلاقُها (للتشخيصِ). */
+  readonly awaited: readonly BackendRow[];
+}
+
+/** ينتظرُ خلوَّ القاعدةِ من كلِّ اتّصالٍ ليس للاختبارِ — قبلَ `settlePgStat` الأولى. */
+async function awaitMeasurementIsolation(): Promise<Isolation> {
+  const started = Date.now();
+  const deadline = started + ISOLATION_TIMEOUT_MS;
+  const awaited = new Map<number, BackendRow>();
+  for (;;) {
+    const rows = await listOtherBackends(null, null);
+    const ownPids = new Set(rows.filter((row) => isOwn(row, new Set())).map((row) => row.pid));
+    const foreign = rows.filter((row) => !isOwn(row, ownPids));
+    for (const row of foreign) if (!awaited.has(row.pid)) awaited.set(row.pid, row);
+    if (foreign.length === 0) {
+      const [clock] = await sql<{ at: string }[]>`select clock_timestamp()::text as at`;
+      if (clock === undefined) throw new Error("تعذّرت قراءةُ ساعةِ الخادمِ");
+      return { mark: clock.at, waitedMs: Date.now() - started, awaited: [...awaited.values()] };
+    }
+    if (Date.now() >= deadline) {
+      throw new Error(
+        `قياس ملوث: بقيت اتّصالاتٌ ليست للاختبارِ في القاعدةِ ${ISOLATION_TIMEOUT_MS}ms ` +
+          `فلم يبدأ خطُّ الأساسِ — ${describeBackends(foreign)}`,
+      );
+    }
+    await Bun.sleep(ISOLATION_POLL_MS);
+  }
+}
+
+interface WindowContamination {
+  /** اتّصالاتٌ حيّةٌ بعدَ النافذةِ ليست للاختبارِ ولا للرحلةِ المعروفةِ. */
+  readonly foreign: readonly BackendRow[];
+  /** اتّصالاتُ الرحلةِ المعروفةُ التي فُتِحَت داخلَ النافذةِ. */
+  readonly rideOpened: readonly BackendRow[];
+  /** جلساتٌ فُتِحَت داخلَ النافذةِ بحسبِ `pg_stat_database.sessions`. */
+  readonly sessionsOpened: number;
+  /**
+   * جلساتٌ زائدةٌ على ما رُصِدَ حيّاً: اتّصالٌ فُتِحَ وأُغلِقَ داخلَ النافذةِ.
+   * فحصٌ تجميعيٌّ على عدّادِ القاعدةِ كلِّها، لا يُحدِّدُ هويّةَ الجلسةِ؛ فليس
+   * كشفاً كاملاً، وقد يرفضُ احترازياً اتّصالاً معروفاً للرحلةِ فُتِحَ وأُغلِقَ
+   * داخلَ النافذةِ قبلَ أن يُرصَد.
+   */
+  readonly unseenSessions: number;
+}
+
+/** يُقرأُ **بعدَ** `pgAfter` فلا تدخلُ قراءتُه في الفرقِ. */
+async function inspectMeasurementWindow(
+  isolation: Isolation,
+  before: PgStatRow,
+  after: PgStatRow,
+): Promise<WindowContamination> {
+  const rows = await listOtherBackends(isolation.mark, { from: before.at, to: after.at });
+  const ownPids = new Set(rows.filter((row) => isOwn(row, new Set())).map((row) => row.pid));
+  const isRide = (row: BackendRow): boolean =>
+    row.backend_type === "client backend" &&
+    RIDE_APPLICATION_NAMES.has(row.application_name) &&
+    row.opened_after_mark;
+  const foreign = rows.filter((row) => !isOwn(row, ownPids) && !isRide(row));
+  const rideOpened = rows.filter((row) => isRide(row) && row.opened_in_window);
+  const ownOpened = rows.filter(
+    (row) => row.backend_type === "client backend" && isOwn(row, ownPids) && row.opened_in_window,
+  );
+  const sessionsOpened = Number(after.sessions) - Number(before.sessions);
+  const unseenSessions = Math.max(0, sessionsOpened - rideOpened.length - ownOpened.length);
+  return { foreign, rideOpened, sessionsOpened, unseenSessions };
 }
 
 /** عدُّ صفوفِ جدولٍ — يُرجِعُ صفراً لا `undefined`. */
@@ -322,6 +474,13 @@ describeIf("ECO-004 — مواردُ الرحلةِ في النافذةِ، مع
       // ═══ قراءةُ خطِّ الأساسِ قبلَ الرحلةِ ═══
       // `settlePgStat` لا `readPgStat`: عدّاداتُ `pg_stat_database` تُحدَّثُ غيرَ متزامنٍ،
       // فقراءةُ خطِّ الأساسِ دونَ استقرارٍ تُدخِلُ ضجيجَ توقيتٍ في الفرقِ.
+      // وقبلَها حارسُ العزلِ: لا خطَّ أساسٍ ما دامَ في القاعدةِ اتّصالٌ ليس للاختبارِ.
+      const isolation = await awaitMeasurementIsolation();
+      if (isolation.awaited.length > 0) {
+        console.log(
+          `ECO-004 · حارسُ العزلِ انتظرَ ${isolation.waitedMs}ms إغلاقَ: ${describeBackends(isolation.awaited)}`,
+        );
+      }
       const pgBefore = await settlePgStat();
       const outboxBefore = await countRows("notification_outbox");
       const offersBefore = await countRows("order_offers");
@@ -435,6 +594,7 @@ describeIf("ECO-004 — مواردُ الرحلةِ في النافذةِ، مع
       const netBytes = networkBytes;
 
       const pgAfter = await settlePgStat();
+      const contamination = await inspectMeasurementWindow(isolation, pgBefore, pgAfter);
       const outboxAfter = await countRows("notification_outbox");
       const offersAfter = await countRows("order_offers");
       const ordersAfter = await countRows("orders");
@@ -469,6 +629,17 @@ describeIf("ECO-004 — مواردُ الرحلةِ في النافذةِ، مع
       });
 
       console.log(`\n── ECO-004 ──\n${summarizeResourceUsage(facts)}\n`);
+      console.log(
+        `ECO-004 · نافذةُ القياسِ ${pgBefore.at} → ${pgAfter.at} · جلساتٌ فُتِحَت: ` +
+          `${contamination.sessionsOpened} · اتّصالاتُ الرحلةِ: ${describeBackends(contamination.rideOpened) || "لا شيء"}`,
+      );
+      if (contamination.foreign.length > 0 || contamination.unseenSessions > 0) {
+        throw new Error(
+          `قياس ملوث: ظهرَ في نافذةِ القياسِ ما ليس للرحلةِ — ` +
+            `اتّصالاتٌ: ${describeBackends(contamination.foreign) || "لا شيء"} · ` +
+            `جلساتٌ غيرُ مرصودةٍ: ${contamination.unseenSessions}`,
+        );
+      }
       for (const violation of violations) {
         console.error(`✗ ${violation.rule}: ${violation.detail}`);
       }

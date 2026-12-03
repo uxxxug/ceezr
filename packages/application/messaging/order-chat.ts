@@ -19,7 +19,7 @@
  *   ــ لا يعرفُ سعراً ولا دفعاً: الغرفةُ تواصلٌ لا وساطة.
  */
 
-import { CHAT_MEDIA_LIMITS } from "../../domain/messaging/chat-media.ts";
+import { CHAT_MEDIA_LIMITS, type ChatMediaVerdict } from "../../domain/messaging/chat-media.ts";
 import { err, ok, type Result } from "../../shared/result/index.ts";
 import type { MiniAppSessionReader } from "../identity/ports.ts";
 
@@ -324,13 +324,34 @@ export interface OrderChatMediaObjects {
   signRead(input: {
     readonly objectPath: string;
     readonly ttlSeconds: number;
+    /**
+     * `WR-73` — القارئُ المفوَّض: رابطُ المحادثةِ المباشرةِ يُقيَّدُ به فتُعيدُ البوّابةُ تفويضَه
+     * عندَ كلِّ فتح. مخزنُ محادثةِ الطلبِ يتجاهلُه (الرابطُ الموقَّعُ من المخزنِ نفسِه).
+     */
+    readonly readerTelegramUserId?: string;
   }): Promise<Result<{ readonly url: string; readonly expiresAtEpochMs: number }, string>>;
+}
+
+/**
+ * `WR-73` (ADR 0335) — سياسةُ الوسائطِ لغرفةٍ بعينِها: الحدودُ والفحصُ وعمرُ الرابط. غيابُها ⇒
+ * سياسةُ محادثةِ الطلبِ (`CHAT_MEDIA_LIMITS` و`inspectChatMedia`) كما كانت حرفيّاً.
+ */
+export interface OrderChatMediaPolicy {
+  readonly maxBytes: Readonly<Record<"image" | "voice" | "video", number>>;
+  readonly inspect: (input: {
+    readonly kind: "image" | "voice" | "video";
+    readonly bytes: Uint8Array;
+    readonly declaredDurationMs?: number | null;
+  }) => ChatMediaVerdict;
+  readonly readTtlSeconds: number;
+  readonly capability: Omit<OrderChatMediaCapability, "enabled">;
 }
 
 export interface OrderChatMediaDeps {
   readonly enabled: boolean;
   readonly store: OrderChatMediaStore;
   readonly objects: OrderChatMediaObjects;
+  readonly policy?: OrderChatMediaPolicy;
 }
 
 export interface OrderChatSignal {
@@ -386,6 +407,8 @@ async function identify(
 }
 
 function mediaCapabilityOf(deps: Pick<OrderChatDeps, "media">): OrderChatMediaCapability {
+  const policy = deps.media?.policy;
+  if (policy !== undefined) return { enabled: deps.media?.enabled === true, ...policy.capability };
   return {
     enabled: deps.media?.enabled === true,
     imageMaxBytes: CHAT_MEDIA_LIMITS.imageMaxBytes,
