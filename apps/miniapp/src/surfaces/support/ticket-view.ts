@@ -33,6 +33,7 @@
 
 // `D-33` · `ADR 0188`: نصوصُ جزءِ `support` تُسجَّلُ معَ حزمتِه لا في `shell`.
 import "../../../../../packages/shared/i18n/miniapp/ar-parts/support.ts";
+import { latinDigitsLocale } from "../../system/latin-digits.ts";
 import type { ApiSupportStatus, ApiSupportTicket } from "./ticket-contract.ts";
 
 /**
@@ -215,7 +216,7 @@ export function formatLostAt(iso: string, language: string): string | null {
   const at = new Date(iso);
   if (!Number.isFinite(at.getTime())) return null;
   try {
-    return new Intl.DateTimeFormat(`${language}-u-ca-gregory`, {
+    return new Intl.DateTimeFormat(latinDigitsLocale(`${language}-u-ca-gregory`), {
       dateStyle: "medium",
       timeStyle: "short",
     }).format(at);

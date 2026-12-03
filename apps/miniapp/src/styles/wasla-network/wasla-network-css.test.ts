@@ -152,3 +152,59 @@ describe("أنماطُ «شبكتي» (WR-62 · ADR 0325): العزل", () => {
     expect(GLOBAL).not.toMatch(/\.wn__|\.wn\b/);
   });
 });
+
+/** قاعدةُ المحدِّدِ بنصِّه الحرفيّ (أوّلُ تطابق) — جسمُها بلا تعليقات. */
+function ruleBody(css: string, selector: string): string | null {
+  const body = withoutComments(css);
+  for (const m of body.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+    const selectors = (m[1] as string).split(",").map((s) => s.trim());
+    if (selectors.includes(selector)) return m[2] as string;
+  }
+  return null;
+}
+
+describe("WR-77: عيوبُ واجهةِ الشبكةِ لا تعود", () => {
+  const NETWORK = readFileSync(join(DIR, "network.css"), "utf8");
+
+  it("الزرُّ الأساسيُّ بلا أساسِ `8rem` (كانَ ارتفاعًا 128px في الحاوياتِ العموديّة)، والصفُّ وحدَه يقسمُه", () => {
+    const btn = ruleBody(NETWORK, "[data-wasla-network] .wn__btn");
+    expect(btn).not.toBeNull();
+    expect(btn).not.toMatch(/8rem/);
+    expect(btn).toMatch(/flex:\s*0 0 auto/);
+    expect(ruleBody(NETWORK, "[data-wasla-network] .wn__actions > .wn__btn")).toMatch(
+      /flex:\s*1 1 8rem/,
+    );
+  });
+
+  it("الخطُّ الثابتُ والتباعدُ لحقلِ الرمزِ وحدَه — لا على `.wn__input` فتنفصلُ حروفُ العربيّة", () => {
+    const input = ruleBody(NETWORK, "[data-wasla-network] .wn__input");
+    expect(input).not.toBeNull();
+    expect(input).not.toMatch(/monospace|letter-spacing/);
+    const code = ruleBody(NETWORK, "[data-wasla-network] .wn__input--code");
+    expect(code).toMatch(/monospace/);
+    expect(code).toMatch(/letter-spacing/);
+    const body = withoutComments(NETWORK);
+    for (const m of body.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+      if (/letter-spacing/.test(m[2] as string))
+        expect((m[1] as string).trim(), "letter-spacing").toMatch(
+          /\.wn__(input--code|code-value)$/,
+        );
+    }
+  });
+
+  it("السمةُ الداكنةُ تغطّي البطاقةَ والحقلَ والزرّ", () => {
+    const dark = '[data-wasla-network]:is([data-tg-scheme="dark"] [data-wasla-network])';
+    for (const cls of [".wn__section--card", ".wn__input", ".wn__btn"])
+      expect(ruleBody(NETWORK, `${dark} ${cls}`), cls).not.toBeNull();
+    expect(ruleBody(NETWORK, `${dark} .wn__section--card`)).toMatch(/background:/);
+  });
+
+  it("مجموعةُ النموذجِ إطارٌ بزوايا الحزمة لا `groove` المتصفّح", () => {
+    const field = ruleBody(NETWORK, "[data-wasla-network] fieldset.wn__field");
+    expect(field).toMatch(/border-radius:\s*var\(--wn-radius-/);
+    expect(field).toMatch(/border:\s*1px solid/);
+    expect(ruleBody(NETWORK, '[data-wasla-network] input[type="checkbox"]')).toMatch(
+      /accent-color:\s*var\(--wn-color-brand-primary\)/,
+    );
+  });
+});

@@ -12,6 +12,7 @@
  * المواضعُ تُختارُ بـ`MapPinPicker` القائم (WR-44)، وأحكامُ منطقةِ الخدمةِ تبقى عندَ طلبِ الرحلة.
  */
 
+import { latinDigitsLocale } from "../../../system/latin-digits.ts";
 import "../../../../../../packages/shared/i18n/miniapp/ar-parts/rider-destination.ts";
 import { type FormEvent, useEffect, useMemo, useState } from "react";
 import { MOBILITY_LIMITS } from "../../../../../../packages/domain/mobility/routine-day.ts";
@@ -38,7 +39,10 @@ const SUNDAY_UTC = Date.UTC(2026, 0, 4);
 const DAY_MS = 86_400_000;
 
 export function weekdayNames(language: MiniAppLanguage): readonly string[] {
-  const format = new Intl.DateTimeFormat(language, { weekday: "short", timeZone: "UTC" });
+  const format = new Intl.DateTimeFormat(latinDigitsLocale(language), {
+    weekday: "short",
+    timeZone: "UTC",
+  });
   return Array.from({ length: 7 }, (_, day) => format.format(new Date(SUNDAY_UTC + day * DAY_MS)));
 }
 

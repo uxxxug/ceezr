@@ -2511,6 +2511,8 @@
   "network.trust.circle.create": "Create circle",
   "network.trust.circle.members": "{count} members",
   "network.trust.circle.pending": "{count} pending invites",
+  "network.trust.circle.members_one": "1 member",
+  "network.trust.circle.pending_one": "1 pending invite",
   "network.trust.circle.owner": "Circle owner: {name}",
   "network.trust.circle.inviteLabel": "Invitee's WASLA code",
   "network.trust.circle.remove": "Remove",

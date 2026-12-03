@@ -2511,6 +2511,8 @@
   "network.trust.circle.create": "إنشاء دائرة",
   "network.trust.circle.members": "{count} عضو",
   "network.trust.circle.pending": "{count} دعوة قائمة",
+  "network.trust.circle.members_one": "عضو واحد",
+  "network.trust.circle.pending_one": "دعوة قائمة واحدة",
   "network.trust.circle.owner": "صاحب الدائرة: {name}",
   "network.trust.circle.inviteLabel": "رمز وصلة للمدعو",
   "network.trust.circle.remove": "إزالة",

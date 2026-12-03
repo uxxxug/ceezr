@@ -50,6 +50,16 @@ export const CIRCLE_NAME_MAX = 40;
 
 const nameOf = (name: string | null, t: Translate) => name ?? t("network.preview.noName");
 
+/** WR-77: صيغةُ المفردِ للعددِ 1 — كانت الإنجليزيّةُ تكتبُ «1 members» والأرديّةُ «1 اراکین». */
+function countText(
+  t: Translate,
+  key: "network.trust.circle.members" | "network.trust.circle.pending",
+  count: number,
+): string {
+  if (count === 1) return t(`${key}_one`);
+  return t(key).replace("{count}", String(count));
+}
+
 function CircleDetail({
   circleId,
   api,
@@ -139,7 +149,7 @@ function CircleDetail({
             </label>
             <input
               id={inputId}
-              className="wn__input"
+              className="wn__input wn__input--code"
               dir="ltr"
               autoComplete="off"
               spellCheck={false}
@@ -288,10 +298,10 @@ export function TrustNetworkView({
         <bdi>{c.name}</bdi>
       </button>
       <span className="wn__meta">
-        {t("network.trust.circle.members").replace("{count}", String(c.activeMembers))}
+        {countText(t, "network.trust.circle.members", c.activeMembers)}
         {c.pendingInvites === null || c.pendingInvites === 0
           ? null
-          : ` · ${t("network.trust.circle.pending").replace("{count}", String(c.pendingInvites))}`}
+          : ` · ${countText(t, "network.trust.circle.pending", c.pendingInvites)}`}
       </span>
       {openCircle === c.id ? renderCircle(c.id) : null}
     </li>

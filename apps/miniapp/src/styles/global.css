@@ -202,6 +202,12 @@ select {
   color: var(--tg-text-color);
 }
 
+/* WR-77: الدائرةُ ومربّعُ الاختيارِ بلونِ العلامةِ لا بأزرقِ المتصفّحِ الافتراضيّ. */
+input[type="checkbox"],
+input[type="radio"] {
+  accent-color: var(--ui-brand);
+}
+
 input:focus-visible,
 textarea:focus-visible,
 select:focus-visible,
@@ -653,7 +659,8 @@ a.sys__action {
 
 .rh__heading {
   margin: 0 0 -0.5rem;
-  padding-inline: 0.25rem;
+  /* WR-77: بلا إزاحةٍ جانبيّة — العنوانُ على حافّةِ النصِّ الذي تحتَه. */
+  padding-inline: 0;
   color: var(--ui-mute);
   font-size: var(--ui-size-label);
   font-weight: 700;
@@ -4072,6 +4079,7 @@ a.sys__action {
    الزرُّ حالاً كي لا يُظَنَّ أنَّ ما فيه هوَ الواقعُ لا المطلوبُ. */
 .dof__availability {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 0.75rem;
   padding: 0.75rem 0.875rem;
@@ -4080,15 +4088,19 @@ a.sys__action {
   background: var(--w-surface);
 }
 
+/* WR-77: الحالُ لا تنضغطُ تحتَ عرضِ كلمتَين — «آپ دستیاب ہیں» كانت تُكسَرُ كلمةً في كلِّ سطرٍ بجوارِ زرٍّ
+   عريضٍ على 360px؛ فإن ضاقَ الصفُّ نزلَ الزرُّ إلى سطرٍ بعرضِه كاملًا. */
 .dof__availability-state {
-  flex: 1;
-  min-inline-size: 0;
+  flex: 1 1 8rem;
+  min-inline-size: 8rem;
   font-size: 1rem;
   font-weight: 800;
 }
 
 .dof__availability-toggle {
-  flex-shrink: 0;
+  flex: 0 1 auto;
+  max-inline-size: 100%;
+  margin-inline-start: auto;
   min-block-size: 44px;
   padding: 0.5rem 1rem;
   border: 0;
@@ -6456,7 +6468,8 @@ a.sys__action {
   display: flex;
   flex-direction: column;
   gap: 1rem;
-  padding: 1rem;
+  /* WR-77: الإطارُ (`.app-frame`) يحملُ الحاشيةَ الجانبيّة؛ وحاشيةٌ ثانيةٌ هنا كانت تُضيِّقُ التسجيلَ وحدَه. */
+  padding-block: 1rem;
 }
 
 .ob__title {
@@ -6503,18 +6516,47 @@ a.sys__action {
   flex-direction: column;
   gap: 0.35rem;
   margin: 0;
-  padding: 0.6rem 0.75rem;
-  border: 1px solid var(--w-line);
-  border-radius: var(--r-xs);
+  padding: 0;
+  border: 0;
+  min-inline-size: 0;
+}
+
+/* WR-77: الوسمُ كانَ يقطعُ حدَّ الإطارِ الأصليَّ (`fieldset`) فيبدو غيرَ «الاسم الكامل» فوقَه. يطفو فيصيرُ عنوانًا
+   كأخيه، والمدنُ بطاقةٌ بسطحِ القسمِ كالحقل. */
+.ob__legend {
+  float: inline-start;
+  inline-size: 100%;
+  margin-block-end: 0.25rem;
+  padding: 0;
+}
+
+.ob__legend + * {
+  clear: both;
 }
 
 /* المدينةُ سطرٌ كاملٌ يُلمَسُ لا دائرةٌ وحدَها — كما في أصنافِ الدعمِ. */
 .ob__city {
   display: flex;
   align-items: center;
-  gap: 0.5rem;
-  min-height: 2.75rem;
+  gap: 0.75rem;
+  min-height: 3.25rem;
+  padding-inline: 0.875rem;
+  border: 1px solid var(--w-line);
+  border-radius: var(--r-md);
+  background: var(--w-surface);
   cursor: pointer;
+}
+
+.ob__city:has(input:checked) {
+  border-color: var(--ui-brand);
+  box-shadow: 0 0 0 1px var(--ui-brand);
+}
+
+.ob__city input {
+  inline-size: 1.25rem;
+  block-size: 1.25rem;
+  margin: 0;
+  accent-color: var(--ui-brand);
 }
 
 .ob__city-name {
@@ -6531,6 +6573,14 @@ a.sys__action {
 .ob__submit:disabled {
   opacity: 0.55;
   cursor: not-allowed;
+}
+
+/* WR-77: «إنشاء الحساب» كانَ زرَّ المتصفّحِ الرماديَّ بحدٍّ بارزٍ (`2px outset`) وحبرٍ أسود — الفعلُ الأساسيُّ
+   الوحيدُ في السطح الذي لا يحملُ لونَ العلامة. */
+.ob__submit {
+  border: 0;
+  background: var(--ui-brand);
+  color: var(--ui-brand-on);
 }
 
 .ob__error {
@@ -10784,10 +10834,15 @@ body {
   display: none;
 }
 
+/* WR-77: حلقةُ الإرشادِ كانت ملاصقةً لوسمِ الحقل («إلى أين؟» على حدِّها). فاصلٌ بلونِ السطحِ ثمَّ الحلقة،
+   بزوايا الحقل — لا يتغيّرُ تخطيطُ الحقلِ حينَ يظهرُ الإرشادُ أو يُغلَق. */
 .guide--quiet.guide--on > :last-child,
 .guide--quiet.guide--on > .guide__cue + * {
   animation: none;
-  box-shadow: 0 0 0 2px color-mix(in srgb, var(--ui-brand) 45%, transparent);
+  border-radius: var(--r-md);
+  box-shadow:
+    0 0 0 6px var(--w-surface),
+    0 0 0 8px color-mix(in srgb, var(--ui-brand) 45%, transparent);
 }
 
 .guide__dismiss {
@@ -12537,12 +12592,17 @@ body {
   stroke: var(--ui-bad);
 }
 
+/* WR-77: سطرانِ لا سطر — «You can message · Rides together: 1» كانت تُقطَعُ على 360px بالإنجليزيّةِ والأرديّة
+   فيضيعُ عددُ المشاويرِ المشتركة، وهو المعلومةُ الوحيدةُ في السطر. */
 .dc__meta {
+  display: -webkit-box;
   overflow: hidden;
   color: var(--tg-hint-color);
   font-size: var(--ui-size-caption);
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  line-height: 1.45;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
 }
 
 .dc__unread {

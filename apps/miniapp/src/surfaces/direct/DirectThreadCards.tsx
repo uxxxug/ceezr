@@ -13,6 +13,7 @@
  */
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { latinDigitsLocale } from "../../system/latin-digits.ts";
 import {
   CARD_REASON_MAX,
   type CardAction,
@@ -96,7 +97,10 @@ const REASON_ACTIONS: readonly CardAction[] = ["day.cancel", "day.apologize"];
 function clock(iso: string, language: string): string {
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return "";
-  return new Intl.DateTimeFormat(language, { hour: "numeric", minute: "2-digit" }).format(date);
+  return new Intl.DateTimeFormat(latinDigitsLocale(language), {
+    hour: "numeric",
+    minute: "2-digit",
+  }).format(date);
 }
 
 function stateText(card: CardView, labels: DirectCardsLabels): string | null {

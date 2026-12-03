@@ -431,3 +431,34 @@ describe("WR-64 — القاموسُ والعزل", () => {
     expect(global).not.toMatch(/\.wn[-_]/);
   });
 });
+
+describe("WR-77: عددُ أعضاءِ الدائرة بصيغةِ المفرد", () => {
+  const one = parseTrustOverview({
+    ...OVERVIEW,
+    circles: [{ ...OVERVIEW.circles[0], active_members: 1, pending_invites: 1 }],
+  });
+
+  it("«1 member · 1 pending invite» لا «1 members»", () => {
+    if (one === null) throw new Error("overview");
+    const en = panel({ kind: "ready", overview: one }, "en");
+    expect(en).toContain("1 member · 1 pending invite");
+    expect(en).not.toMatch(/1 members|1 pending invites/);
+  });
+
+  it("كلُّ لغةٍ تحملُ مفتاحَي المفرد، والعربيّةُ «عضو واحد»", () => {
+    if (one === null) throw new Error("overview");
+    for (const language of MINIAPP_LANGUAGES) {
+      const dict = miniAppDictionary(language) as Record<string, string>;
+      expect(dict["network.trust.circle.members_one"], language).toBeTruthy();
+      expect(dict["network.trust.circle.pending_one"], language).toBeTruthy();
+      expect(panel({ kind: "ready", overview: one }, language)).not.toContain("{count}");
+    }
+    expect(panel({ kind: "ready", overview: one }, "ar")).toContain("عضو واحد");
+  });
+
+  it("الأعدادُ الأخرى تبقى بصيغةِ الجمع", () => {
+    const many = parseTrustOverview(OVERVIEW);
+    if (many === null) throw new Error("overview");
+    expect(panel({ kind: "ready", overview: many }, "en")).toContain("3 members");
+  });
+});

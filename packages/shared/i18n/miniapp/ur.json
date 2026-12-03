@@ -2511,6 +2511,8 @@
   "network.trust.circle.create": "حلقہ بنائیں",
   "network.trust.circle.members": "{count} اراکین",
   "network.trust.circle.pending": "{count} زیر التوا دعوتیں",
+  "network.trust.circle.members_one": "1 رکن",
+  "network.trust.circle.pending_one": "1 زیر التوا دعوت",
   "network.trust.circle.owner": "حلقے کا مالک: {name}",
   "network.trust.circle.inviteLabel": "مدعو کا وصلہ کوڈ",
   "network.trust.circle.remove": "ہٹائیں",
