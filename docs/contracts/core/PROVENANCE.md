@@ -81,9 +81,10 @@
 
 ```
 cd9d8369f35457abe8d86a5618b55801574ad0f4aa693208b2b73e9167265e51  core.fulfillment.cancelled.v1.schema.json
-5401ab4ce6713c11f5582ac40e957312cc2686899ccd87ca701420f9b100c960  transport/core-v1.yaml
-21e55afcae3266a1f6d1de58bc42201b9627549bd10f63767206337ab069f59f  transport/outbound-delivery.md
 ```
+
+> بصمتا `transport/` عندَ `0edb7af` نُسِختا في 2026-12-03 (انظرْ «إعادةُ نقلِ عقدِ النقلِ — `DEP-CORE-005`» أدناه، وجدولَ
+> البصماتِ المنسوخة).
 
 والمخطَّطاتُ الخمسةُ الأُخرى **لم تتغيَّر** عندَ `0edb7af`: قُوبِلَت بايتاً بايتاً
 فطابَقَت بصماتِها المكتوبةَ من `511624b`، فبقيَ ذاكَ الالتزامُ صادقاً مصدراً لها.
@@ -119,6 +120,8 @@ cd9d8369f35457abe8d86a5618b55801574ad0f4aa693208b2b73e9167265e51  core.fulfillme
 | `core.fulfillment.cancelled.v1.schema.json` | `ed540b6ba0b77db1455a3fa98014b37ac7f7200c6e184b72c854d67898b71b66` | `CORE@511624b` | دورةُ نطاقِ المستأجرِ `acd93c8` |
 | `transport/core-v1.yaml` | `4c6cfc16c08d70c2c26727b07658e5b6fd5e49c00719cda5532333b3fbd19371` | `CORE@1231817` | توسُّعُ عقدِ النقلِ حتّى `0edb7af` |
 | `transport/outbound-delivery.md` | `eec712a9bf3f86bc894a4f04db903d84867dec1a6d27a2d9246f12b926e718b4` | `CORE@1231817` | فقرةُ الإجارةِ والتراجُعِ (`B-24`) |
+| `transport/core-v1.yaml` | `5401ab4ce6713c11f5582ac40e957312cc2686899ccd87ca701420f9b100c960` | `CORE@0edb7af` | تقدُّمُ CORE حتّى `ed1c47d` (2026-09-15)، كشفَه مُقابِلُ الطزاجةِ في 2026-12-03 |
+| `transport/outbound-delivery.md` | `21e55afcae3266a1f6d1de58bc42201b9627549bd10f63767206337ab069f59f` | `CORE@0edb7af` | فقراتُ `B-26` (السياج) و`B-27` (الإحياء) و`B-28` (الإيقاف) حتّى `9e6a636` |
 
 ## البصمةُ محروسةٌ آليّاً الآنَ — ولِمَ صارَ ذلكَ لازماً
 
@@ -179,8 +182,8 @@ pin uxxxug/wasla-core 511624b3439c51558dcf9e126d27fc1d2377f280 contracts/events/
 pin uxxxug/wasla-core 511624b3439c51558dcf9e126d27fc1d2377f280 contracts/events/move.job.accepted.v1.schema.json -> move.job.accepted.v1.schema.json
 pin uxxxug/wasla-core 511624b3439c51558dcf9e126d27fc1d2377f280 contracts/events/move.job.completed.v1.schema.json -> move.job.completed.v1.schema.json
 pin uxxxug/wasla-core 511624b3439c51558dcf9e126d27fc1d2377f280 contracts/events/move.job.rejected.v1.schema.json -> move.job.rejected.v1.schema.json
-pin uxxxug/wasla-core 0edb7af1438dd12b7c7bf22fb58669ae0022f2cc contracts/openapi/core-v1.yaml -> transport/core-v1.yaml
-pin uxxxug/wasla-core 0edb7af1438dd12b7c7bf22fb58669ae0022f2cc docs/outbound-delivery.md -> transport/outbound-delivery.md
+pin uxxxug/wasla-core f58a7e9416901ee4cb671a7ae88b96c8093963be contracts/openapi/core-v1.yaml -> transport/core-v1.yaml
+pin uxxxug/wasla-core f58a7e9416901ee4cb671a7ae88b96c8093963be docs/outbound-delivery.md -> transport/outbound-delivery.md
 ```
 
 وهذه الأسطرُ محروسةٌ بـ`scripts/check-vendored-contract-pins.ts`: ملفٌّ منقولٌ بلا
@@ -205,3 +208,25 @@ pin uxxxug/wasla-core 0edb7af1438dd12b7c7bf22fb58669ae0022f2cc docs/outbound-del
 
 فالقولُ أعلاه «**ولا يُدَّعى أنَّ التقادمَ محروسٌ آليّاً في CI**» يبقى **صادقاً
 بحرفِه**: المُقابِلُ موجودٌ ومُفكَّكٌ ومُختبَرٌ، وCI لا يزالُ لا يحكمُ به.
+
+
+## إعادةُ نقلِ عقدِ النقلِ — `DEP-CORE-005` (2026-12-03)
+
+أوّلُ تشغيلٍ لمُقابِلِ الطزاجةِ على نسخةٍ حقيقيّةٍ من CORE (`--from-dir`) حكمَ على **2 من 8** بـ«بائت»:
+`transport/core-v1.yaml` (آخرُ تغييرٍ عندَ CORE `ed1c47d`، 2026-09-15) و`transport/outbound-delivery.md` (`9e6a636`،
+2026-09-12). فأُعيدَ نقلُهما حرفًا من رأسِ CORE، وصُحِّحَ سنداهما، ونُسِخَت بصمتاهما القديمتان إلى الجدولِ أعلاه.
+
+| الحقل | القيمة |
+|---|---|
+| المستودعُ المصدرُ | `uxxxug/wasla-core` |
+| الالتزامُ المقروءُ منه | `f58a7e9416901ee4cb671a7ae88b96c8093963be` (رأسُ `main` عندَ القراءة) |
+| ما تغيّرَ دلاليًّا | إضافيٌّ: سياجُ `claim_token` للعاملِ المتأخّر (B-26)، وإحياءُ الطابورِ الميّت (B-27)، والإيقافُ يعني «أوقفِ الإرسال» (B-28)، وتوسّعُ OpenAPI بمساراتٍ وردودٍ لا يستهلكُها MOVE اليوم |
+| أثرُه على MOVE | لا شيء في الشيفرة: `scripts/check-core-contract-parity.ts` ✓ بعدَ النقل (ثوابتُ الناقلِ مطابقةٌ). ولا مرورَ حيَّ أصلًا (CORE غيرُ منشور) |
+
+```
+baa73ec4f30315ecf7fce7350b3fe20a49cd7747412193eeedf8c8f8a635e51e  transport/core-v1.yaml
+53205e913ba2f8ac1fdacfc03ed4ab207ee7dec37e44f569b32b58a637418237  transport/outbound-delivery.md
+```
+
+ومستودعُ CORE **عامٌّ** (تحقّقٌ 2026-12-03)، فقراءتُه في CI لا تحتاجُ رمزًا ولا سرًّا: أقلُّ صلاحيّةٍ ممكنةٍ هيَ لا
+صلاحيّة. ولذلكَ صارَ المُقابِلُ خطوةً في CI (`core-contract-freshness.yml`) تجلبُ CORE بـ`actions/checkout` عامّةً.
