@@ -2067,6 +2067,25 @@ export const ROLLBACK_DECLARATIONS: readonly RollbackDeclaration[] = [
  *   مع المدينة. موثَّقٌ في ترويسةِ الهجرةِ وملحقِ `ADR 0322`.
  */
 
+/**
+ * ## هجرةُ `20261209120000` (`WR-75`، ADR 0337): العودةُ بإسقاطِ الدوالِّ الثلاث — بلا مدخلٍ حيّ
+ *
+ * الهجرةُ **تُنشئُ** ثلاثَ دوالَّ جديدة (`direct_cards_view(bigint, uuid)` ·
+ * `direct_card_command(bigint, uuid, text, uuid, text, text, jsonb)` · `direct_card_counterpart_blocked(uuid)`)
+ * مقفلةً عن `public/anon/authenticated` منذُ إنشائها، ولا تُضيِّقُ شيئًا قائمًا: لا جدولَ ولا عمودَ ولا
+ * رسالةَ ولا مُطلِّق، و`direct_messages` وقيدُ نوعِها و`mobility_command` كما هي. فمدخلُ
+ * `revoke_function:…` لها يردُّه الحاجزُ ميّتًا («لا تضييقَ يقابله» — مُجرَّبٌ قبلَ الدفع)، ولا يُضعَفُ
+ * الحاجزُ لأجلِه. والعودةُ (بعدَ إطفاءِ `DIRECT_CHAT_CARDS`، وبعكسِ ترتيبِ النشر: التطبيقُ ثمَّ البوّابةُ ثمَّ القاعدة):
+ *
+ * ```sql
+ * drop function if exists direct_card_command(bigint, uuid, text, uuid, text, text, jsonb);
+ * drop function if exists direct_cards_view(bigint, uuid);
+ * drop function if exists direct_card_counterpart_blocked(uuid);
+ * ```
+ *
+ * بلا فقدِ بيانات: البطاقاتُ إسقاطٌ مشتقٌّ لا يُخزَّن. موثَّقٌ في ترويسةِ الهجرةِ و`docs/adr/0337-direct-chat-cards.md`.
+ */
+
 /** وسمُ المدخلِ بالصورةِ التي تُطابِق `riskTag`. */
 export function declarationTag(declaration: RollbackDeclaration): string {
   return `${declaration.migration}::${declaration.change}`;

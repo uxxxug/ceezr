@@ -368,6 +368,8 @@ export function DriverSurface({
             threadId={screen.threadId}
             openChat={screen.openChat}
             onSelect={go.openClient}
+            // `WR-75` (ADR 0337): «فتح الطلب» إلى «مهمّتي» القائمة — لا شاشةَ جديدة.
+            onOpenOrder={() => go.selectTab("job")}
           />
         );
     }

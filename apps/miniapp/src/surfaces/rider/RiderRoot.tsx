@@ -675,6 +675,11 @@ function RiderRootScreens({
                 direct: false,
               }))
             }
+            // `WR-75` (ADR 0337): «فتح الطلب» إلى شاشةِ الرحلةِ القائمة (`followed`) — لا طلبَ موازٍ.
+            onOpenOrder={(orderId) => {
+              setFavorites(null);
+              setFollowed(orderId);
+            }}
           />
         </Deferred>
       </ScreenFrame>
