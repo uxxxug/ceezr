@@ -8,7 +8,8 @@
   "implementation": [
     "packages/infrastructure/dispatch/dispatch-adapters.ts",
     "supabase/migrations/20261212120000_wr_78_circle_release_respects_candidate.sql",
-    "tests/integration/wr-76-circle-first-all-declined.test.ts"
+    "tests/integration/wr-76-circle-first-all-declined.test.ts",
+    "scripts/lib/rollback-registry.ts"
   ],
   "state": ["docs/SYSTEM_STATE.md"],
   "roadmap": ["ROADMAP.md"],
