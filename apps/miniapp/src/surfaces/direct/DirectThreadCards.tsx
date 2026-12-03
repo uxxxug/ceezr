@@ -12,7 +12,8 @@
  * - لا تخزينَ محلّيًّا.
  */
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
+import { latinDigitsLocale } from "../../system/latin-digits.ts";
 import {
   CARD_REASON_MAX,
   type CardAction,
@@ -96,7 +97,28 @@ const REASON_ACTIONS: readonly CardAction[] = ["day.cancel", "day.apologize"];
 function clock(iso: string, language: string): string {
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return "";
-  return new Intl.DateTimeFormat(language, { hour: "numeric", minute: "2-digit" }).format(date);
+  return new Intl.DateTimeFormat(latinDigitsLocale(language), {
+    hour: "numeric",
+    minute: "2-digit",
+  }).format(date);
+}
+
+/**
+ * WR-77: مدى النافذةِ بساعتَين معزولتَين (`<bdi>`). كانت الأرديّةُ تعرضُ «AM 6:57 سے AM 7:27 تک» — اللاحقةُ
+ * اللاتينيّةُ تنفصلُ عن رقمِها في سياقٍ يمينيّ. العزلُ يُبقي «6:57 AM» وحدةً، ويُبقي العربيّةَ كما هي.
+ */
+export function windowText(template: string, start: string, end: string): ReactNode[] {
+  return template.split(/(\{start\}|\{end\})/).map((part, i) =>
+    part === "{start}" ? (
+      // biome-ignore lint/suspicious/noArrayIndexKey: أجزاءُ قالبٍ ثابت
+      <bdi key={i}>{start}</bdi>
+    ) : part === "{end}" ? (
+      // biome-ignore lint/suspicious/noArrayIndexKey: أجزاءُ قالبٍ ثابت
+      <bdi key={i}>{end}</bdi>
+    ) : (
+      part
+    ),
+  );
 }
 
 function stateText(card: CardView, labels: DirectCardsLabels): string | null {
@@ -322,9 +344,11 @@ export function DirectThreadCardsView({
             </div>
             {card.type === "routine_day" ? (
               <p className="dcc__meta">
-                {labels.window
-                  .replace("{start}", clock(card.windowStart, language))
-                  .replace("{end}", clock(card.windowEnd, language))}
+                {windowText(
+                  labels.window,
+                  clock(card.windowStart, language),
+                  clock(card.windowEnd, language),
+                )}
               </p>
             ) : (
               <p className="dcc__meta">
