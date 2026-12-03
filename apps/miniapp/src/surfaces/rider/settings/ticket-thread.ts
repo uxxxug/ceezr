@@ -13,6 +13,7 @@
  */
 
 import { apiFetch } from "../../../api/client.ts";
+import { latinDigitsLocale } from "../../../system/latin-digits.ts";
 
 export const TICKET_MESSAGE_MAX = 2000;
 
@@ -79,7 +80,7 @@ export function messageTime(iso: string, locale: string, timeZone: string): stri
   const ms = Date.parse(iso);
   if (!Number.isFinite(ms)) return iso;
   try {
-    return new Intl.DateTimeFormat(locale, {
+    return new Intl.DateTimeFormat(latinDigitsLocale(locale), {
       dateStyle: "medium",
       timeStyle: "short",
       timeZone,

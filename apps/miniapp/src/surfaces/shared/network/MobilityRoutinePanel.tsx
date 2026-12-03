@@ -12,6 +12,7 @@
  * القائمةِ المغلقةِ فيُعرَضُ ثمَّ تُعادُ القراءة.
  */
 
+import { latinDigitsLocale } from "../../../system/latin-digits.ts";
 import "../../../../../../packages/shared/i18n/miniapp/ar-parts/wasla-network.ts";
 import { type FormEvent, useCallback, useEffect, useRef, useState } from "react";
 import type { MiniAppLanguage } from "../../../../../../packages/shared/i18n/miniapp/core.ts";
@@ -49,7 +50,7 @@ export const DEPENDENT_NAME_MAX = 40;
 function timeOf(iso: string, language: MiniAppLanguage): string {
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return "";
-  return new Intl.DateTimeFormat(language, {
+  return new Intl.DateTimeFormat(latinDigitsLocale(language), {
     hour: "2-digit",
     minute: "2-digit",
     timeZone: "Asia/Riyadh",

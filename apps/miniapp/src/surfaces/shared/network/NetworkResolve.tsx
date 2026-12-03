@@ -153,7 +153,7 @@ export function NetworkResolve({
         </label>
         <input
           id={inputId}
-          className="wn__input"
+          className="wn__input wn__input--code"
           dir="ltr"
           inputMode="text"
           autoCapitalize="characters"

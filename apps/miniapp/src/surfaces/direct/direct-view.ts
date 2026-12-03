@@ -3,6 +3,7 @@
  * الإذنُ نفسُه حكمُ الخادم (`writable`/`reason`)؛ هنا ترتيبُ القائمةِ ونصُّ الوقت.
  */
 
+import { latinDigitsLocale } from "../../system/latin-digits.ts";
 import type { DirectThreadView } from "../chat/order-chat-client.ts";
 
 /** الأحدثُ رسالةً أوّلاً، ثمَّ غيرُ المقروء، ثمَّ الاسم — ترتيبٌ ثابتٌ لا يقفزُ بين قراءتين. */
@@ -31,10 +32,13 @@ export function clockText(iso: string | null, language: string): string | null {
   const at = new Date(iso);
   if (Number.isNaN(at.getTime())) return null;
   try {
-    return new Intl.DateTimeFormat(language === "ar" ? "ar-SA-u-nu-latn" : language, {
-      hour: "2-digit",
-      minute: "2-digit",
-    }).format(at);
+    return new Intl.DateTimeFormat(
+      language === "ar" ? "ar-SA-u-nu-latn" : latinDigitsLocale(language),
+      {
+        hour: "2-digit",
+        minute: "2-digit",
+      },
+    ).format(at);
   } catch {
     return `${String(at.getHours()).padStart(2, "0")}:${String(at.getMinutes()).padStart(2, "0")}`;
   }

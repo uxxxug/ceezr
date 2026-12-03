@@ -3636,6 +3636,20 @@ export const SKIP_REGISTRY: readonly SkipEntry[] = [
     whyNotRun: null,
   },
   {
+    file: "tests/integration/wr-76-circle-first-all-declined.test.ts",
+    suites: ["WR-76 — الانتقالُ المبكّرُ عندَ رفضِ جميعِ سائقي الدائرة"],
+    skipped: 7,
+    gate: "TEST_DATABASE_URL",
+    reason:
+      "المُدَّعى في `WR-76` (ADR 0338) أنَّ رفضَ جميعِ سائقي الدائرةِ صراحةً ينهي أولويّةَ الجولة 0 فورَ آخرِ رفضٍ ويُطلِقُ السوقَ العامَّ مرّةً واحدةً ولو تزامنَ آخرُ رفضين، وأنَّ الصمتَ (عرضٌ معلَّقٌ أو منتهٍ) أو قبولَ أحدِهم يُبقي النافذةَ كما هي، وأنَّ رفضَ جولةٍ ≥ 1 وطلبًا بلا الخيارِ لا يتغيّرانِ. كلُّه حكمُ قاعدةٍ تحتَ قفلِ صفِّ الطلبِ لا يُقاسُ بمحاكاة.",
+    activation:
+      "تُضبَط TEST_DATABASE_URL على قاعدةٍ حقيقيّةٍ بها postgis والهجرات مطبَّقة (ومنها 20261211120000). يفعله CI في الوظيفة «تكامل على PostgreSQL حقيقي».",
+    owner: "منفّذ المستودع",
+    criticalPath: "دورةُ الرحلةِ والإسناد",
+    runsIn: "اختبارات التكامل على قاعدة حقيقية",
+    whyNotRun: null,
+  },
+  {
     file: "tests/integration/wr-66-mobility-routines.test.ts",
     suites: ["رحلاتُ الدائرةِ المتكرّرة على قاعدةٍ حقيقيّة (WR-66)"],
     skipped: 21,

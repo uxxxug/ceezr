@@ -14,6 +14,7 @@
  * - `429` على التدوير ⇒ رسالةٌ مهذّبةٌ والبطاقةُ القائمةُ باقيةٌ كما هي.
  */
 
+import { latinDigitsLocale } from "../../../system/latin-digits.ts";
 import "../../../../../../packages/shared/i18n/miniapp/ar-parts/wasla-network.ts";
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import type { MiniAppLanguage } from "../../../../../../packages/shared/i18n/miniapp/core.ts";
@@ -120,7 +121,7 @@ function formatDate(iso: string, language: MiniAppLanguage): string | null {
   const at = new Date(iso);
   if (Number.isNaN(at.getTime())) return null;
   try {
-    return new Intl.DateTimeFormat(language, { dateStyle: "medium" }).format(at);
+    return new Intl.DateTimeFormat(latinDigitsLocale(language), { dateStyle: "medium" }).format(at);
   } catch {
     return at.toISOString().slice(0, 10);
   }

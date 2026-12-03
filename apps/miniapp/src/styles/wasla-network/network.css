@@ -72,8 +72,10 @@
   gap: var(--wn-spacing-2);
 }
 
+/* WR-77: الأساسُ `8rem` يخصُّ صفَّ الأزرارِ وحدَه. كانَ على `.wn__btn` كلِّه، فصارَ في الحاوياتِ العموديّةِ
+   (`.wn__field` و`.wn__group`) **ارتفاعًا** — زرُّ «إنشاء دائرة» و«جدولٌ جديد» بارتفاعِ 128px. */
 [data-wasla-network] .wn__btn {
-  flex: 1 1 8rem;
+  flex: 0 0 auto;
   min-block-size: 44px;
   min-inline-size: 44px;
   padding-block: var(--wn-spacing-2);
@@ -86,6 +88,14 @@
   font-weight: 600;
   line-height: 1.3;
   cursor: pointer;
+}
+
+[data-wasla-network] .wn__actions > .wn__btn {
+  flex: 1 1 8rem;
+}
+
+[data-wasla-network] .wn__row:not(.wn__row--stack) > .wn__btn:not(.wn__btn--link) {
+  flex: 1 1 8rem;
 }
 
 [data-wasla-network] .wn__btn--primary {
@@ -147,6 +157,54 @@
   font-weight: 600;
 }
 
+/* WR-77: الوسمُ الذي يضمُّ حقلَه عمودٌ: النصُّ فوقَ الحقلِ بفاصلٍ ثابت، والحقلُ بعرضِ السطر. */
+[data-wasla-network] label.wn__label {
+  display: flex;
+  flex-direction: column;
+  gap: var(--wn-spacing-2);
+}
+
+/* WR-77: مجموعاتُ نموذجِ الجدولِ (الالتقاط · الوجهة · الأيام · الركّاب) كانت إطارَ المتصفّحِ المحفورَ (`groove`)
+   ووسمُها يقطعُ حدَّه. إطارٌ بحدِّ الحزمةِ وزواياها، والوسمُ يطفو عنوانًا داخلَه. */
+[data-wasla-network] fieldset.wn__field {
+  min-inline-size: 0;
+  margin: 0;
+  padding: var(--wn-spacing-3);
+  border: 1px solid var(--wn-color-neutral-border);
+  border-radius: var(--wn-radius-md);
+}
+
+[data-wasla-network] fieldset.wn__field > legend {
+  float: inline-start;
+  inline-size: 100%;
+  padding: 0;
+  font-size: 0.95rem;
+  font-weight: 700;
+}
+
+/* WR-77: حقلا «وقت الالتقاط» و«مدّة النافذة» في صفٍّ واحدٍ يتقاسمانِه، لا بعرضِ محتواهما. */
+[data-wasla-network] .wn__actions > label.wn__label {
+  flex: 1 1 8rem;
+}
+
+[data-wasla-network] fieldset.wn__field > :not(legend) {
+  clear: both;
+}
+
+/* WR-77: أيّامُ الأسبوعِ شبكةٌ بأعمدةٍ متساوية — كانت تلتفُّ بأعراضِ أسمائِها فتتعرّجُ الصفوف. */
+[data-wasla-network] [data-routine-days] > .wn__actions {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(6.5rem, 1fr));
+  gap: var(--wn-spacing-1) var(--wn-spacing-2);
+}
+
+[data-wasla-network] input[type="checkbox"] {
+  inline-size: 1.15rem;
+  block-size: 1.15rem;
+  margin: 0;
+  accent-color: var(--wn-color-brand-primary);
+}
+
 [data-wasla-network] .wn__input {
   box-sizing: border-box;
   inline-size: 100%;
@@ -157,10 +215,15 @@
   background: var(--wn-color-neutral-surface);
   color: var(--wn-color-neutral-ink-primary);
   font: inherit;
-  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  letter-spacing: 0.04em;
   text-align: start;
   unicode-bidi: isolate;
+}
+
+/* WR-77: الخطُّ الثابتُ والتباعدُ لحقلِ **رمزِ وصلة** وحدَه. كانا على كلِّ `.wn__input`، والتباعدُ بينَ الحروفِ
+   يفكُّ وصلَ العربيّة: «اختر دائرة» و«اسم الجدول» و«اسم المكان» تُكتَبُ حروفًا منفصلة. */
+[data-wasla-network] .wn__input--code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  letter-spacing: 0.04em;
 }
 
 /* WR-67 (ADR 0329): قاعدةُ `global.css` للحقولِ (`input:not([type="checkbox"]):not([type="radio"])`
@@ -341,9 +404,99 @@
 
 [data-wasla-network] .wn__btn--link {
   flex: 0 1 auto;
+  /* WR-77: الرابطُ على حافّةِ النصِّ الذي تحتَه (اسمُ الدائرةِ كانَ مُزاحًا 16px عن عددِ أعضائها). */
+  padding-inline: 0;
   border-color: transparent;
   background: transparent;
   color: var(--wn-color-brand-primary);
   text-align: start;
   font-weight: 600;
+}
+
+/*
+ * WR-77: السمةُ الداكنة. كانت بطاقاتُ «شبكتي» بيضاءَ في سمةِ تيليجرامَ الداكنة (لوحٌ أبيضُ على صفحةٍ سوداء)،
+ * لأنَّ `tokens.json` (الحزمةُ 2.1.0، نسخةٌ حرفيّةٌ · ADR 0323) لا يحملُ لوحًا داكنًا. فلا يُعدَّلُ الملفُّ ولا يُعرَّفُ
+ * متغيّرٌ هنا: تُعادُ تسميةُ **رموزِ الحزمةِ نفسِها** — السطحُ `brand.driverHeader` والحبرُ `neutral.inkInverse`
+ * و`neutral.surfaceMuted`، والثانويُّ `neutral.borderStrong`، والحدودُ `neutral.inkSecondary`/`inkMuted`.
+ * والمحدِّدُ يقرأُ `data-tg-scheme` الذي تكتبُه `tg/theme.ts` على جذرِ الوثيقة، فيبدأُ بحاويةِ الشبكة كما يشترطُ
+ * حاجزُ العزل. وطبقاتُ الثقةِ والتنبيهاتُ الملوّنةُ تبقى رقاقاتٍ فاتحةً بحبرٍ داكنٍ: تباينُها قائمٌ في السمتَين.
+ */
+[data-wasla-network]:is([data-tg-scheme="dark"] [data-wasla-network]) .wn__section--card {
+  border-color: var(--wn-color-neutral-ink-secondary);
+  background: var(--wn-color-brand-driver-header);
+  color: var(--wn-color-neutral-surface-muted);
+}
+
+[data-wasla-network]:is([data-tg-scheme="dark"] [data-wasla-network]) .wn__hint,
+[data-wasla-network]:is([data-tg-scheme="dark"] [data-wasla-network]) .wn__meta,
+[data-wasla-network]:is([data-tg-scheme="dark"] [data-wasla-network]) .wn__code-label,
+[data-wasla-network]:is([data-tg-scheme="dark"] [data-wasla-network]) .wn__disclaimer {
+  color: var(--wn-color-neutral-border-strong);
+}
+
+[data-wasla-network]:is([data-tg-scheme="dark"] [data-wasla-network]) fieldset.wn__field {
+  border-color: var(--wn-color-neutral-ink-secondary);
+}
+
+[data-wasla-network]:is([data-tg-scheme="dark"] [data-wasla-network]) .wn__group {
+  border-block-start-color: var(--wn-color-neutral-ink-secondary);
+}
+
+[data-wasla-network]:is([data-tg-scheme="dark"] [data-wasla-network]) .wn__btn {
+  border-color: var(--wn-color-brand-primary);
+  background: var(--wn-color-brand-primary-hover);
+  color: var(--wn-color-neutral-ink-inverse);
+}
+
+[data-wasla-network]:is([data-tg-scheme="dark"] [data-wasla-network]) .wn__btn--primary {
+  border-color: var(--wn-color-brand-primary-border);
+  background: var(--wn-color-brand-primary);
+}
+
+[data-wasla-network]:is([data-tg-scheme="dark"] [data-wasla-network]) .wn__btn--danger {
+  border-color: var(--wn-color-semantic-danger);
+  background: var(--wn-color-semantic-danger-soft);
+  color: var(--wn-color-neutral-ink-primary);
+}
+
+[data-wasla-network]:is([data-tg-scheme="dark"] [data-wasla-network]) .wn__btn--link {
+  border-color: transparent;
+  background: transparent;
+  color: var(--wn-color-brand-primary-border);
+}
+
+[data-wasla-network]:is([data-tg-scheme="dark"] [data-wasla-network]) .wn__notice {
+  background: var(--wn-color-neutral-ink-primary);
+  color: var(--wn-color-neutral-surface-muted);
+}
+
+[data-wasla-network]:is([data-tg-scheme="dark"] [data-wasla-network]) .wn__notice--warn {
+  background: var(--wn-color-semantic-warning-soft);
+  color: var(--wn-color-neutral-ink-primary);
+}
+
+[data-wasla-network]:is([data-tg-scheme="dark"] [data-wasla-network]) .wn__notice--ok {
+  background: var(--wn-color-semantic-success-soft);
+  color: var(--wn-color-neutral-ink-primary);
+}
+
+[data-wasla-network]:is([data-tg-scheme="dark"] [data-wasla-network]) .wn__input,
+[data-wasla-network]:is([data-tg-scheme="dark"] [data-wasla-network]).wn .wn__input {
+  border-color: var(--wn-color-neutral-ink-muted);
+  background: var(--wn-color-neutral-ink-primary);
+  color: var(--wn-color-neutral-surface-muted);
+}
+
+[data-wasla-network]:is([data-tg-scheme="dark"] [data-wasla-network]) .wn__preview {
+  border-color: var(--wn-color-neutral-ink-secondary);
+  background: var(--wn-color-neutral-ink-primary);
+}
+
+[data-wasla-network]:is([data-tg-scheme="dark"] [data-wasla-network]) .wn__code {
+  border-color: var(--wn-color-brand-primary);
+  background: var(--wn-color-neutral-ink-primary);
+}
+
+[data-wasla-network]:is([data-tg-scheme="dark"] [data-wasla-network]) .wn__code-value {
+  color: var(--wn-color-neutral-ink-inverse);
 }

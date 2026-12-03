@@ -28,6 +28,7 @@ import {
   miniAppTranslator,
 } from "../../../../../../packages/shared/i18n/miniapp/core.ts";
 import { EmptyState } from "../../../system/EmptyState.tsx";
+import { formatLatinNumber } from "../../../system/latin-digits.ts";
 import { GuideTour } from "../../../system/ui/GuideTour.tsx";
 import { markGuideSeen } from "../../../system/ui/guide-progress.ts";
 import { useGuideProgress } from "../../../system/ui/use-guide-progress.ts";
@@ -317,13 +318,13 @@ export function ReferralsScreen({
         <p className="dref__ledger-line">
           {t("driver.referrals.ledger.pending").replace(
             "{amount}",
-            model.ledgerPending.toLocaleString("ar-SA", { maximumFractionDigits: 2 }),
+            formatLatinNumber(model.ledgerPending, language, { maximumFractionDigits: 2 }),
           )}
         </p>
         <p className="dref__ledger-line">
           {t("driver.referrals.ledger.approved").replace(
             "{amount}",
-            (model.ledgerApproved + model.ledgerPaid).toLocaleString("ar-SA", {
+            formatLatinNumber(model.ledgerApproved + model.ledgerPaid, language, {
               maximumFractionDigits: 2,
             }),
           )}
