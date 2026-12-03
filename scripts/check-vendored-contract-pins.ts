@@ -52,7 +52,7 @@ function main(): void {
       `${[...repos].join(" · ")} عندَ ${[...commits].sort().join(" · ")}.`,
   );
   console.log(
-    "وهذا تثبيتٌ لا طزاجةٌ: قراءةُ CORE محجوبةٌ بـ`O-6`، والمُقابِلُ " +
+    "وهذا تثبيتٌ لا طزاجةٌ: الطزاجةُ تحكمُ بها خطوةُ `verify` التاليةُ على رأسِ CORE، والمُقابِلُ " +
       "`scripts/check-core-contract-freshness.ts` يُشغَّلُ حيثُ يُقرأُ مستودَعُ CORE.",
   );
 }
