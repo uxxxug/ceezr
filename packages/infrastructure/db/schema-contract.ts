@@ -230,6 +230,7 @@ export const CONTRACT_FUNCTIONS: readonly string[] = [
   "refresh_admin_metric_snapshots",
   "refund_subscription_payment",
   "register_unsubscribed_claim",
+  "release_circle_priority_if_all_declined",
   "release_due_scheduled_orders",
   "relocate_drivers_by_location",
   "renew_telegram_update_leases",

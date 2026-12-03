@@ -1097,7 +1097,9 @@ describe("السجلُّ الحقيقيُّ — أرقامٌ مقيسةٌ مُث
     //   `tests/integration/wr-73-direct-chat-media.test.ts`.
     // زيادةٌ (WR-75 · البطاقاتُ التنفيذيّةُ في المحادثةِ المباشرة · 2026-12-03 · حزمةُ `wr-75-direct-chat-cards-20261203`): 246 —
     // ملفّا `wr-75-direct-chat-cards.test.ts` و`wr-75-direct-chat-cards-multi-instance.test.ts`.
-    expect(SKIP_REGISTRY).toHaveLength(246);
+    // زيادةٌ (WR-76 · الانتقالُ المبكّرُ عندَ رفضِ جميعِ سائقي الدائرة · 2026-12-03 · حزمةُ `wr-76-circle-first-all-declined-20261203`): 247 —
+    // ملفُّ `wr-76-circle-first-all-declined.test.ts`.
+    expect(SKIP_REGISTRY).toHaveLength(247);
     // زيادةٌ (WR-39 · المحوُ الفوريُّ للوسائطِ · 2026-11-04): 227 —
     // `wr-39-erasure-media-purge.test.ts` (ستُّ حالاتٍ على PostgreSQL حقيقيٍّ
     // في وظيفةِ التكاملِ).
@@ -1147,7 +1149,8 @@ describe("السجلُّ الحقيقيُّ — أرقامٌ مقيسةٌ مُث
     // زيادةٌ (WR-72 · 2026-12-01): 1970 — حالاتُ `wr-72-direct-chat-multi-instance.test.ts` الخمس.
     // زيادةٌ (WR-73 · 2026-12-02): 1984 — حالاتُ `wr-73-direct-chat-media.test.ts` الأربعَ عشرة.
     // زيادةٌ (WR-75 · 2026-12-03): 2002 — حالاتُ `wr-75-direct-chat-cards.test.ts` الأربعَ عشرةَ و`wr-75-direct-chat-cards-multi-instance.test.ts` الأربع.
-    expect(SKIP_REGISTRY.reduce((sum, entry) => sum + entry.skipped, 0)).toBe(2002);
+    // زيادةٌ (WR-76 · 2026-12-03): 2009 — حالاتُ `wr-76-circle-first-all-declined.test.ts` السبع.
+    expect(SKIP_REGISTRY.reduce((sum, entry) => sum + entry.skipped, 0)).toBe(2009);
     // زيادةٌ (WR-42 · التدخّلُ الإداريُّ · 2026-11-04): 1834 — حالاتُ
     // `wr-42-admin-order-intervention.test.ts` الثماني، ثمَّ 1836 بعدَ ملاحظتَي
     // المراجعةِ: حالتا `NULL` و`scheduled`.
