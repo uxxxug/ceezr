@@ -21,7 +21,9 @@
     "docs/roadmap/execution/STATUS.md",
     "docs/wasla/blockers.md",
     "docs/evidence/architecture/DEP-CORE-005-closure-20261203.md",
-    "docs/contracts/core/PROVENANCE.md"
+    "docs/contracts/core/PROVENANCE.md",
+    "docs/contracts/core/transport/core-v1.yaml",
+    "docs/contracts/core/transport/outbound-delivery.md"
   ],
   "decision": "إعادةُ نقلٍ حرفيّةٍ لا تحرير (ADR 0091: السندُ يتغيّرُ مع البايتات في المدى نفسِه). الاستنساخُ خارجَ فضاءِ العمل كي لا تقرأَه الحواجزُ الأخرى. انحرافٌ لاحقٌ عندَ CORE يُسقِطُ verify عن قصد.",
   "tests": [
