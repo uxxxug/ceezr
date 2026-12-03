@@ -12,9 +12,19 @@
     "README.md",
     "scripts/check-blocker-registry.ts"
   ],
-  "state": ["docs/SYSTEM_STATE.md"],
-  "roadmap": ["ROADMAP.md"],
-  "affected_docs": ["docs/roadmap/execution/STATUS.md"],
+  "state": [
+    "docs/SYSTEM_STATE.md"
+  ],
+  "roadmap": [
+    "ROADMAP.md"
+  ],
+  "affected_docs": [
+    "docs/roadmap/execution/STATUS.md",
+    "AGENTS.md",
+    "README.md",
+    "docs/adr/0339-integration-through-core-separate-repositories.md",
+    "docs/wasla/integration/source-of-truth-map.md"
+  ],
   "decision": "إضافيٌّ لا تحريريّ (ح-1/ح-8): نصُّ O-7 باقٍ في مواضعِه، وO-8 يَخلُفُه في بابِ الهدفِ وحدَه. لا شيفرةَ تشغيليّةَ ولا هجرةَ ولا نشرَ ولا راية.",
   "tests": [
     "tests/unit/check-blocker-registry.test.ts"
