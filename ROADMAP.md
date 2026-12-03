@@ -1,3 +1,5 @@
+> **2026-12-03 — WR-81: حاجزُ ترتيبِ الهجرات (حزمة `wr-81-migration-order-20261203`):** `20261212120000` رقمٌ تسلسليٌّ منذُ WR-64 لا تاريخ؛ والخطرُ هجرةٌ تُسمّى بتاريخِ يومِها فتقعُ قبلَ آخرِ مُطبَّقٍ ويتخطّاها `--from`. حاجزٌ في `verify` و`ci`، و14 إضافةً تاريخيّةً خارجَ الترتيب موثّقةٌ للفحصِ على الإنتاج ([الدليل](docs/evidence/architecture/WR-81-migration-order-20261203.md)).
+
 > **2026-12-03 — WR-79: تعليمةُ المالك `O-8` — التكاملُ عبرَ Core مع بقاءِ المستودعاتِ منفصلة (حزمة `wr-79-o8-integration-through-core-20261203` · **وثائقُ حوكمةٍ فقط؛ لا شيفرةَ ولا هجرةَ ولا نشر**):** [`ADR 0339`](docs/adr/0339-integration-through-core-separate-repositories.md) يَخلُفُ `ADR 0094` في بابِ الهدفِ وحدَه، وخريطةُ مصادرِ الحقيقة في [`docs/wasla/integration/source-of-truth-map.md`](docs/wasla/integration/source-of-truth-map.md)، وقسمُ «Owner instruction `O-8`» في آخرِ هذا الملف.
 
 > **2026-12-03 — نشرُ دفعةِ WR-60…WR-78 على الإنتاج (`554cb670`، [الدليل](docs/evidence/production/WR-60-78-deploy-554cb670-20261203.md)):** هجراتٌ وبوّابتان وMini App؛ نُشرَ ولم يُتحقَّقْ منه في Telegram؛ لا رايةَ فُعِّلت.

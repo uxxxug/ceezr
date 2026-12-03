@@ -843,6 +843,16 @@ jobs:
       - name: لا استيرادَ من ملفّاتٍ فارغةٍ في الإنتاجِ (D-15)
         run: bun run scripts/check-scaffold-sprawl.ts
 
+      # WR-81: لا سجلَّ هجراتٍ في القاعدة (ADR 0068) والإنتاجُ يُطبِّقُ بـ`--from` حصريٍّ،
+      # فهجرةٌ جديدةٌ لا يتجاوزُ طابعُها أكبرَ قائمٍ تُتخطّى في الإنتاج صامتةً.
+      - name: ترتيبُ الهجرات — لا مضافةَ قبلَ أكبرِ طابعٍ قائم (WR-81)
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+          HEAD_SHA: ${{ github.sha }}
+        run: |
+          bun run scripts/check-migration-order.ts
+          bun test tests/unit/check-migration-order.test.ts
+
       - name: منع أي جدول بلا city_id في المخططات
         run: |
           bun run scripts/check-migrations.ts
