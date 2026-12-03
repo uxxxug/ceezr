@@ -2,7 +2,8 @@
 # الغرض: اختبارٌ فعليٌّ لاستبعادِ بايتاتِ وسائطِ محادثةِ الطلبِ من النسخِ الاحتياطيّةِ
 #   (WR-40): أرشيفُ البايتاتِ (`storage-files-*.tar`) وبيانُهُ (`*.sha256`) لا يحتويانِ
 #   دلوَّ `order-chat-media`، ويحتويانِ سائرَ الدلاءِ (وثائقُ السائقينَ). ويُختبرُ تجاوزُ
-#   اسمِ الدلوِّ بمتغيّرِ البيئةِ (`ORDER_CHAT_MEDIA_BUCKET`).
+#   اسمِ الدلوِّ بمتغيّرِ البيئةِ (`ORDER_CHAT_MEDIA_BUCKET`). ومثلُه دلوُّ وسائطِ المحادثةِ
+#   المباشرةِ `direct-chat-media` (WR-73 · ADR 0335) وتجاوزُه (`DIRECT_CHAT_MEDIA_BUCKET`).
 #   يُشغّلُ `backup.sh` الحقيقيَّ نفسَه؛ والمُحاكى وحدَه `docker` (لا جذرَ ولا شبكةَ ولا
 #   حاوياتٍ): `inspect` و`exec` تُترجَمُ إلى مجلّدٍ محلّيٍّ يمثّلُ `/var/lib/storage`.
 # ينتمي إلى: deploy/casaos/tests — يُشغَّلُ كما هو في CI (لا يحتاجُ root ولا docker).
@@ -112,6 +113,39 @@ if [ -n "$tarf3" ] && tar -tf "$tarf3" | grep -q "order-chat-media"; then bad "�
 elif [ -n "$tarf3" ]; then ok "الاسمُ الافتراضيُّ مستبعَدٌ بعدَ إلغاءِ التجاوز"; fi
 if [ -n "$tarf3" ] && tar -tf "$tarf3" | grep -q "another-bucket/x/f.bin" && tar -tf "$tarf3" | grep -q "^\./root-level-file.bin$"; then ok "ما ليس في الدلوِّ المستبعَدِ يُنسَخ"
 else bad "ما ليس في الدلوِّ المستبعَدِ يُنسَخ"; fi
+
+# ٤. WR-73 (ADR 0335): دلوُّ وسائطِ المحادثةِ المباشرةِ مستبعَدٌ مع دلوِّ محادثةِ الطلب،
+#    من الأرشيفِ ومن البيانِ معًا، ووثائقُ السائقينَ باقية.
+mk_scene order-chat-media
+mkdir -p "$SR/direct-chat-media/direct/33333333-3333-3333-3333-333333333333"
+head -c 4096 /dev/urandom > "$SR/direct-chat-media/direct/33333333-3333-3333-3333-333333333333/44444444-4444-4444-4444-444444444444"
+tarf4=$(run_backup)
+if [ -n "$tarf4" ] && ! tar -tf "$tarf4" | grep -q "direct-chat-media" && ! tar -tf "$tarf4" | grep -q "order-chat-media" \
+   && tar -tf "$tarf4" | grep -q "driver-documents/"; then ok "أرشيفُ البايتاتِ يستبعدُ direct-chat-media وorder-chat-media معًا ويُبقي الوثائق"
+else bad "أرشيفُ البايتاتِ يستبعدُ direct-chat-media وorder-chat-media معًا ويُبقي الوثائق"; fi
+man4=$(ls -1 "$T"/backups/storage-files-*.sha256 2>/dev/null | grep -v '\.tar\.sha256$' | head -1)
+if [ -n "$man4" ] && ! grep -q "direct-chat-media" "$man4" && grep -q "driver-documents/" "$man4"; then ok "بيانُ sha256 يستبعدُ direct-chat-media"
+else bad "بيانُ sha256 يستبعدُ direct-chat-media"; fi
+grep -q "storage_files=1 " "$T/logs/backup.log" && ok "عددُ الملفاتِ المنسوخةِ لا يحسبُ وسائطَ المحادثتَين" \
+  || bad "عددُ الملفاتِ المنسوخةِ لا يحسبُ وسائطَ المحادثتَين" "$(grep -o 'storage_files=[0-9]*' "$T/logs/backup.log" | head -1)"
+
+# ٥. تجاوزُ اسمِ دلوِّ المحادثةِ المباشرة: المخصَّصُ هو المستبعَد، والاسمُ الافتراضيُّ عندئذٍ يُنسَخ
+#    (فلا يُستبعَدُ إلّا ما تُعلنُه بيئةُ التخزين)، واسمٌ غيرُ صالحٍ يعودُ إلى الافتراضيّ.
+export DIRECT_CHAT_MEDIA_BUCKET=wasla-direct-media
+mk_scene order-chat-media
+mkdir -p "$SR/wasla-direct-media/d" "$SR/direct-chat-media/d"
+head -c 100 /dev/urandom > "$SR/wasla-direct-media/d/m.bin"; head -c 100 /dev/urandom > "$SR/direct-chat-media/d/m.bin"
+tarf5=$(run_backup)
+if [ -n "$tarf5" ] && ! tar -tf "$tarf5" | grep -q "wasla-direct-media" && tar -tf "$tarf5" | grep -q "direct-chat-media/d/m.bin"; then
+  ok "الاسمُ المخصَّصُ (DIRECT_CHAT_MEDIA_BUCKET) هو المستبعَد"
+else bad "الاسمُ المخصَّصُ (DIRECT_CHAT_MEDIA_BUCKET) هو المستبعَد"; fi
+export DIRECT_CHAT_MEDIA_BUCKET='../etc'
+mk_scene order-chat-media
+mkdir -p "$SR/direct-chat-media/d"; head -c 100 /dev/urandom > "$SR/direct-chat-media/d/m.bin"
+tarf6=$(run_backup)
+if [ -n "$tarf6" ] && ! tar -tf "$tarf6" | grep -q "direct-chat-media"; then ok "اسمٌ غيرُ صالحٍ لـDIRECT_CHAT_MEDIA_BUCKET يعودُ إلى الافتراضيِّ المستبعَد"
+else bad "اسمٌ غيرُ صالحٍ لـDIRECT_CHAT_MEDIA_BUCKET يعودُ إلى الافتراضيِّ المستبعَد"; fi
+unset DIRECT_CHAT_MEDIA_BUCKET
 
 say "# summary pass=$P fail=$F"
 [ "$F" = 0 ]
