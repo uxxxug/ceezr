@@ -12,12 +12,8 @@
     "README.md",
     "scripts/check-blocker-registry.ts"
   ],
-  "state": [
-    "docs/SYSTEM_STATE.md"
-  ],
-  "roadmap": [
-    "ROADMAP.md"
-  ],
+  "state": ["docs/SYSTEM_STATE.md"],
+  "roadmap": ["ROADMAP.md"],
   "affected_docs": [
     "docs/roadmap/execution/STATUS.md",
     "AGENTS.md",
@@ -26,9 +22,7 @@
     "docs/wasla/integration/source-of-truth-map.md"
   ],
   "decision": "إضافيٌّ لا تحريريّ (ح-1/ح-8): نصُّ O-7 باقٍ في مواضعِه، وO-8 يَخلُفُه في بابِ الهدفِ وحدَه. لا شيفرةَ تشغيليّةَ ولا هجرةَ ولا نشرَ ولا راية.",
-  "tests": [
-    "tests/unit/check-blocker-registry.test.ts"
-  ],
+  "tests": ["tests/unit/check-blocker-registry.test.ts"],
   "not_done": [
     "تصحيحُ أسماءِ المستودعاتِ في wasla-core (README.md وdocs/data-ownership.md) وإضافةُ Network إلى قائمةِ ما يملكُه Core — طلبُ دمجٍ في wasla-core",
     "صفُّ O-6 في docs/wasla/blockers.md يبقى «مفتوحًا» حتّى يُربَطَ فحصُ core-contract-freshness فعلًا (DEP-CORE-005)",
