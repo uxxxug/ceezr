@@ -84,7 +84,9 @@ describe("WR-82 · صفحتا wasla-backup", () => {
     for (const page of [home, privacy]) {
       const links = page.match(/<a href="mailto:[^"]+">[^<]+<\/a>/g) ?? [];
       expect(links.length).toBe(2);
-      for (const link of links) expect(page).toContain(`<!--email_off-->${link}<!--/email_off-->`);
+      const wrapped =
+        page.match(/<!--email_off--><a href="mailto:[^"]+">[^<]+<\/a><!--\/email_off-->/g) ?? [];
+      expect(wrapped.length).toBe(links.length);
     }
   });
 
