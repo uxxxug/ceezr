@@ -53,6 +53,19 @@ describe("WR-82 · صفحتا wasla-backup", () => {
     }
     expect(privacy).not.toContain("14 days");
     expect(home).not.toContain("14 days");
+    // WR-82: دليلُ التشغيلِ يعلنُ العتباتِ نفسَها (كانَ يقولُ 14 يوماً و8 أسابيع و12 شهراً).
+    const doc = readFileSync("deploy/casaos/OFFSITE-BACKUP.md", "utf8");
+    for (const [dir, days] of [
+      ["daily", 15],
+      ["weekly", 57],
+      ["monthly", 366],
+    ] as const) {
+      const row = new RegExp(`\\| \`WASLA-Backups/${dir}/\` \\|[^\\n]*\\| ${days} يوماً \\|`);
+      expect(doc).toMatch(row);
+    }
+    for (const stale of ["| 14 يوماً |", "| 8 أسابيع |", "| 12 شهراً |"]) {
+      expect(doc).not.toContain(stale);
+    }
   });
 
   it("الرمزُ يُرسَلُ إلى Google وحدَها، والتنظيفُ يشملُ rclone.conf* (مراجعةُ #822)", () => {
