@@ -23,7 +23,7 @@
 <li>Every night the WASLA server makes a backup of the WASLA service database and of the driver verification documents it stores.</li>
 <li>Before anything leaves the server, the backup is encrypted with <a href="https://age-encryption.org/">age</a> to the owner's public key and signed. The matching private key exists only on the owner's own device, so neither the server nor Google can read the backup contents.</li>
 <li>wasla-backup uploads the encrypted file, its signature and its checksum file to a folder named <code>WASLA-Backups</code> in the owner's Google Drive, then downloads them again to confirm they arrived intact.</li>
-<li>Older copies are removed on a fixed schedule: daily copies after 14 days, weekly copies after 8 weeks, monthly copies after 12 months.</li>
+<li>Older copies are removed on a fixed schedule: daily copies once older than 15 days, weekly copies once older than 57 days, monthly copies once older than 366 days.</li>
 <li>For restore drills, wasla-backup downloads a copy back to an isolated environment and checks that it can be restored.</li>
 </ol>
 
@@ -52,7 +52,7 @@
 <li>كلَّ ليلةٍ يصنعُ خادمُ وَصْلَة نسخةً من قاعدةِ بياناتِ الخدمة ومن وثائقِ توثيقِ السائقين المخزّنة.</li>
 <li>تُشفَّرُ النسخةُ بـ age بالمفتاحِ العامِّ للمالك وتُوقَّعُ قبلَ أن تغادرَ الخادم. المفتاحُ الخاصُّ على جهازِ المالكِ وحدَه، فلا الخادمُ ولا Google يستطيعُ قراءةَ محتواها.</li>
 <li>يرفعُ wasla-backup الملفَّ المشفّرَ وتوقيعَه وملفَّ بصمتِه إلى مجلّدِ <code>WASLA-Backups</code> في Google Drive الخاصِّ بالمالك، ثمّ ينزّلُها للتأكّدِ من سلامتِها.</li>
-<li>تُحذَفُ النسخُ القديمةُ بجدولٍ ثابت: اليوميّةُ بعدَ 14 يومًا، والأسبوعيّةُ بعدَ 8 أسابيع، والشهريّةُ بعدَ 12 شهرًا.</li>
+<li>تُحذَفُ النسخُ القديمةُ بجدولٍ ثابت: اليوميّةُ بعدَ تجاوزِ 15 يومًا، والأسبوعيّةُ بعدَ تجاوزِ 57 يومًا، والشهريّةُ بعدَ تجاوزِ 366 يومًا.</li>
 <li>في تمارينِ الاستعادة ينزّلُ نسخةً إلى بيئةٍ معزولةٍ ويتحقّقُ من إمكانِ استعادتِها.</li>
 </ol>
 <h2>صلاحيةُ Google المستخدمة</h2>

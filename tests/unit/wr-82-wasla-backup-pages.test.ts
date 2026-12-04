@@ -38,20 +38,29 @@ describe("WR-82 · صفحتا wasla-backup", () => {
     }
   });
 
-  it("مددُ الاحتفاظِ في السياسةِ هي مددُ OFFSITE-BACKUP.md نفسُها", () => {
-    const doc = readFileSync("deploy/casaos/OFFSITE-BACKUP.md", "utf8");
-    expect(doc).toContain("| `WASLA-Backups/daily/` | كلَّ ليلة | 14 يوماً |");
-    expect(doc).toContain("| 8 أسابيع |");
-    expect(doc).toContain("| 12 شهراً |");
-    expect(privacy).toContain(
-      "<tr><td><code>WASLA-Backups/daily/</code></td><td>14 days</td></tr>",
-    );
-    expect(privacy).toContain(
-      "<tr><td><code>WASLA-Backups/weekly/</code></td><td>8 weeks</td></tr>",
-    );
-    expect(privacy).toContain(
-      "<tr><td><code>WASLA-Backups/monthly/</code></td><td>12 months</td></tr>",
-    );
+  it("مددُ الحذفِ المعلنةُ هي عتباتُ --min-age في offsite-backup.sh نفسُها (مراجعةُ #822)", () => {
+    const sh = readFileSync("deploy/casaos/offsite-backup.sh", "utf8");
+    for (const [dir, days] of [
+      ["daily", 15],
+      ["weekly", 57],
+      ["monthly", 366],
+    ] as const) {
+      expect(sh).toContain(`rc_q delete "$R/${dir}" --min-age ${days}d`);
+      expect(privacy).toContain(
+        `<tr><td><code>WASLA-Backups/${dir}/</code></td><td>${days} days</td></tr>`,
+      );
+      expect(home).toContain(`older than ${days} days`);
+    }
+    expect(privacy).not.toContain("14 days");
+    expect(home).not.toContain("14 days");
+  });
+
+  it("الرمزُ يُرسَلُ إلى Google وحدَها، والتنظيفُ يشملُ rclone.conf* (مراجعةُ #822)", () => {
+    expect(privacy).toContain("It is sent only to Google's OAuth endpoint, over HTTPS");
+    expect(privacy).not.toContain("never sent to any third party");
+    expect(privacy).toContain("deleting <code>/etc/wasla/rclone.conf*</code>");
+    const setup = readFileSync("deploy/casaos/offsite-setup.sh", "utf8");
+    expect(setup).toContain('cp -a "$RCLONE_CONFIG_FILE" "$RCLONE_CONFIG_FILE.bak-');
   });
 
   it("السياسةُ تعلنُ البيانَ غيرَ المشفّرِ ولا تعدُ بحذفٍ تلقائيٍّ للرمزِ بعدَ السحب (مراجعةُ #822)", () => {

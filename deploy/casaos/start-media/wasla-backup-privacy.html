@@ -45,21 +45,21 @@
 <li><strong>Encryption before upload.</strong> Every backup is encrypted with <a href="https://age-encryption.org/">age</a> to the owner's public key before it leaves the WASLA server, and is signed by the server. The private key needed to decrypt exists only on the owner's own device. The backup archive itself is therefore ciphertext to Google, to the server and to anyone with access to the Drive folder.</li>
 <li><strong>The one unencrypted file.</strong> Next to each archive the app uploads a small signed manifest (<code>.manifest</code> and <code>.manifest.sig</code>). It contains no WASLA service data, only: the archive name, its timestamp, the size and SHA-256 of the encrypted archive, the SHA-256 of the archive's internal checksum list, and the owner's age public key (the recipient). Anyone with access to the Drive folder can read this metadata.</li>
 <li><strong>Integrity.</strong> Uploads are checked by checksum and by downloading the file again. Tampering is detected by the signature and by age's authenticated encryption.</li>
-<li><strong>Access token.</strong> The OAuth refresh token is stored only on the WASLA server, in a configuration file readable only by the server administrator account. It is transmitted over encrypted connections, never written to logs, and never sent to any third party.</li>
+<li><strong>Access token.</strong> The OAuth refresh token is stored only on the WASLA server, in a configuration file readable only by the server administrator account. It is sent only to Google's OAuth endpoint, over HTTPS, to obtain short-lived access tokens for Drive; it is never written to logs and never shared with any other party.</li>
 <li><strong>What is never backed up.</strong> Media from WASLA chats (order chat and direct chat) is excluded from every backup by design.</li>
 </ul>
 
 <h2>6. Retention and deletion</h2>
 <table>
-<tr><th>Folder in Drive</th><th>Kept for</th></tr>
-<tr><td><code>WASLA-Backups/daily/</code></td><td>14 days</td></tr>
-<tr><td><code>WASLA-Backups/weekly/</code></td><td>8 weeks</td></tr>
-<tr><td><code>WASLA-Backups/monthly/</code></td><td>12 months</td></tr>
+<tr><th>Folder in Drive</th><th>Deleted by the first nightly run after the copy is older than</th></tr>
+<tr><td><code>WASLA-Backups/daily/</code></td><td>15 days</td></tr>
+<tr><td><code>WASLA-Backups/weekly/</code></td><td>57 days</td></tr>
+<tr><td><code>WASLA-Backups/monthly/</code></td><td>366 days</td></tr>
 </table>
-<p>Deleted files go to the Drive trash, which Google empties automatically after 30 days. wasla-backup keeps no copy of Google user data outside the owner's Drive other than the temporary files of an upload, a verification or a restore test, which are deleted when that run ends.</p>
+<p>Deleted files go to the Drive trash, which Google empties automatically after 30 days. wasla-backup keeps no copy of Google user data outside the owner's Drive other than the temporary files of an upload, a verification or a restore test, which are deleted when that run ends. A backup downloaded for a restore test or a restore is passed from the server to the owner's own computer, where only the owner can decrypt it.</p>
 
 <h2>7. Revoking access</h2>
-<p>The owner can revoke wasla-backup's access at any time at <a href="https://myaccount.google.com/connections">Google Account → Third-party apps &amp; services</a>. After revocation the stored token stops working and no further upload can succeed. Revocation does not delete the token file from the server automatically: the owner removes it by disabling uploads and then deleting <code>/etc/wasla/rclone.conf</code> on the server, as described in the operating guide. Until then the revoked token stays in that root-only file and cannot be used. The <code>WASLA-Backups</code> folder can then be deleted from Drive like any other folder.</p>
+<p>The owner can revoke wasla-backup's access at any time at <a href="https://myaccount.google.com/connections">Google Account → Third-party apps &amp; services</a>. After revocation the stored token stops working and no further upload can succeed. Revocation does not delete the token file from the server automatically: the owner removes it by disabling uploads and then deleting <code>/etc/wasla/rclone.conf*</code> on the server (the current file and any backup copies kept from earlier links), as described in the operating guide. Until then the revoked token stays in those root-only files and cannot be used. The <code>WASLA-Backups</code> folder can then be deleted from Drive like any other folder.</p>
 
 <h2>8. Data of WASLA users inside the backups</h2>
 <p>The encrypted backups contain WASLA service data (for example accounts, trips and driver verification documents). That data belongs to the WASLA service, not to the Google account, and is processed under WASLA's own terms. It is never decrypted outside a restore by the owner.</p>
@@ -80,11 +80,11 @@
 <h3>٤. المشاركة والاستخدام المحدود</h3>
 <p>لا تُباعُ بياناتُ Google ولا تُشارَكُ ولا تُنقَلُ لأيِّ جهة، ولا تُستخدَمُ للإعلانات ولا للتنميط ولا لتدريبِ نماذجِ الذكاءِ الاصطناعيّ. ويلتزمُ التطبيقُ بسياسةِ بياناتِ مستخدمي خدماتِ Google API، ومنها متطلّباتُ «الاستخدام المحدود».</p>
 <h3>٥. الحفظ والحماية</h3>
-<p>كلُّ نسخةٍ تُشفَّرُ بـ age بالمفتاحِ العامِّ للمالك وتُوقَّعُ قبلَ مغادرةِ الخادم، والمفتاحُ الخاصُّ على جهازِ المالكِ وحدَه. رمزُ التحديثِ (refresh token) محفوظٌ على خادمِ وَصْلَة وحدَه في ملفٍّ لا يقرؤه إلّا حسابُ مديرِ الخادم، ولا يُكتَبُ في السجلّات ولا يُرسَلُ لأيِّ طرف. وسائطُ محادثاتِ وَصْلَة مستبعَدةٌ من كلِّ نسخةٍ بالتصميم. والملفُّ الوحيدُ غيرُ المشفّرِ بيانٌ صغيرٌ موقَّعٌ بجانبِ كلِّ أرشيف (<code>.manifest</code>) لا يحوي بياناتِ الخدمة، بل اسمَ الأرشيفِ وطابعَه وحجمَه المشفّرَ وبصماتِ SHA-256 والمفتاحَ العامَّ للمالك؛ ويقرؤه من يصلُ إلى المجلّد.</p>
+<p>كلُّ نسخةٍ تُشفَّرُ بـ age بالمفتاحِ العامِّ للمالك وتُوقَّعُ قبلَ مغادرةِ الخادم، والمفتاحُ الخاصُّ على جهازِ المالكِ وحدَه. رمزُ التحديثِ (refresh token) محفوظٌ على خادمِ وَصْلَة وحدَه في ملفٍّ لا يقرؤه إلّا حسابُ مديرِ الخادم، ولا يُرسَلُ إلّا إلى خادمِ OAuth لدى Google عبرَ HTTPS للحصولِ على رموزِ وصولٍ قصيرةِ العمر، ولا يُكتَبُ في السجلّات ولا يُشارَكُ مع أيِّ طرفٍ آخر. وسائطُ محادثاتِ وَصْلَة مستبعَدةٌ من كلِّ نسخةٍ بالتصميم. والملفُّ الوحيدُ غيرُ المشفّرِ بيانٌ صغيرٌ موقَّعٌ بجانبِ كلِّ أرشيف (<code>.manifest</code>) لا يحوي بياناتِ الخدمة، بل اسمَ الأرشيفِ وطابعَه وحجمَه المشفّرَ وبصماتِ SHA-256 والمفتاحَ العامَّ للمالك؛ ويقرؤه من يصلُ إلى المجلّد.</p>
 <h3>٦. الاحتفاظ والحذف</h3>
-<p>اليوميّةُ 14 يومًا، والأسبوعيّةُ 8 أسابيع، والشهريّةُ 12 شهرًا. المحذوفُ يذهبُ إلى سلّةِ Drive وتُفرِّغُها Google تلقائيًّا بعدَ 30 يومًا.</p>
+<p>تُحذَفُ النسخةُ في أوّلِ تشغيلٍ ليليٍّ بعدَ أن يتجاوزَ عمرُها: 15 يومًا لليوميّة، و57 يومًا للأسبوعيّة، و366 يومًا للشهريّة. المحذوفُ يذهبُ إلى سلّةِ Drive وتُفرِّغُها Google تلقائيًّا بعدَ 30 يومًا.</p>
 <h3>٧. سحبُ الإذن</h3>
-<p>يستطيعُ المالكُ سحبَ الإذنِ في أيِّ وقتٍ من <a href="https://myaccount.google.com/connections">حساب Google ← التطبيقات والخدمات الخارجية</a>، فيبطلُ الرمزُ ولا ينجحُ أيُّ رفعٍ بعدَه. ولا يُحذَفُ ملفُّ الرمزِ من الخادمِ تلقائيًّا بالسحب: يحذفُه المالكُ بإيقافِ الرفعِ ثمّ حذفِ <code>/etc/wasla/rclone.conf</code> على الخادم، ويبقى حتّى ذلك في ملفٍّ لا يقرؤه إلّا الجذرُ ولا يصلحُ للاستعمال، ويمكنُ بعدَها حذفُ مجلّدِ <code>WASLA-Backups</code>.</p>
+<p>يستطيعُ المالكُ سحبَ الإذنِ في أيِّ وقتٍ من <a href="https://myaccount.google.com/connections">حساب Google ← التطبيقات والخدمات الخارجية</a>، فيبطلُ الرمزُ ولا ينجحُ أيُّ رفعٍ بعدَه. ولا يُحذَفُ ملفُّ الرمزِ من الخادمِ تلقائيًّا بالسحب: يحذفُه المالكُ بإيقافِ الرفعِ ثمّ حذفِ <code>/etc/wasla/rclone.conf*</code> على الخادم (الملفِّ الحاليِّ ونسخِه الاحتياطيّةِ من ربطٍ سابق)، ويبقى حتّى ذلك في ملفّاتٍ لا يقرؤه إلّا الجذرُ ولا يصلحُ للاستعمال، ويمكنُ بعدَها حذفُ مجلّدِ <code>WASLA-Backups</code>.</p>
 <h3>٨. بياناتُ مستخدمي وَصْلَة داخلَ النسخ</h3>
 <p>النسخُ المشفّرةُ تحوي بياناتِ خدمةِ وَصْلَة (الحسابات والرحلات ووثائق السائقين)، وهي ملكُ الخدمةِ لا حسابِ Google، ولا تُفَكُّ إلّا في استعادةٍ يجريها المالك.</p>
 <h3>٩. التغييرات والتواصل</h3>
