@@ -25,6 +25,11 @@ describe("حاجزُ حداثةِ وثيقةِ حالةِ النظامِ", () =>
     expect(extractLastUpdated(VALID_CONTENT)).toBe("2026-09-20");
   });
 
+  it("لا يقرأُ ذكرَ «آخر تحديث» عرَضًا في فقرةٍ قبلَ سطرِ الجدول (WR-82)", () => {
+    const content = `> **2026-11-19 — بند:** نصٌّ يذكرُ «آخر تحديث» عرَضًا.\n${VALID_CONTENT.replace("2026-09-20", "2026-12-03")}`;
+    expect(extractLastUpdated(content)).toBe("2026-12-03");
+  });
+
   it("يُرجِعُ null إن لم يُوجَدِ السطر", () => {
     expect(extractLastUpdated("# وثيقة بلا تاريخ")).toBeNull();
   });

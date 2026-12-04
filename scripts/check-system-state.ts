@@ -46,7 +46,9 @@ export interface SystemStateCheckResult {
 export function extractLastUpdated(fileContent: string): string | null {
   const lines = fileContent.split("\n");
   for (const line of lines) {
-    if (line.includes("آخر تحديث")) {
+    // WR-82: السطرُ يبدأُ بخليّةِ الجدولِ كما في الوصفِ أعلاه؛ ذكرُ العبارةِ عرَضًا في فقرةٍ سابقةٍ
+    // (ملخّصٌ مؤرَّخٌ في رأسِ الوثيقة) لا يُقرأُ تاريخًا للتحديث.
+    if (line.startsWith("| **آخر تحديث** |")) {
       const match = line.match(/(\d{4}-\d{2}-\d{2})/);
       if (match) return match[1] ?? null;
     }
