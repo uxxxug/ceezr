@@ -80,6 +80,16 @@ describe("WR-82 · صفحتا wasla-backup", () => {
     );
   });
 
+  it("كلُّ بريدٍ محاطٌ بـemail_off كي لا يحوّلَه Cloudflare إلى «[email protected]» بسكربتٍ يحجبُه CSP", () => {
+    for (const page of [home, privacy]) {
+      const links = page.match(/<a href="mailto:[^"]+">[^<]+<\/a>/g) ?? [];
+      expect(links.length).toBe(2);
+      const wrapped =
+        page.match(/<!--email_off--><a href="mailto:[^"]+">[^<]+<\/a><!--\/email_off-->/g) ?? [];
+      expect(wrapped.length).toBe(links.length);
+    }
+  });
+
   it("لا سكربتَ ولا أصلَ خارجيًّا للأنماطِ في الصفحتَين", () => {
     for (const page of [home, privacy]) {
       expect(page).not.toContain("<script");
