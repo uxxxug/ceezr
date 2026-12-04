@@ -54,6 +54,23 @@ describe("WR-82 · صفحتا wasla-backup", () => {
     );
   });
 
+  it("السياسةُ تعلنُ البيانَ غيرَ المشفّرِ ولا تعدُ بحذفٍ تلقائيٍّ للرمزِ بعدَ السحب (مراجعةُ #822)", () => {
+    expect(privacy).toContain("The one unencrypted file.");
+    expect(privacy).toContain("the owner's age public key (the recipient)");
+    expect(privacy).not.toContain("see only ciphertext");
+    expect(privacy).toContain(
+      "Revocation does not delete the token file from the server automatically",
+    );
+    expect(privacy).not.toContain("the token is deleted from the server");
+    expect(privacy).not.toContain("ويُحذَفُ الرمزُ من الخادم");
+    expect(home).not.toContain("It never uploads unencrypted data.");
+    const doc = readFileSync("deploy/casaos/OFFSITE-BACKUP.md", "utf8");
+    expect(doc).toContain("| `wasla-<TS>.manifest` | بيانٌ بلا بيانات:");
+    expect(doc).toContain(
+      "**إلغاءُ الربطِ على الخادم:** بعدَ الإيقاف: `sudo rm /etc/wasla/rclone.conf*",
+    );
+  });
+
   it("لا سكربتَ ولا أصلَ خارجيًّا للأنماطِ في الصفحتَين", () => {
     for (const page of [home, privacy]) {
       expect(page).not.toContain("<script");

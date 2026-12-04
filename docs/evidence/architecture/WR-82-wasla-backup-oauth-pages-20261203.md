@@ -21,7 +21,7 @@
 
 ## التحقّق
 
-- `tests/unit/wr-82-wasla-backup-pages.test.ts` (6 حالات) ومعه اختباراتُ `partner-campaign` و`wr-34-chat-media` التي تقرأُ الملفَّ نفسَه: 60/60.
+- `tests/unit/wr-82-wasla-backup-pages.test.ts` (7 حالات) ومعه اختباراتُ `partner-campaign` و`wr-34-chat-media` التي تقرأُ الملفَّ نفسَه: 60/60.
 - `nginx -t` بالإعدادِ الجديدِ في حاويةٍ مؤقّتةٍ `nginx:1.29-alpine` على الخادم: ناجح.
 - النشرُ والاختبارُ العامُّ بعدَ الدمج.
 
